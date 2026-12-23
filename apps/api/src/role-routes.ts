@@ -2,7 +2,7 @@ import { and, eq, exists, inArray, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Database } from './database.ts'
 import { listInvitations } from './invitations.ts'
-import { isReservedName, organizationOf } from './organizations.ts'
+import { findOrganization, isReservedName, organizationOf } from './organizations.ts'
 import {
   ADMIN,
   changeRoles,
@@ -21,6 +21,10 @@ export type CurrentUser = (request: FastifyRequest, reply: FastifyReply) => Prom
 export type Authorize = ReturnType<typeof createAuthorize>
 
 const PAGE_SIZE = 50
+
+/** Organisation choisie dans l'en-tête de l'application par un SUPER_ADMIN. */
+export const ORGANIZATION_HEADER = 'x-organization-id'
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 const listSchema = {
   type: 'object',
@@ -55,8 +59,8 @@ const rolesSchema = {
 /**
  * Contrôle d'un droit, à appeler au début de chaque route protégée. Les droits
  * sont relus en base à chaque demande : un rôle retiré cesse aussitôt d'agir.
- * Un claim ne vaut que dans l'organisation de la personne : filtrer les données avec
- * `tenantId`, absent seulement pour un SUPER_ADMIN, qui voit toutes les organisations.
+ * Un claim ne vaut que dans une organisation : filtrer les données avec `organization.id`.
+ * C'est celle de la personne, sauf si un SUPER_ADMIN en a choisi une autre.
  * Sans résultat, la réponse de refus est déjà partie.
  */
 export function createAuthorize(db: Database, currentUser: CurrentUser) {
@@ -72,15 +76,21 @@ export function createAuthorize(db: Database, currentUser: CurrentUser) {
       return undefined
     }
     const roles = await rolesOf(db, signedIn.id)
-    const tenant = await organizationOf(db, signedIn.id)
-    if (!tenant) throw new Error('Compte sans organisation')
-    return {
-      ...signedIn,
-      claims,
-      roles,
-      organization: tenant,
-      tenantId: roles.includes(SUPER_ADMIN) ? undefined : tenant.id,
+    const own = await organizationOf(db, signedIn.id)
+    if (!own) throw new Error('Compte sans organisation')
+    const chosen = request.headers[ORGANIZATION_HEADER]?.toString().toLowerCase()
+    if (chosen === undefined || chosen === own.id) return { ...signedIn, claims, roles, organization: own }
+
+    if (!roles.includes(SUPER_ADMIN)) {
+      await reply.code(403).send({ status: 'forbidden' })
+      return undefined
     }
+    const other = UUID.test(chosen) ? await findOrganization(db, chosen) : undefined
+    if (!other) {
+      await reply.code(404).send({ status: 'not_found' })
+      return undefined
+    }
+    return { ...signedIn, claims, roles, organization: other }
   }
 }
 
@@ -103,7 +113,7 @@ export function registerRoleRoutes(
         .innerJoin(organization, eq(organization.id, user.organizationId))
         .where(
           and(
-            actor.tenantId ? eq(user.organizationId, actor.tenantId) : undefined,
+            eq(user.organizationId, actor.organization.id),
             search
               ? sql`(strpos(${user.email}, ${search}) > 0 or strpos(lower(${user.name}), ${search}) > 0)`
               : undefined,
@@ -121,6 +131,7 @@ export function registerRoleRoutes(
 
       return {
         status: 'ok',
+        organization: actor.organization,
         more: found.length > PAGE_SIZE,
         // « Regissia » est réservée à un seul compte : on n'y ajoute personne.
         canInvite:

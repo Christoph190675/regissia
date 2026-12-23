@@ -5,9 +5,9 @@ import { CLIENT_IP_HEADER, type Auth } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Database } from './database.ts'
 import { accountDeletedEmail, passwordChangedEmail, type SendEmail } from './mailer.ts'
-import { isReservedName, organizationOf } from './organizations.ts'
+import { isReservedName, listOrganizations, organizationOf } from './organizations.ts'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.ts'
-import { claimsOf, isLastAdmin, rightsOf } from './roles.ts'
+import { claimsOf, isLastAdmin, rightsOf, rolesOf, SUPER_ADMIN } from './roles.ts'
 import { emailQuota, user } from './schema.ts'
 import { recordEvent, type SecurityEventType } from './security-event.ts'
 import { clearAttempts, countAttempt, hashEmail } from './sign-in-limit.ts'
@@ -288,9 +288,13 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     const claims = await claimsOf(db, signedIn.id)
     const organization = await organizationOf(db, signedIn.id)
     const roles = await rightsOf(db, signedIn.id, claims)
+    // Présent seulement pour un SUPER_ADMIN, qui peut passer d'une organisation à l'autre.
+    const organizations = (await rolesOf(db, signedIn.id)).includes(SUPER_ADMIN)
+      ? await listOrganizations(db)
+      : undefined
     return {
       status: 'ok',
-      user: { name: signedIn.name, email: signedIn.email, organization, roles, claims },
+      user: { name: signedIn.name, email: signedIn.email, organization, organizations, roles, claims },
     }
   })
 

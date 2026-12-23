@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Outlet } from 'react-router'
 import { postAccount } from '../api.ts'
 import { useSession } from '../session.tsx'
+import { OrganizationSelect } from './OrganizationSelect.tsx'
 
 export function Layout() {
   const { session } = useSession()
@@ -13,7 +14,9 @@ export function Layout() {
           Regissia
         </Link>
         {session.state === 'signed_in' && (
-          <nav className="menu" aria-label="Compte">
+          <nav className="menu" aria-label="Menu principal">
+            {session.user.organizations && <OrganizationSelect organizations={session.user.organizations} />}
+            {session.user.claims.includes('WORKSPACE:READ') && <Link to="/espaces">Espaces de travail</Link>}
             {session.user.claims.includes('ACCOUNT:READ') && <Link to="/comptes">Comptes</Link>}
             <Link to="/compte">Mon compte</Link>
             <SignOutButton />

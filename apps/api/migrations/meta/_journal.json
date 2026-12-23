@@ -71,6 +71,13 @@
       "when": 1798058014562,
       "tag": "0009_nom-regissia",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798058705109,
+      "tag": "0010_espaces-de-travail",
+      "breakpoints": true
     }
   ]
 }

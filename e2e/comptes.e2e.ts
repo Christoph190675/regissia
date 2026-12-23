@@ -98,6 +98,46 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     await button(page, 'Se connecter').click()
   })
 
+  let organizationId = ''
+  await test.step('espaces de travail', async () => {
+    await page.getByRole('link', { name: 'Espaces de travail' }).click()
+    await expect(heading(page, 'Espaces de travail')).toBeFocused()
+    await expect(page.getByLabel('Organisation affichée')).toHaveCount(0)
+    organizationId = (await (await page.request.get('/api/workspaces')).json()).organization.id
+
+    await button(page, 'Nouveau dossier').click()
+    await expect(page.getByLabel('Nom du dossier')).toBeFocused()
+    await page.keyboard.type('Clients')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Le dossier « Clients » est créé.')).toBeVisible()
+
+    await button(page, 'Actions sur Clients').click()
+    await button(page, 'Créer un sous-dossier').click()
+    await page.getByLabel('Nom du sous-dossier').fill('Dupont')
+    await expectAccessible(page)
+    await page.locator('form button[type=submit]').click()
+    await expect(button(page, 'Actions sur Dupont')).toBeVisible()
+    await expect(button(page, 'Actions sur Clients')).toBeFocused()
+
+    await button(page, 'Actions sur Dupont').click()
+    await button(page, 'Déplacer').click()
+    await expectAccessible(page)
+    await page.getByLabel('Déplacer « Dupont » vers').selectOption('La racine')
+    await page.locator('form button[type=submit]').click()
+    await expect(page.getByText('Le dossier « Dupont » est déplacé.')).toBeVisible()
+
+    await button(page, 'Actions sur Dupont').click()
+    await button(page, 'Supprimer').click()
+    await expect(page.getByText('Vous ne pourrez pas revenir en arrière')).toBeFocused()
+    await expectAccessible(page)
+    await button(page, 'Supprimer définitivement').click()
+    await expect(page.getByText('Le dossier « Dupont » est supprimé.')).toBeVisible()
+    await page.reload()
+    await expect(button(page, 'Actions sur Clients')).toBeVisible()
+    await expect(button(page, 'Actions sur Dupont')).toHaveCount(0)
+    await expectAccessible(page)
+  })
+
   await test.step('ajout d’un compte à son organisation', async () => {
     const invited = `e2e-${randomUUID()}@example.com`
     await page.getByRole('link', { name: 'Comptes' }).click()
@@ -163,6 +203,15 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     await expect(page.getByLabel('Administrateur')).toBeChecked()
     await expect(page.getByText(/super.?admin/i)).toHaveCount(0)
     await expect(page.locator('summary').getByText('Organisation : Regissia')).toBeVisible()
+    await expectAccessible(page)
+
+    // Le sélecteur ouvre l'ancienne organisation, et le choix résiste à un rechargement.
+    await page.getByLabel('Organisation affichée').selectOption(organizationId)
+    await expect(page.getByText('Aucun compte trouvé.')).toBeVisible()
+    await page.getByRole('link', { name: 'Espaces de travail' }).click()
+    await expect(page.getByText(`Id : ${organizationId}`)).toBeVisible()
+    await page.reload()
+    await expect(button(page, 'Actions sur Clients')).toBeVisible()
     await expectAccessible(page)
   })
 

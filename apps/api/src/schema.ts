@@ -218,6 +218,36 @@ export const userRoleClaim = pgTable(
   ],
 )
 
+/** Dossier de l'arborescence d'une organisation. Sans parent, il est à la racine. */
+export const workspace = pgTable(
+  'workspace',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    parentId: uuid('parent_id'),
+    name: text('name').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique().on(table.organizationId, table.id),
+    // La clé porte aussi sur l'organisation : un parent ne peut pas venir d'un autre tenant.
+    foreignKey({
+      columns: [table.organizationId, table.parentId],
+      foreignColumns: [table.organizationId, table.id],
+      name: 'workspace_parent_fk',
+    }).onDelete('cascade'),
+    index().on(table.organizationId, table.parentId),
+    // Pas deux fois le même nom au même endroit. À la racine, l'organisation tient lieu de parent.
+    uniqueIndex('workspace_sibling_name_unique').on(
+      sql`coalesce(${table.parentId}, ${table.organizationId})`,
+      sql`lower(${table.name})`,
+    ),
+  ],
+)
+
 /** Compte en attente : il n'est créé que lorsque la personne ouvre son lien. */
 export const invitation = pgTable(
   'invitation',

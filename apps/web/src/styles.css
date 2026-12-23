@@ -84,6 +84,34 @@ h1:focus {
   color: #fff;
 }
 
+.organization-select {
+  max-width: 260px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+/* Sur fond sombre, le contour habituel ne se voit pas assez. */
+.header :focus-visible {
+  outline-color: var(--yellow);
+}
+
+@media (max-width: 720px) {
+  .header {
+    flex-wrap: wrap;
+  }
+
+  .organization-select {
+    flex: 1 0 100%;
+    max-width: none;
+  }
+}
+
 @media (max-width: 420px) {
   .menu {
     font-size: 15px;
@@ -144,6 +172,10 @@ h1:focus {
   background: #fff;
 }
 
+.card-wide {
+  max-width: 760px;
+}
+
 .card > :last-child {
   margin-bottom: 0;
 }
@@ -201,6 +233,7 @@ form p {
   font-weight: 600;
 }
 
+.field select,
 .field input:not([type='checkbox']) {
   width: 100%;
   min-height: 52px;
@@ -411,3 +444,86 @@ a {
   margin: 0;
   color: var(--ink-soft);
 }
+
+.tree-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.tree,
+.tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Le retrait diminue sur petit écran, où dix niveaux doivent tenir. */
+.tree ul {
+  margin-left: clamp(4px, 1.5vw, 12px);
+  padding-left: clamp(4px, 1.5vw, 12px);
+  border-left: 2px solid #e0d2db;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+}
+
+.folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.folder-toggle,
+.folder-menu {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.folder-toggle:hover,
+.folder-menu:hover,
+.folder-menu[aria-expanded='true'] {
+  background: #f3eaf0;
+}
+
+.folder-space {
+  flex: none;
+  width: 44px;
+}
+
+.folder-panel {
+  margin: 4px 0 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #f8f2f6;
+}
+
+.folder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.folder-actions .link-button {
+  min-height: 44px;
+}
+
+.folder-panel form + .link-button {
+  margin-top: 12px;
+}
+

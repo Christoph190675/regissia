@@ -11,6 +11,7 @@ import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { SignInPage } from './pages/SignInPage.tsx'
 import { SignUpPage } from './pages/SignUpPage.tsx'
 import { VerifyEmailPage } from './pages/VerifyEmailPage.tsx'
+import { WorkspacesPage } from './pages/WorkspacesPage.tsx'
 import { RequireClaim, RequireSession, RequireSignedOut, SessionProvider } from './session.tsx'
 
 export function App() {
@@ -23,6 +24,9 @@ export function App() {
             <Route path="compte" element={<AccountPage />} />
             <Route element={<RequireClaim claim="ACCOUNT:READ" />}>
               <Route path="comptes" element={<AccountsPage />} />
+            </Route>
+            <Route element={<RequireClaim claim="WORKSPACE:READ" />}>
+              <Route path="espaces" element={<WorkspacesPage />} />
             </Route>
           </Route>
           <Route element={<RequireSignedOut />}>

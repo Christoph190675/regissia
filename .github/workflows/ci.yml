@@ -3,7 +3,7 @@ name: Contrôles
 on:
   pull_request:
   push:
-    branches: [main, 'feat/#3-gestion-des-roles']
+    branches: [main, 'feat/#4-espaces-de-travail']
 
 permissions:
   contents: read

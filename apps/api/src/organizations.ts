@@ -18,6 +18,22 @@ export async function createOrganization(db: Database, name: unknown): Promise<s
   return created!.id
 }
 
+/** Toutes les organisations : à ne renvoyer qu'à un SUPER_ADMIN. */
+export async function listOrganizations(db: Pick<Database, 'select'>) {
+  return db
+    .select({ id: organization.id, name: organization.name })
+    .from(organization)
+    .orderBy(sql`lower(${organization.name})`, organization.id)
+}
+
+export async function findOrganization(db: Pick<Database, 'select'>, id: string) {
+  const [found] = await db
+    .select({ id: organization.id, name: organization.name })
+    .from(organization)
+    .where(eq(organization.id, id))
+  return found
+}
+
 export async function organizationOf(db: Pick<Database, 'select'>, userId: string) {
   const [found] = await db
     .select({ id: organization.id, name: organization.name })

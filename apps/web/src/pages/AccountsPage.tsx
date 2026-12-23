@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { failureText, INVALID_EMAIL, looksLikeEmail, send, UNAVAILABLE } from '../api.ts'
 import { ADMIN, claimLabel, inOrder } from '../claims.ts'
 import { Field } from '../components/Field.tsx'
 import { OrganizationLabel } from '../components/OrganizationLabel.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { SubmitForm } from '../components/SubmitForm.tsx'
-import { useSession, type Organization, type Role } from '../session.tsx'
+import { useListing } from '../listing.ts'
+import { useOrganization, useSession, type Organization, type Role } from '../session.tsx'
 
 type Grant = { name: string; claims: string[] }
 type Account = {
@@ -26,30 +27,13 @@ type Listing = {
 }
 
 export function AccountsPage() {
-  const { reload } = useSession()
-  const [listing, setListing] = useState<Listing>()
-  const [failed, setFailed] = useState(false)
+  const organization = useOrganization()
   const [search, setSearch] = useState('')
-
-  const load = useCallback(
-    async () => {
-      try {
-        const response = await fetch(`/api/accounts?${new URLSearchParams({ search })}`)
-        // Session fermée ou rôle retiré entre-temps : la page change d'elle-même.
-        if (response.status === 401 || response.status === 403) return await reload()
-        if (!response.ok) return setFailed(true)
-        setListing((await response.json()) as Listing)
-        setFailed(false)
-      } catch {
-        setFailed(true)
-      }
-    },
-    [reload, search],
-  )
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const {
+    data: listing,
+    failed,
+    load,
+  } = useListing<Listing>(`/api/accounts?${new URLSearchParams({ search })}`)
 
   return (
     <PageCard title="Comptes utilisateurs">
@@ -78,7 +62,7 @@ export function AccountsPage() {
         )}
       </div>
       {listing && (listing.canInvite || listing.invitations.length > 0) && (
-        <Invitations listing={listing} onChange={load} />
+        <Invitations key={organization.id} listing={listing} onChange={load} />
       )}
     </PageCard>
   )

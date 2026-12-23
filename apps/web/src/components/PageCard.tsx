@@ -9,10 +9,11 @@ const images = { mail: agentMail, invoices: agentInvoices, social: agentSocial }
 type PageCardProps = {
   title: string
   agents?: (keyof typeof images)[]
+  wide?: boolean
   children: ReactNode
 }
 
-export function PageCard({ title, agents = [], children }: PageCardProps) {
+export function PageCard({ title, agents = [], wide = false, children }: PageCardProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const shownTitle = useRef(title)
   // « default » : première page ouverte. Le navigateur l'annonce déjà lui-même.
@@ -38,7 +39,7 @@ export function PageCard({ title, agents = [], children }: PageCardProps) {
           ))}
         </div>
       )}
-      <section className="card">
+      <section className={wide ? 'card card-wide' : 'card'}>
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>

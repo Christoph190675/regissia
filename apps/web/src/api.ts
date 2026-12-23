@@ -13,6 +13,11 @@ export type ApiResult =
   | 'already_member'
   | 'account_exists'
   | 'not_found'
+  | 'name_taken'
+  | 'not_empty'
+  | 'too_deep'
+  | 'too_many_workspaces'
+  | 'invalid_move'
   | 'too_many_requests'
   | 'unavailable'
 
@@ -30,16 +35,41 @@ const known = new Set<string>([
   'already_member',
   'account_exists',
   'not_found',
+  'name_taken',
+  'not_empty',
+  'too_deep',
+  'too_many_workspaces',
+  'invalid_move',
   'too_many_requests',
 ])
+
+// Organisation choisie par un SUPER_ADMIN, gardée jusqu'à la fermeture de l'onglet.
+const CHOICE = 'organisation'
+export const chosenOrganization = () => sessionStorage.getItem(CHOICE)
+export function chooseOrganization(id: string | null) {
+  if (id) sessionStorage.setItem(CHOICE, id)
+  else sessionStorage.removeItem(CHOICE)
+}
+
+/** Ajoute l'organisation choisie à la demande. Le backend vérifie que la personne en a le droit. */
+export function request(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  const organizationId = chosenOrganization()
+  if (organizationId) headers.set('x-organization-id', organizationId)
+  return fetch(url, { ...init, headers })
+}
 
 export const postAccount = (action: string, body: object) =>
   send('POST', `/api/account/${action}`, body)
 
 /** Envoie une demande au backend. Ne lève jamais d'erreur : une panne donne « unavailable ». */
-export async function send(method: 'POST' | 'PUT' | 'DELETE', url: string, body?: object): Promise<ApiResult> {
+export async function send(
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  url: string,
+  body?: object,
+): Promise<ApiResult> {
   try {
-    const response = await fetch(url, {
+    const response = await request(url, {
       method,
       ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     })

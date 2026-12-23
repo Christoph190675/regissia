@@ -7,6 +7,8 @@ let calls: { url: string; body: unknown }[]
 let reply: { code: number; status: string }
 let signedIn: boolean
 let claims: string[]
+let organizations: { id: string; name: string }[] | undefined
+let workspaces: { id: string; parentId: string | null; name: string }[]
 let roles: { name: string; label: string; claims: string[] }[]
 
 beforeEach(() => {
@@ -15,14 +17,26 @@ beforeEach(() => {
   signedIn = false
   claims = ['AGENT:READ']
   roles = []
+  organizations = undefined
+  workspaces = [
+    { id: 'w2', parentId: 'w1', name: 'Dupont' },
+    { id: 'w3', parentId: null, name: 'Dossier 10' },
+    { id: 'w4', parentId: null, name: 'Dossier 2' },
+    { id: 'w1', parentId: null, name: 'Clients' },
+  ]
+  sessionStorage.clear()
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
       if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
-      const user = { name: 'Camille', email: 'camille@example.com', organization: { id: 'org-1', name: 'Fleurs' }, roles, claims }
+      const user = { name: 'Camille', email: 'camille@example.com', organization: { id: 'org-1', name: 'Fleurs' }, organizations, roles, claims }
       return Response.json({ status: 'ok', user })
     }
-    if (url.startsWith('/api/accounts?')) return Response.json(listing)
+    const organization = { id: new Headers(init.headers).get('x-organization-id') ?? 'org-1', name: '' }
+    if (url.startsWith('/api/accounts?')) return Response.json({ ...listing, organization })
+    if (url === '/api/workspaces' && !init.method) {
+      return Response.json({ organization, workspaces: organization.id === 'org-1' ? workspaces : [] })
+    }
     if (reply.code === 200 && url.endsWith('/sign-in')) signedIn = true
     if (reply.code === 200 && url.endsWith('/sign-out')) signedIn = false
     if (url === '/api/account/open-invitation' && reply.code === 200) {
@@ -354,4 +368,129 @@ test('« Mon compte » explique l’absence de droits', async () => {
   signedIn = true
   open('/compte')
   expect(await screen.findByText(/Aucun droit pour l’instant/)).toBeDefined()
+})
+
+const allWorkspaceClaims = ['READ', 'CREATE', 'WRITE', 'DELETE'].map((claim) => `WORKSPACE:${claim}`)
+
+test('sans READ, les espaces de travail restent cachés', async () => {
+  signedIn = true
+  claims = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE']
+  open('/espaces')
+  expect(await screen.findByRole('link', { name: 'Revenir à l’accueil' })).toBeDefined()
+  expect(screen.queryByRole('link', { name: 'Espaces de travail' })).toBeNull()
+})
+
+test('READ seul montre l’arborescence, sans aucune action', async () => {
+  signedIn = true
+  claims = ['WORKSPACE:READ']
+  open('/')
+  fireEvent.click(await screen.findByRole('link', { name: 'Espaces de travail' }))
+  await screen.findByText('Dupont')
+  const names = [...document.querySelectorAll('.folder-name')].map((name) => name.textContent)
+  expect(names).toEqual(['Clients', 'Dupont', 'Dossier 2', 'Dossier 10'])
+  expect(screen.queryByRole('button', { name: /Actions sur|Nouveau dossier/ })).toBeNull()
+
+  click('Contenu de Clients')
+  expect(screen.queryByText('Dupont')).toBeNull()
+})
+
+test.each([
+  ['CREATE', ['Créer un sous-dossier']],
+  ['WRITE', ['Renommer', 'Déplacer']],
+  ['DELETE', ['Supprimer']],
+])('le claim %s ne montre que ses actions', async (claim, expected) => {
+  signedIn = true
+  claims = ['WORKSPACE:READ', `WORKSPACE:${claim}`]
+  open('/espaces')
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions sur Clients' }))
+  const shown = [...document.querySelectorAll('.folder-actions button')].map((button) => button.textContent)
+  expect(shown).toEqual(expected)
+  expect(screen.queryByRole('button', { name: 'Nouveau dossier' }) !== null).toBe(claim === 'CREATE')
+})
+
+test('créer, renommer, déplacer et supprimer un dossier', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  open('/espaces')
+  fireEvent.click(await screen.findByRole('button', { name: 'Nouveau dossier' }))
+  click('Créer')
+  expect(await screen.findByText('Indiquez un nom.')).toBeDefined()
+  fireEvent.change(screen.getByLabelText('Nom du dossier'), { target: { value: ' Projets ' } })
+  click('Créer')
+  expect(await screen.findByText('Le dossier « Projets » est créé.')).toBeDefined()
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Nouveau dossier'))
+
+  const menu = (name: string) => click(`Actions sur ${name}`)
+  menu('Clients')
+  click('Renommer')
+  fireEvent.change(screen.getByLabelText('Nouveau nom'), { target: { value: 'Prospects' } })
+  click('Renommer')
+  expect(await screen.findByText(/s’appelle maintenant « Prospects »/)).toBeDefined()
+
+  // Un dossier ne peut aller ni en lui-même, ni dans ce qu'il contient.
+  menu('Clients')
+  click('Déplacer')
+  const places = within(screen.getByLabelText('Déplacer « Clients » vers')).getAllByRole('option')
+  expect(places.map(({ textContent }) => textContent)).toEqual(['La racine', 'Dossier 2', 'Dossier 10'])
+  click('Annuler')
+  menu('Dupont')
+  click('Déplacer')
+  fireEvent.change(screen.getByLabelText('Déplacer « Dupont » vers'), { target: { value: '' } })
+  click('Déplacer')
+  expect(await screen.findByText('Le dossier « Dupont » est déplacé.')).toBeDefined()
+
+  menu('Clients')
+  click('Supprimer')
+  expect(screen.getByText(/et son sous-dossier/)).toBeDefined()
+  click('Supprimer définitivement')
+  expect(await screen.findByText('Le dossier « Clients » est supprimé.')).toBeDefined()
+  expect(calls).toEqual([
+    { url: '/api/workspaces', body: { name: 'Projets', parentId: null } },
+    { url: '/api/workspaces/w1', body: { name: 'Prospects' } },
+    { url: '/api/workspaces/w2', body: { parentId: null } },
+    { url: '/api/workspaces/w1?withChildren=true', body: 'DELETE' },
+  ])
+})
+
+test('un nom déjà pris est expliqué sans fermer le formulaire', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  reply = { code: 409, status: 'name_taken' }
+  open('/espaces')
+  fireEvent.click(await screen.findByRole('button', { name: 'Nouveau dossier' }))
+  fireEvent.change(screen.getByLabelText('Nom du dossier'), { target: { value: 'Clients' } })
+  click('Créer')
+  expect(await screen.findByText('Un dossier porte déjà ce nom à cet endroit.')).toBeDefined()
+  expect(screen.getByLabelText<HTMLInputElement>('Nom du dossier').value).toBe('Clients')
+})
+
+test('le sélecteur d’organisation n’existe que pour qui peut en changer', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  open('/espaces')
+  await screen.findByText('Clients')
+  expect(screen.queryByLabelText('Organisation affichée')).toBeNull()
+})
+
+test('changer d’organisation change les dossiers, et le choix s’efface à la déconnexion', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  organizations = [
+    { id: 'org-1', name: 'Fleurs' },
+    { id: '0000-aaaaaaaa', name: 'Pain' },
+    { id: '0000-bbbbbbbb', name: 'Pain' },
+  ]
+  open('/espaces')
+  await screen.findByText('Clients')
+  const select = screen.getByLabelText<HTMLSelectElement>('Organisation affichée')
+  expect([...select.options].map(({ text }) => text)).toEqual(['Fleurs', 'Pain (…aaaaaaaa)', 'Pain (…bbbbbbbb)'])
+  fireEvent.change(select, { target: { value: '0000-bbbbbbbb' } })
+  expect(screen.queryByText('Clients')).toBeNull()
+  expect(await screen.findByText(/Aucun dossier pour l’instant/)).toBeDefined()
+  expect(screen.getByText(/Id : 0000-bbbbbbbb/)).toBeDefined()
+  expect(sessionStorage).toHaveLength(1)
+
+  click('Se déconnecter')
+  await screen.findByRole('heading', { name: 'Se connecter' })
+  expect(sessionStorage).toHaveLength(0)
 })

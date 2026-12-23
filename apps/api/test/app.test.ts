@@ -50,6 +50,15 @@ test('une erreur interne ne révèle rien', async () => {
   expect(response.body).not.toContain('mot de passe')
 })
 
+test('une panne de la base pendant une action ne révèle rien', async () => {
+  const response = await (await start({ pool: deadPool })).inject({
+    method: 'POST',
+    url: '/api/account/sign-in',
+    payload: { email: 'camille@example.com', password: 'une phrase assez longue' },
+  })
+  expect([response.statusCode, response.json()]).toEqual([500, { status: 'internal_error' }])
+})
+
 test('envoie les en-têtes de protection', async () => {
   const response = await (await start({ config: productionConfig })).inject('/api/health')
   expect(response.headers['content-security-policy']).toContain("default-src 'self'")
