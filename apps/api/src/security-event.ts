@@ -7,6 +7,8 @@ export type SecurityEventType =
   | 'sign_in'
   | 'sign_in_blocked'
   | 'sign_out'
+  | 'password_reset'
+  | 'password_changed'
 
 type Visitor = { ipAddress: string | null; userAgent: string | null }
 

@@ -12,7 +12,12 @@ export function Layout() {
           <img src="/favicon.svg" alt="" width="30" height="30" />
           Regissia
         </Link>
-        {session.state === 'signed_in' && <SignOutButton />}
+        {session.state === 'signed_in' && (
+          <nav className="menu" aria-label="Compte">
+            <Link to="/compte">Mon compte</Link>
+            <SignOutButton />
+          </nav>
+        )}
       </header>
       <main className="stage">
         <Outlet />
@@ -33,11 +38,11 @@ function SignOutButton() {
   }
 
   return (
-    <div className="sign-out">
+    <>
       {failed && <span role="alert">Échec, réessayez.</span>}
       <button type="button" className="header-button" onClick={signOut}>
         Se déconnecter
       </button>
-    </div>
+    </>
   )
 }

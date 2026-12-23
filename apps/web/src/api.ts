@@ -6,6 +6,7 @@ export type ApiResult =
   | 'invalid_credentials'
   | 'email_not_verified'
   | 'sign_in_blocked'
+  | 'signed_out'
   | 'too_many_requests'
   | 'unavailable'
 
@@ -16,6 +17,7 @@ const known = new Set<string>([
   'invalid_credentials',
   'email_not_verified',
   'sign_in_blocked',
+  'signed_out',
   'too_many_requests',
 ])
 
@@ -35,7 +37,21 @@ export async function postAccount(action: string, body: object): Promise<ApiResu
   }
 }
 
-export const TOO_MANY_REQUESTS = 'Trop de demandes en peu de temps. Réessayez un peu plus tard.'
 export const UNAVAILABLE = 'Le service ne répond pas pour le moment. Réessayez dans quelques minutes.'
+export const INVALID_EMAIL = 'Indiquez une adresse e-mail complète, comme camille@exemple.fr.'
+
+/** Message pour les refus qui ne concernent pas un champ précis. */
+export function failureText(result: ApiResult): string {
+  switch (result) {
+    case 'too_many_requests':
+      return 'Trop de demandes en peu de temps. Réessayez un peu plus tard.'
+    case 'sign_in_blocked':
+      return 'Trop d’essais. Réessayez dans 15 minutes.'
+    case 'invalid_request':
+      return 'Une information n’a pas été acceptée. Vérifiez votre saisie.'
+    default:
+      return UNAVAILABLE
+  }
+}
 
 export const looksLikeEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)

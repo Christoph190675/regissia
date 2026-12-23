@@ -1,84 +1,54 @@
-import { useRef, useState, type SubmitEvent } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { looksLikeEmail, postAccount, TOO_MANY_REQUESTS, UNAVAILABLE } from '../api.ts'
+import { failureText, INVALID_EMAIL, looksLikeEmail, postAccount } from '../api.ts'
 import { Field } from '../components/Field.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { PasswordField } from '../components/PasswordField.tsx'
-
-const PASSWORD_MIN_LENGTH = 15
-const PASSWORD_MAX_LENGTH = 128
+import { SubmitForm } from '../components/SubmitForm.tsx'
+import { PASSWORD_HINT, PASSWORD_LEAKED, passwordProblem } from '../password.ts'
 
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'acceptTerms', string>>
 
 function validate(values: { name: string; email: string; password: string; acceptTerms: boolean }) {
   const errors: Errors = {}
   if (!values.name) errors.name = 'Indiquez votre prénom.'
-  if (!looksLikeEmail(values.email)) {
-    errors.email = 'Indiquez une adresse e-mail complète, comme camille@exemple.fr.'
-  }
-  const missing = PASSWORD_MIN_LENGTH - values.password.length
-  if (!values.password) {
-    errors.password = 'Choisissez un mot de passe.'
-  } else if (missing > 0) {
-    errors.password = `Il manque ${missing} caractère${missing > 1 ? 's' : ''}. Ajoutez un mot ou deux.`
-  } else if (values.password.length > PASSWORD_MAX_LENGTH) {
-    errors.password = `Choisissez ${PASSWORD_MAX_LENGTH} caractères au maximum.`
-  }
+  if (!looksLikeEmail(values.email)) errors.email = INVALID_EMAIL
+  const problem = passwordProblem(values.password)
+  if (problem) errors.password = problem
   if (!values.acceptTerms) errors.acceptTerms = 'Acceptez les conditions pour créer un compte.'
   return errors
 }
 
 export function SignUpPage() {
   const navigate = useNavigate()
-  const form = useRef<HTMLFormElement>(null)
   const [errors, setErrors] = useState<Errors>({})
-  const [failure, setFailure] = useState<string>()
-  const [sending, setSending] = useState(false)
 
-  function showErrors(found: Errors) {
-    setErrors(found)
-    const first = Object.keys(found)[0]
-    if (first) form.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
-  }
-
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (sending) return
-    const data = new FormData(event.currentTarget)
+  async function submit(data: FormData) {
     const values = {
       name: String(data.get('name')).trim(),
       email: String(data.get('email')).trim(),
       password: String(data.get('password')),
       acceptTerms: data.get('acceptTerms') === 'on',
     }
-
-    setFailure(undefined)
     const found = validate(values)
-    showErrors(found)
-    if (Object.keys(found).length > 0) return
+    setErrors(found)
+    if (Object.keys(found).length > 0) return undefined
 
-    setSending(true)
     const result = await postAccount('sign-up', values)
-    setSending(false)
-
     if (result === 'ok') {
       navigate('/verifier-email', { state: { email: values.email, sent: true } })
-    } else if (result === 'password_leaked') {
-      showErrors({
-        password: 'Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.',
-      })
-    } else if (result === 'too_many_requests') {
-      setFailure(TOO_MANY_REQUESTS)
-    } else if (result === 'invalid_request') {
-      setFailure('Une information n’a pas été acceptée. Vérifiez votre adresse e-mail.')
-    } else {
-      setFailure(UNAVAILABLE)
+      return undefined
     }
+    if (result === 'password_leaked') {
+      setErrors({ password: PASSWORD_LEAKED })
+      return undefined
+    }
+    return { ok: false, text: failureText(result) }
   }
 
   return (
     <PageCard title="Créer un compte" agents={['mail', 'invoices', 'social']}>
-      <form ref={form} onSubmit={submit} noValidate>
+      <SubmitForm submitLabel="Créer mon compte" sendingLabel="Création en cours…" onSubmit={submit}>
         <Field label="Prénom" name="name" autoComplete="given-name" maxLength={80} error={errors.name} />
         <Field
           label="E-mail"
@@ -90,7 +60,7 @@ export function SignUpPage() {
         />
         <PasswordField
           autoComplete="new-password"
-          hint={`${PASSWORD_MIN_LENGTH} caractères minimum. Une phrase facile à retenir convient très bien.`}
+          hint={PASSWORD_HINT}
           error={errors.password}
         />
         <div className="field">
@@ -115,24 +85,16 @@ export function SignUpPage() {
             </p>
           )}
         </div>
-        {failure && (
-          <p className="notice notice-error" role="alert">
-            {failure}
-          </p>
-        )}
-        <button type="submit" className="button button-wide" aria-disabled={sending}>
-          {sending ? 'Création en cours…' : 'Créer mon compte'}
-        </button>
-        <p>
-          Déjà un compte ? <Link to="/connexion">Se connecter</Link>
-        </p>
-        <p className="hint">
-          Vos données servent à gérer votre compte.{' '}
-          <Link to="/confidentialite" target="_blank">
-            En savoir plus
-          </Link>
-        </p>
-      </form>
+      </SubmitForm>
+      <p className="after-form">
+        Déjà un compte ? <Link to="/connexion">Se connecter</Link>
+      </p>
+      <p className="hint">
+        Vos données servent à gérer votre compte.{' '}
+        <Link to="/confidentialite" target="_blank">
+          En savoir plus
+        </Link>
+      </p>
     </PageCard>
   )
 }

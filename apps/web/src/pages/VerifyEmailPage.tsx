@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { looksLikeEmail, postAccount, TOO_MANY_REQUESTS, UNAVAILABLE } from '../api.ts'
+import { failureText, INVALID_EMAIL, looksLikeEmail, postAccount, UNAVAILABLE } from '../api.ts'
 import { Field } from '../components/Field.tsx'
 import { PageCard } from '../components/PageCard.tsx'
+import { SubmitForm } from '../components/SubmitForm.tsx'
 
 type LinkState = 'checking' | 'confirmed' | 'invalid' | 'unavailable' | 'too_many_requests'
 
@@ -84,40 +85,20 @@ function CheckInbox() {
 
 function ResendForm({ email = '' }: { email?: string | undefined }) {
   const [error, setError] = useState<string>()
-  const [notice, setNotice] = useState<{ ok: boolean; text: string }>()
-  const [sending, setSending] = useState(false)
 
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (sending) return
-    const address = String(new FormData(event.currentTarget).get('email')).trim()
-    setNotice(undefined)
-    if (!looksLikeEmail(address)) {
-      setError('Indiquez une adresse e-mail complète, comme camille@exemple.fr.')
-      return
-    }
-    setError(undefined)
-    setSending(true)
+  async function submit(data: FormData) {
+    const address = String(data.get('email')).trim()
+    const valid = looksLikeEmail(address)
+    setError(valid ? undefined : INVALID_EMAIL)
+    if (!valid) return undefined
     const result = await postAccount('resend-verification', { email: address })
-    setSending(false)
-    if (result === 'ok') {
-      setNotice({ ok: true, text: 'Si un compte attend une confirmation, un nouveau lien vient de partir.' })
-    } else {
-      setNotice({ ok: false, text: result === 'too_many_requests' ? TOO_MANY_REQUESTS : UNAVAILABLE })
-    }
+    if (result !== 'ok') return { ok: false, text: failureText(result) }
+    return { ok: true, text: 'Si un compte attend une confirmation, un nouveau lien vient de partir.' }
   }
 
   return (
-    <form onSubmit={submit} noValidate>
+    <SubmitForm submitLabel="Recevoir un nouveau lien" sendingLabel="Envoi en cours…" onSubmit={submit}>
       <Field label="E-mail" name="email" type="email" autoComplete="email" defaultValue={email} error={error} />
-      {notice && (
-        <p className={notice.ok ? 'notice' : 'notice notice-error'} role={notice.ok ? 'status' : 'alert'}>
-          {notice.text}
-        </p>
-      )}
-      <button type="submit" className="button button-wide" aria-disabled={sending}>
-        {sending ? 'Envoi en cours…' : 'Recevoir un nouveau lien'}
-      </button>
-    </form>
+    </SubmitForm>
   )
 }

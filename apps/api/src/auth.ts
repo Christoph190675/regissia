@@ -1,12 +1,21 @@
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { eq } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Config } from './config.ts'
 import type { Database } from './database.ts'
-import { existingAccountEmail, verificationEmail, type Email, type SendEmail } from './mailer.ts'
+import {
+  existingAccountEmail,
+  passwordChangedEmail,
+  resetPasswordEmail,
+  verificationEmail,
+  type Email,
+  type SendEmail,
+} from './mailer.ts'
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './password.ts'
 import * as schema from './schema.ts'
 import { recordEvent } from './security-event.ts'
+import { clearAttempts, hashEmail } from './sign-in-limit.ts'
 
 export const TERMS_VERSION = '1'
 
@@ -56,6 +65,10 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
         '/send-verification-email': { window: 600, max: 10 },
         '/verify-email': { window: 60, max: 20 },
         '/sign-in/email': { window: 60, max: 20 },
+        '/request-password-reset': { window: 600, max: 10 },
+        '/reset-password': { window: 60, max: 10 },
+        '/change-password': { window: 60, max: 10 },
+        '/delete-user': { window: 60, max: 10 },
       },
     },
     session: {
@@ -65,6 +78,7 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
     },
     verification: { storeIdentifier: 'hashed' },
     user: {
+      deleteUser: { enabled: true },
       additionalFields: {
         // Remplis par le serveur ci-dessous, donc facultatifs pour Better Auth.
         termsVersion: { type: 'string', required: false, input: false, returned: false },
@@ -90,6 +104,20 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
       password: {
         hash: hashPassword,
         verify: ({ password, hash }) => verifyPassword(password, hash),
+      },
+      resetPasswordTokenExpiresIn: 3_600,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, token }) => {
+        sendLater(resetPasswordEmail(user.email, config.appUrl, token))
+      },
+      onPasswordReset: async ({ user }, request) => {
+        // Le lien reçu prouve que l'adresse appartient bien à cette personne.
+        await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, user.id))
+        // Les autres liens demandés entre-temps ne doivent plus servir.
+        await db.delete(schema.verification).where(eq(schema.verification.value, user.id))
+        await clearAttempts(db, hashEmail(user.email, config.authSecret))
+        await recordEvent(db, user.id, 'password_reset', visitor(request?.headers))
+        sendLater(passwordChangedEmail(user.email, config.appUrl))
       },
       onExistingUserSignUp: async ({ user }) => {
         sendLater(existingAccountEmail(user.email, config.appUrl))

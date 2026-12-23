@@ -64,7 +64,7 @@ p {
   text-decoration: none;
 }
 
-.sign-out {
+.menu {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -72,6 +72,27 @@ p {
   gap: 4px 16px;
   color: #fff;
   font-size: 16px;
+}
+
+.menu a {
+  padding: 10px 0;
+  color: #fff;
+}
+
+@media (max-width: 420px) {
+  .menu {
+    font-size: 15px;
+    gap: 4px 10px;
+  }
+
+  .header .header-button {
+    padding: 8px 14px;
+  }
+
+  .header .brand {
+    font-size: 20px;
+    gap: 6px;
+  }
 }
 
 .header-button {
@@ -252,4 +273,29 @@ a {
 
 .address {
   overflow-wrap: anywhere;
+}
+
+.after-form {
+  margin-top: 20px;
+}
+
+.section {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid #e0d2db;
+}
+
+.section h2 {
+  margin: 0 0 12px;
+  font: 700 23px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+}
+
+.section form + .link-button {
+  margin-top: 12px;
+}
+
+.button-danger,
+.button-danger:hover {
+  background: var(--red);
+  color: #fff;
 }

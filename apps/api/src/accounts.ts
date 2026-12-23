@@ -1,8 +1,10 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import { and, eq, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { CLIENT_IP_HEADER, type Auth } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Database } from './database.ts'
+import { accountDeletedEmail, passwordChangedEmail, type SendEmail } from './mailer.ts'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.ts'
 import { emailQuota, user } from './schema.ts'
 import { recordEvent, type SecurityEventType } from './security-event.ts'
@@ -12,6 +14,7 @@ export type AccountOptions = {
   auth: Auth
   db: Database
   config: Pick<Config, 'appUrl' | 'authSecret'>
+  sendEmail: SendEmail
   isPasswordLeaked: (password: string) => Promise<boolean>
 }
 
@@ -19,37 +22,66 @@ const EMAILS_PER_HOUR = 5
 
 const email = { type: 'string', format: 'email', maxLength: 254 } as const
 
+const name = { type: 'string', maxLength: 80, pattern: '\\S' } as const
+const newPassword = {
+  type: 'string',
+  minLength: PASSWORD_MIN_LENGTH,
+  maxLength: PASSWORD_MAX_LENGTH,
+} as const
+const currentPassword = { type: 'string', minLength: 1, maxLength: PASSWORD_MAX_LENGTH } as const
+const token = { type: 'string', minLength: 1, maxLength: 2_000 } as const
+
 const signUpSchema = {
   type: 'object',
   required: ['name', 'email', 'password', 'acceptTerms'],
   properties: {
-    name: { type: 'string', maxLength: 80, pattern: '\\S' },
+    name,
     email,
-    password: { type: 'string', minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH },
+    password: newPassword,
     acceptTerms: { const: true },
   },
 } as const
 
 type SignUpBody = { name: string; email: string; password: string }
 
-const resendSchema = { type: 'object', required: ['email'], properties: { email } } as const
+const emailSchema = { type: 'object', required: ['email'], properties: { email } } as const
 
 const signInSchema = {
   type: 'object',
   required: ['email', 'password'],
-  properties: { email, password: { type: 'string', minLength: 1, maxLength: PASSWORD_MAX_LENGTH } },
+  properties: { email, password: currentPassword },
 } as const
 
 const verifySchema = {
   type: 'object',
   required: ['token'],
-  properties: { token: { type: 'string', maxLength: 2_000 } },
+  properties: { token },
+} as const
+
+const resetSchema = {
+  type: 'object',
+  required: ['token', 'password'],
+  properties: { token, password: newPassword },
+} as const
+
+const changePasswordSchema = {
+  type: 'object',
+  required: ['currentPassword', 'newPassword'],
+  properties: { currentPassword, newPassword },
+} as const
+
+const nameSchema = { type: 'object', required: ['name'], properties: { name } } as const
+
+const deleteSchema = {
+  type: 'object',
+  required: ['password'],
+  properties: { password: currentPassword },
 } as const
 
 // Seules les actions déclarées ici sont accessibles. Les autres adresses
 // de Better Auth ne sont pas exposées.
 export function registerAccountRoutes(app: FastifyInstance, options: AccountOptions) {
-  const { auth, db, config, isPasswordLeaked } = options
+  const { auth, db, config } = options
 
   /** Appelle Better Auth avec des en-têtes que nous avons choisis, dont la vraie adresse IP. */
   function callAuth(request: FastifyRequest, path: string, body?: unknown): Promise<Response> {
@@ -66,6 +98,22 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
         ...(body ? { body: JSON.stringify(body) } : {}),
       }),
     )
+  }
+
+  async function isLeaked(request: FastifyRequest, password: string): Promise<boolean> {
+    try {
+      return await options.isPasswordLeaked(password)
+    } catch (error) {
+      // Une panne de ce service externe ne doit bloquer personne.
+      request.log.warn(error, 'mot de passe non comparé aux fuites connues')
+      return false
+    }
+  }
+
+  function sendLater(request: FastifyRequest, message: Parameters<SendEmail>[0]) {
+    options
+      .sendEmail(message)
+      .catch((error: unknown) => request.log.error(error, 'e-mail non envoyé'))
   }
 
   /** Compte les demandes pour une adresse, qu'un compte existe ou non. */
@@ -129,12 +177,9 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
       const { password } = request.body
       const address = request.body.email.toLowerCase()
 
-      const leaked = await isPasswordLeaked(password).catch((error: unknown) => {
-        // Une panne de ce service externe ne doit pas bloquer les inscriptions.
-        request.log.warn(error, 'mot de passe non comparé aux fuites connues')
-        return false
-      })
-      if (leaked) return reply.code(422).send({ status: 'password_leaked' })
+      if (await isLeaked(request, password)) {
+        return reply.code(422).send({ status: 'password_leaked' })
+      }
       if (!(await takeEmailQuota(address))) {
         return reply.code(429).send({ status: 'too_many_requests' })
       }
@@ -156,7 +201,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
 
   app.post<{ Body: { email: string } }>(
     '/api/account/resend-verification',
-    { schema: { body: resendSchema } },
+    { schema: { body: emailSchema } },
     async (request, reply) => {
       const address = request.body.email.toLowerCase()
       if (!(await takeEmailQuota(address))) {
@@ -226,4 +271,112 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     if (!signedIn) return reply.code(401).send({ status: 'signed_out' })
     return { status: 'ok', user: { name: signedIn.name, email: signedIn.email } }
   })
+
+  app.post<{ Body: { email: string } }>(
+    '/api/account/forgot-password',
+    { schema: { body: emailSchema } },
+    async (request, reply) => {
+      const address = request.body.email.toLowerCase()
+      if (!(await takeEmailQuota(address))) {
+        return reply.code(429).send({ status: 'too_many_requests' })
+      }
+      // Durée minimale identique, pour ne pas trahir l'existence d'un compte.
+      const [response] = await Promise.all([
+        callAuth(request, '/request-password-reset', { email: address }),
+        wait(500),
+      ])
+      const { code, body } = toReply(request, response, 'invalid_request')
+      return reply.code(code).send(body)
+    },
+  )
+
+  app.post<{ Body: { token: string; password: string } }>(
+    '/api/account/reset-password',
+    { schema: { body: resetSchema } },
+    async (request, reply) => {
+      if (await isLeaked(request, request.body.password)) {
+        return reply.code(422).send({ status: 'password_leaked' })
+      }
+      const response = await callAuth(request, '/reset-password', {
+        token: request.body.token,
+        newPassword: request.body.password,
+      })
+      const { code, body } = toReply(request, response, 'invalid_link')
+      return reply.code(code).send(body)
+    },
+  )
+
+  app.post<{ Body: { name: string } }>(
+    '/api/account/change-name',
+    { schema: { body: nameSchema } },
+    async (request, reply) => {
+      const response = await callAuth(request, '/update-user', { name: request.body.name.trim() })
+      if (response.status === 401) return reply.code(401).send({ status: 'signed_out' })
+      if (response.ok) passCookies(response, reply)
+      const { code, body } = toReply(request, response, 'invalid_request')
+      return reply.code(code).send(body)
+    },
+  )
+
+  /**
+   * Action qui redemande le mot de passe. Les essais sont comptés à part de la
+   * connexion : une session volée ne permet ni de deviner, ni de bloquer l'accès.
+   */
+  async function confirmWithPassword(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    path: string,
+    body: object,
+    onSuccess: (signedIn: { id: string; email: string }) => Promise<void>,
+  ) {
+    const signedIn = await currentUser(request, reply)
+    if (!signedIn) return reply.code(401).send({ status: 'signed_out' })
+
+    const attemptKey = hashEmail(`compte:${signedIn.id}`, config.authSecret)
+    if ((await countAttempt(db, attemptKey)) === 'blocked') {
+      return reply.code(429).send({ status: 'sign_in_blocked' })
+    }
+
+    const response = await callAuth(request, path, body)
+    if (response.status === 400) return reply.code(403).send({ status: 'invalid_credentials' })
+    if (response.ok) {
+      await clearAttempts(db, attemptKey)
+      reply.removeHeader('set-cookie')
+      passCookies(response, reply)
+      await onSuccess(signedIn)
+    }
+    const result = toReply(request, response, 'invalid_request')
+    return reply.code(result.code).send(result.body)
+  }
+
+  app.post<{ Body: { currentPassword: string; newPassword: string } }>(
+    '/api/account/change-password',
+    { schema: { body: changePasswordSchema } },
+    async (request, reply) => {
+      if (await isLeaked(request, request.body.newPassword)) {
+        return reply.code(422).send({ status: 'password_leaked' })
+      }
+      const body = {
+        currentPassword: request.body.currentPassword,
+        newPassword: request.body.newPassword,
+        revokeOtherSessions: true,
+      }
+      return confirmWithPassword(request, reply, '/change-password', body, async (signedIn) => {
+        await log(request, signedIn.id, 'password_changed')
+        sendLater(request, passwordChangedEmail(signedIn.email, config.appUrl))
+      })
+    },
+  )
+
+  app.post<{ Body: { password: string } }>(
+    '/api/account/delete',
+    { schema: { body: deleteSchema } },
+    async (request, reply) => {
+      const body = { password: request.body.password }
+      return confirmWithPassword(request, reply, '/delete-user', body, async (signedIn) => {
+        await clearAttempts(db, hashEmail(signedIn.email, config.authSecret))
+        sendLater(request, accountDeletedEmail(signedIn.email))
+      })
+    },
+  )
 }

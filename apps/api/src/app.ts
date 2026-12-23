@@ -66,6 +66,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       auth: createAuth({ db, config, sendEmail: options.sendEmail, log: app.log }),
       db,
       config,
+      sendEmail: options.sendEmail,
       isPasswordLeaked: options.isPasswordLeaked,
     })
   })
