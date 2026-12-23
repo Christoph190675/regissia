@@ -68,7 +68,7 @@ beforeEach(async () => {
   for (const table of [schema.user, schema.securityEvent, schema.rateLimit, schema.emailQuota]) {
     await db.delete(table)
   }
-  await db.delete(schema.organization).where(ne(schema.organization.name, 'regissia'))
+  await db.delete(schema.organization).where(ne(schema.organization.name, 'Regissia'))
   app = await buildApp({ ...options, config: { ...testConfig, trustedProxies: 1 } })
 })
 afterEach(async () => {
@@ -241,7 +241,7 @@ test('la recherche trouve un compte sans exposer de donnée sensible', async () 
   expect((await list(admin.cookie, '%')).json().accounts).toEqual([])
 })
 
-test('la commande place un seul compte confirmé dans « regissia »', async () => {
+test('la commande place un seul compte confirmé dans « Regissia »', async () => {
   const camille = await createAccount('camille')
   await post('sign-up', { name: 'Léa', organizationName: 'Fleurs', email: 'lea@example.com', password, acceptTerms: true })
   expect(await makeSuperAdmin(db, 'inconnu@example.com')).toBe('not_found')
@@ -249,7 +249,7 @@ test('la commande place un seul compte confirmé dans « regissia »', async () 
   expect(await makeSuperAdmin(db, ' Camille@example.com ')).toBe('ok')
   expect(await makeSuperAdmin(db, 'camille@example.com')).toBe('ok')
   expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'ADMIN', 'AGENT', 'SUPER_ADMIN', 'WORKSPACE'])
-  expect((await db.select().from(schema.organization)).map(({ name }) => name).sort()).toEqual(['Fleurs', 'regissia'])
+  expect((await db.select().from(schema.organization)).map(({ name }) => name).sort()).toEqual(['Fleurs', 'Regissia'])
 
   const hugo = await createAccount('hugo')
   expect(await makeSuperAdmin(db, hugo.email)).toBe('tenant_taken')

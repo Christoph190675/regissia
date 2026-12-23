@@ -44,7 +44,7 @@ beforeEach(async () => {
   for (const table of [schema.user, schema.securityEvent, schema.rateLimit, schema.emailQuota]) {
     await db.delete(table)
   }
-  await db.delete(schema.organization).where(ne(schema.organization.name, 'regissia'))
+  await db.delete(schema.organization).where(ne(schema.organization.name, 'Regissia'))
   app = await buildApp({ ...options, config: { ...testConfig, trustedProxies: 1 } })
   camille = await createAccount('camille@example.com')
   outbox.length = 0
@@ -144,7 +144,7 @@ test('l’invitation remplace une inscription jamais confirmée', async () => {
   expect(await signIn(invited)).toContain('session')
 })
 
-test('refuse un membre, « regissia », et une personne non connectée', async () => {
+test('refuse un membre, « Regissia », et une personne non connectée', async () => {
   expect((await invite(camille.cookie, camille.email)).json()).toEqual({ status: 'already_member' })
   expect((await invite('')).statusCode).toBe(401)
   await makeSuperAdmin(db, camille.email)

@@ -18,7 +18,7 @@ beforeEach(async () => {
   for (const table of [user, verification, securityEvent, signInAttempt, emailQuota, rateLimit]) {
     await db.delete(table)
   }
-  await db.delete(schema.organization).where(ne(schema.organization.name, 'regissia'))
+  await db.delete(schema.organization).where(ne(schema.organization.name, 'Regissia'))
 })
 afterAll(() => pool.end())
 
@@ -72,5 +72,5 @@ test('le ménage efface ce qui a expiré et garde le reste', async () => {
   expect(remaining.map(({ name }) => name)).toEqual(Array(7).fill('actuel'))
   expect(await db.$count(user)).toBe(1)
   const organizations = await db.select().from(schema.organization)
-  expect(organizations.map(({ name }) => name).sort()).toEqual(['Fleurs', 'inscription en cours', 'regissia'])
+  expect(organizations.map(({ name }) => name).sort()).toEqual(['Fleurs', 'Regissia', 'inscription en cours'])
 })

@@ -171,7 +171,7 @@ export async function changeRoles(
 }
 
 /**
- * Désigne le SUPER_ADMIN du tenant « regissia ». Réservé à la commande lancée
+ * Désigne le SUPER_ADMIN du tenant « Regissia ». Réservé à la commande lancée
  * sur le serveur. L'adresse doit être confirmée.
  */
 export async function makeSuperAdmin(

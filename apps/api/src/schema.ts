@@ -31,7 +31,7 @@ const updatedAt = () =>
 export const organization = pgTable(
   'organization',
   { id: id(), name: text('name').notNull() },
-  // Deux clients peuvent porter le même nom, mais « regissia » est à nous.
+  // Deux clients peuvent porter le même nom, mais « Regissia » est à nous.
   (table) => [
     uniqueIndex('organization_regissia_unique')
       .on(sql`lower(${table.name})`)

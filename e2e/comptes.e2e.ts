@@ -149,7 +149,7 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     try {
       execSync(`npm run super-admin -- ${address}`, { cwd: '..', stdio: 'pipe' })
     } catch (error) {
-      // Sur un PC, « regissia » est souvent déjà prise par votre compte : étape sautée.
+      // Sur un PC, « Regissia » est souvent déjà prise par votre compte : étape sautée.
       if (!process.env.CI && String(error).includes('déjà son compte')) return
       throw error
     }
@@ -162,7 +162,7 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     await page.locator('summary').click()
     await expect(page.getByLabel('Administrateur')).toBeChecked()
     await expect(page.getByText(/super.?admin/i)).toHaveCount(0)
-    await expect(page.locator('summary').getByText('Organisation : regissia')).toBeVisible()
+    await expect(page.locator('summary').getByText('Organisation : Regissia')).toBeVisible()
     await expectAccessible(page)
   })
 

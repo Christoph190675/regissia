@@ -28,7 +28,7 @@ export async function organizationOf(db: Pick<Database, 'select'>, userId: strin
 }
 
 /**
- * Rattache un compte au tenant « regissia », qui n'accepte qu'un seul compte.
+ * Rattache un compte au tenant « Regissia », qui n'accepte qu'un seul compte.
  * Son ancienne organisation, devenue vide, est effacée par un déclencheur.
  */
 export async function joinRegissia(
@@ -40,7 +40,7 @@ export async function joinRegissia(
     .from(organization)
     .where(sql`lower(${organization.name}) = ${RESERVED_NAME}`)
     .for('update')
-  if (!regissia) throw new Error('Tenant « regissia » absent : lancez « npm run migrate ».')
+  if (!regissia) throw new Error('Tenant « Regissia » absent : lancez « npm run migrate ».')
 
   const members = await db.select({ id: user.id }).from(user).where(eq(user.organizationId, regissia.id))
   if (members.some(({ id }) => id !== userId)) return false

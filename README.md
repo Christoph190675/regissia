@@ -34,12 +34,12 @@ L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en
 | `npm run typecheck` | Vérifie la cohérence du code TypeScript |
 | `npm run migrate` | Met à jour les tables de la base (déjà inclus dans `npm run dev`) |
 | `npm run migration:create` | Prépare une migration après une modification de `apps/api/src/schema.ts` |
-| `npm run super-admin -- adresse@exemple.fr` | Place un compte déjà confirmé dans l'organisation `regissia`, avec le rôle SUPER_ADMIN |
+| `npm run super-admin -- adresse@exemple.fr` | Place un compte déjà confirmé dans l'organisation `Regissia`, avec le rôle SUPER_ADMIN |
 | `npm run build` | Compile le frontend pour la mise en ligne |
 
 ## Organisations (tenants)
 
-Chaque compte appartient à une ligne de la table `organization`, dont l'`id` sert de tenant. L'inscription crée toujours une nouvelle organisation : un nom déjà pris ne permet pas d'entrer dans celle qui existe. Le nom `regissia` est réservé à un seul compte, le SUPER_ADMIN désigné par la commande ci-dessus. Une organisation sans compte est effacée.
+Chaque compte appartient à une ligne de la table `organization`, dont l'`id` sert de tenant. L'inscription crée toujours une nouvelle organisation : un nom déjà pris ne permet pas d'entrer dans celle qui existe. Le nom `Regissia` est réservé à un seul compte, le SUPER_ADMIN désigné par la commande ci-dessus. Une organisation sans compte est effacée.
 
 Un claim ne vaut que dans l'organisation du compte, sauf pour `SUPER_ADMIN`. Une organisation garde toujours au moins un `ADMIN`. Chaque nouvelle route doit filtrer ses données avec le `tenantId` renvoyé par `createAuthorize`.
 

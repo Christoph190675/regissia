@@ -122,7 +122,7 @@ export function registerRoleRoutes(
       return {
         status: 'ok',
         more: found.length > PAGE_SIZE,
-        // « regissia » est réservée à un seul compte : on n'y ajoute personne.
+        // « Regissia » est réservée à un seul compte : on n'y ajoute personne.
         canInvite:
           actor.claims.includes('ACCOUNT:CREATE' satisfies Permission) &&
           !isReservedName(actor.organization.name),

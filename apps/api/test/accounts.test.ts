@@ -31,7 +31,7 @@ beforeEach(async () => {
   for (const table of [schema.user, schema.securityEvent, schema.rateLimit, schema.emailQuota, schema.signInAttempt]) {
     await db.delete(table)
   }
-  await db.delete(schema.organization).where(ne(schema.organization.name, 'regissia'))
+  await db.delete(schema.organization).where(ne(schema.organization.name, 'Regissia'))
   await start()
 })
 afterEach(() => app.close())
@@ -143,7 +143,7 @@ test('chaque inscription crée sa propre organisation, même avec un nom déjà 
   await post('sign-up', { ...person, email: 'lea@example.com' })
 
   const organizations = await db.select().from(schema.organization)
-  expect(organizations.map(({ name }) => name).sort()).toEqual(['Fleurs', 'Fleurs', 'regissia'])
+  expect(organizations.map(({ name }) => name).sort()).toEqual(['Fleurs', 'Fleurs', 'Regissia'])
   const users = await db.select().from(schema.user)
   expect(new Set(users.map((row) => row.organizationId)).size).toBe(2)
 })
