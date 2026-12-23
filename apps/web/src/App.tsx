@@ -26,7 +26,7 @@ export function App() {
               <Route path="comptes" element={<AccountsPage />} />
             </Route>
             <Route element={<RequireClaim claim="WORKSPACE:READ" />}>
-              <Route path="espaces" element={<WorkspacesPage />} />
+              <Route path="espaces/:id?" element={<WorkspacesPage />} />
             </Route>
           </Route>
           <Route element={<RequireSignedOut />}>

@@ -4,7 +4,7 @@ import { useOrganization, useSession, type Organization } from './session.tsx'
 
 /**
  * Charge les données d'une page pour l'organisation affichée, et les recharge
- * quand elle change. Les données d'une autre organisation ne sont jamais rendues.
+ * quand elle change. `load` renvoie aussi ce qu'il a lu. Les données d'une autre organisation ne sont jamais rendues.
  */
 export function useListing<T>(url: string) {
   const { reload } = useSession()
@@ -19,14 +19,16 @@ export function useListing<T>(url: string) {
     try {
       const response = await request(url)
       const body = response.ok ? await response.json() : undefined
-      if (current !== latest.current) return
+      if (current !== latest.current) return undefined
       // Session fermée, droit retiré ou organisation disparue : la page change d'elle-même.
-      if ([401, 403, 404].includes(response.status)) return await reload()
+      if ([401, 403, 404].includes(response.status)) return void (await reload())
       if (body) setData(body)
       setFailed(!body)
+      return body as T | undefined
     } catch {
       if (current === latest.current) setFailed(true)
     }
+    return undefined
   }, [reload, url])
 
   useEffect(() => {

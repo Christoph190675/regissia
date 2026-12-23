@@ -68,7 +68,7 @@ export function AccountsPage() {
   )
 }
 
-function Invitations({ listing, onChange }: { listing: Listing; onChange: () => Promise<void> }) {
+function Invitations({ listing, onChange }: { listing: Listing; onChange: () => Promise<unknown> }) {
   const [error, setError] = useState<string>()
   const [failure, setFailure] = useState<string>()
 
@@ -144,7 +144,7 @@ function Invitations({ listing, onChange }: { listing: Listing; onChange: () => 
   )
 }
 
-type AccountDetailsProps = { account: Account; roles: Role[]; onSaved: () => Promise<void> }
+type AccountDetailsProps = { account: Account; roles: Role[]; onSaved: () => Promise<unknown> }
 
 function AccountDetails({ account, roles, onSaved }: AccountDetailsProps) {
   const { reload } = useSession()

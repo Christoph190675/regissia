@@ -380,74 +380,96 @@ test('sans READ, les espaces de travail restent cachés', async () => {
   expect(screen.queryByRole('link', { name: 'Espaces de travail' })).toBeNull()
 })
 
-test('READ seul montre l’arborescence, sans aucune action', async () => {
+const spaceNames = () => [...document.querySelectorAll('.space-link')].map((link) => link.textContent)
+
+test('READ seul montre l’arborescence et le contenu, sans aucune action', async () => {
   signedIn = true
   claims = ['WORKSPACE:READ']
   open('/')
   fireEvent.click(await screen.findByRole('link', { name: 'Espaces de travail' }))
-  await screen.findByText('Dupont')
-  const names = [...document.querySelectorAll('.folder-name')].map((name) => name.textContent)
-  expect(names).toEqual(['Clients', 'Dupont', 'Dossier 2', 'Dossier 10'])
-  expect(screen.queryByRole('button', { name: /Actions sur|Nouveau dossier/ })).toBeNull()
+  // Le premier espace est ouvert, et ce qu'il contient est affiché à droite.
+  expect(await screen.findByRole('heading', { level: 2, name: 'Clients' })).toBeDefined()
+  expect(spaceNames()).toEqual(['Clients', 'Dupont', 'Dossier 2', 'Dossier 10'])
+  expect(screen.queryByRole('group', { name: /Actions sur/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: '+ Ajouter un espace' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Agents' })).toBeNull()
 
-  click('Contenu de Clients')
-  expect(screen.queryByText('Dupont')).toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: /^Dupont ?Aucun sous-espace/ }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'Dupont' })).toBeDefined()
+  expect(screen.getByRole('navigation', { name: 'Espaces parents' }).textContent).toBe('Clients')
+  click('Sous-espaces de Clients')
+  expect(spaceNames()).not.toContain('Dupont')
 })
 
 test.each([
-  ['CREATE', ['Créer un sous-dossier']],
-  ['WRITE', ['Renommer', 'Déplacer']],
-  ['DELETE', ['Supprimer']],
+  ['WORKSPACE:CREATE', ['Créer un espace enfant']],
+  ['WORKSPACE:WRITE', ['Modifier']],
+  ['WORKSPACE:DELETE', ['Supprimer']],
+  ['AGENT:CREATE', ['Créer un agent Bientôt']],
 ])('le claim %s ne montre que ses actions', async (claim, expected) => {
   signedIn = true
-  claims = ['WORKSPACE:READ', `WORKSPACE:${claim}`]
+  claims = ['WORKSPACE:READ', claim]
   open('/espaces')
-  fireEvent.click(await screen.findByRole('button', { name: 'Actions sur Clients' }))
-  const shown = [...document.querySelectorAll('.folder-actions button')].map((button) => button.textContent)
-  expect(shown).toEqual(expected)
-  expect(screen.queryByRole('button', { name: 'Nouveau dossier' }) !== null).toBe(claim === 'CREATE')
+  const submenu = within(await screen.findByRole('group', { name: 'Actions sur Clients' }))
+  expect(submenu.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(expected)
+  expect(screen.queryByRole('button', { name: '+ Ajouter un espace' }) !== null).toBe(claim === 'WORKSPACE:CREATE')
 })
 
-test('créer, renommer, déplacer et supprimer un dossier', async () => {
+test('créer, modifier et supprimer un espace', async () => {
   signedIn = true
   claims = allWorkspaceClaims
   open('/espaces')
-  fireEvent.click(await screen.findByRole('button', { name: 'Nouveau dossier' }))
-  click('Créer')
+  fireEvent.click(await screen.findByRole('button', { name: '+ Ajouter un espace' }))
+  click('Créer l’espace')
   expect(await screen.findByText('Indiquez un nom.')).toBeDefined()
-  fireEvent.change(screen.getByLabelText('Nom du dossier'), { target: { value: ' Projets ' } })
-  click('Créer')
-  expect(await screen.findByText('Le dossier « Projets » est créé.')).toBeDefined()
-  await waitFor(() => expect(document.activeElement?.textContent).toBe('Nouveau dossier'))
+  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: ' Projets ' } })
+  workspaces = [...workspaces, { id: 'w5', parentId: null, name: 'Projets' }]
+  click('Créer l’espace')
+  expect(await screen.findByText('L’espace « Projets » est créé.')).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 2, name: 'Projets' })).toBeDefined()
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Projets'))
 
-  const menu = (name: string) => click(`Actions sur ${name}`)
-  menu('Clients')
-  click('Renommer')
-  fireEvent.change(screen.getByLabelText('Nouveau nom'), { target: { value: 'Prospects' } })
-  click('Renommer')
-  expect(await screen.findByText(/s’appelle maintenant « Prospects »/)).toBeDefined()
+  // Un espace ne peut aller ni en lui-même, ni dans ce qu'il contient.
+  fireEvent.click(screen.getByRole('link', { name: 'Clients' }))
+  click('Modifier')
+  const places = within(screen.getByLabelText('Emplacement')).getAllByRole('option')
+  expect(places.map(({ textContent }) => textContent)).toEqual([
+    'Aucun espace parent',
+    'Dossier 2',
+    'Dossier 10',
+    'Projets',
+  ])
+  // Sans changement, rien n'est envoyé.
+  click('Enregistrer')
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Modifier'))
+  click('Modifier')
+  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Prospects' } })
+  click('Enregistrer')
+  expect(await screen.findByText('L’espace « Prospects » est modifié.')).toBeDefined()
 
-  // Un dossier ne peut aller ni en lui-même, ni dans ce qu'il contient.
-  menu('Clients')
-  click('Déplacer')
-  const places = within(screen.getByLabelText('Déplacer « Clients » vers')).getAllByRole('option')
-  expect(places.map(({ textContent }) => textContent)).toEqual(['La racine', 'Dossier 2', 'Dossier 10'])
-  click('Annuler')
-  menu('Dupont')
-  click('Déplacer')
-  fireEvent.change(screen.getByLabelText('Déplacer « Dupont » vers'), { target: { value: '' } })
-  click('Déplacer')
-  expect(await screen.findByText('Le dossier « Dupont » est déplacé.')).toBeDefined()
+  fireEvent.click(document.getElementById('espace-w2')!)
+  click('Modifier')
+  fireEvent.change(screen.getByLabelText('Emplacement'), { target: { value: '' } })
+  click('Enregistrer')
+  expect(await screen.findByText('L’espace « Dupont » est modifié.')).toBeDefined()
 
-  menu('Clients')
+  fireEvent.click(screen.getAllByRole('link', { name: 'Clients' })[0]!)
+  click('Créer un espace enfant')
+  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Durand' } })
+  click('Créer l’espace')
+  expect(await screen.findByText('L’espace « Durand » est créé.')).toBeDefined()
+
   click('Supprimer')
-  expect(screen.getByText(/et son sous-dossier/)).toBeDefined()
+  expect(screen.getByText(/et son sous-espace/)).toBeDefined()
+  workspaces = workspaces.filter(({ id }) => id !== 'w1' && id !== 'w2')
   click('Supprimer définitivement')
-  expect(await screen.findByText('Le dossier « Clients » est supprimé.')).toBeDefined()
+  expect(await screen.findByText('L’espace « Clients » est supprimé.')).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 2, name: 'Dossier 2' })).toBeDefined()
   expect(calls).toEqual([
     { url: '/api/workspaces', body: { name: 'Projets', parentId: null } },
     { url: '/api/workspaces/w1', body: { name: 'Prospects' } },
     { url: '/api/workspaces/w2', body: { parentId: null } },
+    { url: '/api/workspaces', body: { name: 'Durand', parentId: 'w1' } },
     { url: '/api/workspaces/w1?withChildren=true', body: 'DELETE' },
   ])
 })
@@ -457,22 +479,22 @@ test('un nom déjà pris est expliqué sans fermer le formulaire', async () => {
   claims = allWorkspaceClaims
   reply = { code: 409, status: 'name_taken' }
   open('/espaces')
-  fireEvent.click(await screen.findByRole('button', { name: 'Nouveau dossier' }))
-  fireEvent.change(screen.getByLabelText('Nom du dossier'), { target: { value: 'Clients' } })
-  click('Créer')
-  expect(await screen.findByText('Un dossier porte déjà ce nom à cet endroit.')).toBeDefined()
-  expect(screen.getByLabelText<HTMLInputElement>('Nom du dossier').value).toBe('Clients')
+  fireEvent.click(await screen.findByRole('button', { name: '+ Ajouter un espace' }))
+  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Clients' } })
+  click('Créer l’espace')
+  expect(await screen.findByText('Un espace porte déjà ce nom à cet endroit.')).toBeDefined()
+  expect(screen.getByLabelText<HTMLInputElement>('Nom de l’espace').value).toBe('Clients')
 })
 
 test('le sélecteur d’organisation n’existe que pour qui peut en changer', async () => {
   signedIn = true
   claims = allWorkspaceClaims
   open('/espaces')
-  await screen.findByText('Clients')
+  await screen.findByRole('link', { name: 'Clients' })
   expect(screen.queryByLabelText('Organisation affichée')).toBeNull()
 })
 
-test('changer d’organisation change les dossiers, et le choix s’efface à la déconnexion', async () => {
+test('changer d’organisation change les espaces, et le choix s’efface à la déconnexion', async () => {
   signedIn = true
   claims = allWorkspaceClaims
   organizations = [
@@ -481,12 +503,12 @@ test('changer d’organisation change les dossiers, et le choix s’efface à la
     { id: '0000-bbbbbbbb', name: 'Pain' },
   ]
   open('/espaces')
-  await screen.findByText('Clients')
+  await screen.findByRole('link', { name: 'Clients' })
   const select = screen.getByLabelText<HTMLSelectElement>('Organisation affichée')
   expect([...select.options].map(({ text }) => text)).toEqual(['Fleurs', 'Pain (…aaaaaaaa)', 'Pain (…bbbbbbbb)'])
   fireEvent.change(select, { target: { value: '0000-bbbbbbbb' } })
   expect(screen.queryByText('Clients')).toBeNull()
-  expect(await screen.findByText(/Aucun dossier pour l’instant/)).toBeDefined()
+  expect(await screen.findByRole('heading', { name: 'Aucun espace de travail' })).toBeDefined()
   expect(screen.getByText(/Id : 0000-bbbbbbbb/)).toBeDefined()
   expect(sessionStorage).toHaveLength(1)
 

@@ -1,61 +1,97 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 import { failureText, send, UNAVAILABLE, type ApiResult } from '../api.ts'
+import agentMail from '../assets/agent-mail.svg'
 import { Field } from '../components/Field.tsx'
 import { OrganizationLabel } from '../components/OrganizationLabel.tsx'
-import { PageCard } from '../components/PageCard.tsx'
+import { usePageHeading } from '../components/PageCard.tsx'
 import { SubmitForm, type Notice } from '../components/SubmitForm.tsx'
 import { useListing } from '../listing.ts'
 import { useOrganization, useSession, useUser } from '../session.tsx'
-import { buildTree, countInside, destinations, type Folder, type Workspace } from '../tree.ts'
+import { buildTree, countInside, destinations, pathTo, type Space, type Workspace } from '../tree.ts'
+
+type Listing = { workspaces: Workspace[] }
+type Load = () => Promise<Listing | undefined>
+
+const TITLE = 'Espaces de travail'
 
 export function WorkspacesPage() {
   const organization = useOrganization()
-  const { data, failed, load } = useListing<{ workspaces: Workspace[] }>('/api/workspaces')
-  return (
-    <PageCard title="Espaces de travail" wide>
-      <OrganizationLabel organization={organization} />
-      <div className="section">
-        {failed && (
+  const heading = usePageHeading(TITLE)
+  const { data, failed, load } = useListing<Listing>('/api/workspaces')
+  const title = (
+    <h1 ref={heading} tabIndex={-1}>
+      {TITLE}
+    </h1>
+  )
+  if (failed || !data) {
+    return (
+      <Board side={title}>
+        {failed ? (
           <p className="notice notice-error" role="alert">
             {UNAVAILABLE}
           </p>
+        ) : (
+          <p role="status">Chargement…</p>
         )}
-        {!failed && !data && <p role="status">Chargement…</p>}
-        {/* Changer d'organisation referme les formulaires ouverts sur l'ancienne. */}
-        {!failed && data && <Tree key={organization.id} workspaces={data.workspaces} load={load} />}
-      </div>
-    </PageCard>
+      </Board>
+    )
+  }
+  // Changer d'organisation referme les formulaires ouverts sur l'ancienne.
+  return <Dashboard key={organization.id} title={title} workspaces={data.workspaces} load={load} />
+}
+
+function Board({ side, children }: { side: ReactNode; children: ReactNode }) {
+  return (
+    <div className="board">
+      <section className="board-side" aria-label="Liste des espaces">
+        {side}
+        <OrganizationLabel organization={useOrganization()} />
+      </section>
+      <section className="board-main" aria-label="Contenu de l’espace">
+        {children}
+      </section>
+    </div>
   )
 }
 
-type Action = 'create' | 'rename' | 'move' | 'delete'
-/** Dossier dont le menu est ouvert, et action choisie. `null` : nouveau dossier à la racine. */
-type Opened = { id: string | null; action?: Action }
+/** « add » crée un espace à la racine, les autres agissent sur l'espace sélectionné. */
+type Action = 'add' | 'create' | 'edit' | 'delete'
 
-const NEW_FOLDER = 'nouveau-dossier'
-const menuId = (id: string) => `menu-${id}`
+const actionId = (action: Action) => `action-${action}`
+const linkId = (id: string) => `espace-${id}`
+const address = (id: string) => `/espaces/${id}`
 
-function Tree({ workspaces, load }: { workspaces: Workspace[]; load: () => Promise<void> }) {
+function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: Workspace[]; load: Load }) {
   const { reload } = useSession()
   const { claims } = useUser()
-  const [opened, setOpened] = useState<Opened>()
+  const navigate = useNavigate()
+  const { id: wanted } = useParams()
+  const [opened, setOpened] = useState<Action>()
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const [notice, setNotice] = useState<Notice>()
   const focusNext = useRef<string>(undefined)
-  const tree = buildTree(workspaces)
-  const can = (claim: string) => claims.includes(`WORKSPACE:${claim}`)
 
-  // Le formulaire disparaît une fois l'action faite : le clavier reprend sur le bouton d'où elle vient.
+  const tree = buildTree(workspaces)
+  const found = pathTo(tree, wanted)
+  // Sans choix, ou si l'espace demandé n'existe plus, le premier est affiché.
+  const path = found.length > 0 ? found : tree.slice(0, 1)
+  const selected = path.at(-1)
+
+  // Le formulaire disparaît une fois l'action faite : le clavier reprend là où elle a commencé.
   useEffect(() => {
     if (!focusNext.current) return
-    const target = document.getElementById(focusNext.current) ?? document.getElementById(NEW_FOLDER)
+    const target =
+      document.getElementById(focusNext.current) ??
+      document.getElementById(actionId('add')) ??
+      document.querySelector<HTMLElement>('h1')
     target?.focus()
     focusNext.current = undefined
   })
 
-  function open(next: Opened | undefined) {
+  function open(action: Action | undefined) {
     setNotice(undefined)
-    setOpened(next)
+    setOpened(action)
   }
 
   function close(focus: string) {
@@ -69,181 +105,268 @@ function Tree({ workspaces, load }: { workspaces: Workspace[]; load: () => Promi
     setClosed(next)
   }
 
-  /** Suite d'une action : message sous le formulaire s'il reste ouvert, sinon au-dessus des dossiers. */
-  async function finish(result: ApiResult, success: string, focus: string): Promise<Notice | undefined> {
-    if (result === 'signed_out' || result === 'forbidden') {
-      await reload()
-      return { ok: false, text: failureText(result) }
+  /** Déplie un espace et ses parents, pour que ce qu'il contient soit visible dans la liste. */
+  function unfold(id: string | null) {
+    const shown = pathTo(tree, id).map((space) => space.id)
+    setClosed((current) => new Set([...current].filter((other) => !shown.includes(other))))
+  }
+
+  function linkTo(space: Space) {
+    return {
+      to: address(space.id),
+      onClick: () => {
+        open(undefined)
+        unfold(space.parentId)
+      },
     }
-    if (result !== 'ok' && result !== 'not_found' && result !== 'not_empty') {
-      return { ok: false, text: explain(result) }
-    }
-    // Quelqu'un d'autre a pu modifier les dossiers : la liste est relue dans tous les cas.
-    await load()
+  }
+
+  /** Message d'un refus qui laisse le formulaire ouvert, ou rien si l'action est terminée. */
+  async function refusal(result: ApiResult): Promise<Notice | undefined> {
+    if (result === 'ok' || result === 'not_found' || result === 'not_empty') return undefined
+    if (result === 'signed_out' || result === 'forbidden') await reload()
+    return { ok: false, text: explain(result) }
+  }
+
+  function finish(result: ApiResult, success: string, focus: string) {
     close(focus)
     setNotice(result === 'ok' ? { ok: true, text: success } : { ok: false, text: explain(result) })
     return undefined
   }
 
-  const reopen = (id: string | null) => {
-    if (!id || !closed.has(id)) return
-    toggle(id)
-  }
-
   async function create(name: string, parentId: string | null) {
     const result = await send('POST', '/api/workspaces', { name, parentId })
-    if (result === 'ok') reopen(parentId)
-    return finish(result, `Le dossier « ${name} » est créé.`, parentId ? menuId(parentId) : NEW_FOLDER)
+    const refused = await refusal(result)
+    if (refused) return refused
+    const next = await load()
+    if (result === 'ok') unfold(parentId)
+    // Un nouvel espace à la racine s'ouvre aussitôt. Son nom y est unique.
+    const isNew = (row: Workspace) => row.parentId === null && row.name === name.normalize('NFC')
+    const created = parentId ? undefined : next?.workspaces.find(isNew)
+    if (created) await navigate(address(created.id))
+    return finish(result, `L’espace « ${name} » est créé.`, created ? linkId(created.id) : actionId('create'))
   }
 
-  async function rename(folder: Folder, name: string) {
-    const result = await send('PATCH', `/api/workspaces/${folder.id}`, { name })
-    return finish(result, `Le dossier s’appelle maintenant « ${name} ».`, menuId(folder.id))
-  }
-
-  async function move(folder: Folder, parentId: string | null) {
-    const result = await send('PATCH', `/api/workspaces/${folder.id}`, { parentId })
-    if (result === 'ok') reopen(parentId)
-    return finish(result, `Le dossier « ${folder.name} » est déplacé.`, menuId(folder.id))
-  }
-
-  async function remove(folder: Folder) {
-    const withChildren = folder.children.length > 0
-    const result = await send('DELETE', `/api/workspaces/${folder.id}?withChildren=${withChildren}`)
-    const focus = result === 'ok' && folder.parentId ? folder.parentId : folder.id
-    return finish(result, `Le dossier « ${folder.name} » est supprimé.`, menuId(focus))
-  }
-
-  const actions: [Action, string][] = [
-    ...(can('CREATE') ? [['create', 'Créer un sous-dossier'] as [Action, string]] : []),
-    ...(can('WRITE')
-      ? ([
-          ['rename', 'Renommer'],
-          ['move', 'Déplacer'],
-        ] as [Action, string][])
-      : []),
-    ...(can('DELETE') ? [['delete', 'Supprimer'] as [Action, string]] : []),
-  ]
-
-  function renderPanel(folder: Folder) {
-    const cancel = () => close(menuId(folder.id))
-    switch (opened?.action) {
-      case 'create':
-        return (
-          <NameForm
-            label="Nom du sous-dossier"
-            submitLabel="Créer"
-            onSubmit={(name) => create(name, folder.id)}
-            onCancel={cancel}
-          />
-        )
-      case 'rename':
-        return (
-          <NameForm
-            label="Nouveau nom"
-            submitLabel="Renommer"
-            initial={folder.name}
-            onSubmit={(name) => rename(folder, name)}
-            onCancel={cancel}
-          />
-        )
-      case 'move':
-        return <MoveForm folder={folder} tree={tree} onSubmit={(id) => move(folder, id)} onCancel={cancel} />
-      case 'delete':
-        return <DeleteForm folder={folder} onSubmit={() => remove(folder)} onCancel={cancel} />
-      default:
-        return (
-          <div className="folder-actions">
-            {actions.map(([action, label]) => (
-              <button
-                key={action}
-                type="button"
-                className="link-button"
-                onClick={() => open({ id: folder.id, action })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )
+  async function edit(space: Space, name: string, parentId: string | null) {
+    // Seul ce qui change est envoyé, pour ne pas annuler la modification d'un collègue.
+    const change = {
+      ...(name !== space.name && { name }),
+      ...(parentId !== space.parentId && { parentId }),
     }
+    if (Object.keys(change).length === 0) return void close(actionId('edit'))
+    const result = await send('PATCH', `/api/workspaces/${space.id}`, change)
+    const refused = await refusal(result)
+    if (refused) return refused
+    await load()
+    if (result === 'ok') unfold(parentId)
+    return finish(result, `L’espace « ${name} » est modifié.`, actionId('edit'))
   }
 
-  const renderFolders = (folders: Folder[]) =>
-    folders.map((folder) => {
-      const { id, name, children } = folder
-      const expanded = !closed.has(id)
+  async function remove(space: Space) {
+    const withChildren = space.children.length > 0
+    const result = await send('DELETE', `/api/workspaces/${space.id}?withChildren=${withChildren}`)
+    const refused = await refusal(result)
+    if (refused) return refused
+    await load()
+    if (result !== 'ok') return finish(result, '', actionId('delete'))
+    await navigate(space.parentId ? address(space.parentId) : '/espaces', { replace: true })
+    return finish(result, `L’espace « ${space.name} » est supprimé.`, linkId(space.parentId ?? ''))
+  }
+
+  const renderSpaces = (spaces: Space[]) =>
+    spaces.map((space) => {
+      const expanded = !closed.has(space.id)
+      const current = space.id === selected?.id
       return (
-        <li key={id}>
-          <div className="folder">
-            {children.length > 0 ? (
+        <li key={space.id}>
+          <div className="space">
+            {space.children.length > 0 && (
               <button
                 type="button"
-                className="folder-toggle"
+                className="space-toggle"
                 aria-expanded={expanded}
-                aria-label={`Contenu de ${name}`}
-                onClick={() => toggle(id)}
+                aria-label={`Sous-espaces de ${space.name}`}
+                onClick={() => toggle(space.id)}
               >
                 {expanded ? '▾' : '▸'}
               </button>
-            ) : (
-              <span className="folder-space" />
             )}
-            <span className="folder-name">{name}</span>
-            {actions.length > 0 && (
-              <button
-                type="button"
-                id={menuId(id)}
-                className="folder-menu"
-                aria-expanded={opened?.id === id}
-                aria-label={`Actions sur ${name}`}
-                onClick={() => open(opened?.id === id ? undefined : { id })}
-              >
-                ⋯
-              </button>
-            )}
+            <Link
+              {...linkTo(space)}
+              id={linkId(space.id)}
+              className="space-link"
+              aria-current={current ? 'page' : undefined}
+            >
+              {space.name}
+            </Link>
           </div>
-          {opened?.id === id && <div className="folder-panel">{renderPanel(folder)}</div>}
-          {children.length > 0 && expanded && <ul>{renderFolders(children)}</ul>}
+          {current && <Submenu space={space} opened={opened} onOpen={open} />}
+          {space.children.length > 0 && expanded && <ul>{renderSpaces(space.children)}</ul>}
         </li>
       )
     })
 
-  return (
+  function renderForm() {
+    const cancel = () => opened && close(actionId(opened))
+    if (opened === 'add') {
+      return (
+        <SpaceForm
+          title="Nouvel espace de travail"
+          submitLabel="Créer l’espace"
+          onSubmit={(name) => create(name, null)}
+          onCancel={cancel}
+        />
+      )
+    }
+    if (!selected) return undefined
+    if (opened === 'create') {
+      return (
+        <SpaceForm
+          title={`Nouvel espace dans « ${selected.name} »`}
+          submitLabel="Créer l’espace"
+          onSubmit={(name) => create(name, selected.id)}
+          onCancel={cancel}
+        />
+      )
+    }
+    if (opened === 'edit') {
+      return (
+        <SpaceForm
+          title={`Modifier « ${selected.name} »`}
+          submitLabel="Enregistrer"
+          space={selected}
+          places={destinations(tree, selected.id)}
+          onSubmit={(name, parentId) => edit(selected, name, parentId)}
+          onCancel={cancel}
+        />
+      )
+    }
+    return opened && <DeleteForm space={selected} onSubmit={() => remove(selected)} onCancel={cancel} />
+  }
+
+  const side = (
     <>
+      {title}
+      {claims.includes('WORKSPACE:CREATE') && (
+        <button
+          type="button"
+          id={actionId('add')}
+          className="add-space"
+          aria-expanded={opened === 'add'}
+          onClick={() => open(opened === 'add' ? undefined : 'add')}
+        >
+          + Ajouter un espace
+        </button>
+      )}
+      {tree.length > 0 && <ul className="spaces">{renderSpaces(tree)}</ul>}
+    </>
+  )
+
+  return (
+    <Board side={side}>
       <div role="status">
         {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
       </div>
-      {can('CREATE') && (
-        <div className="tree-top">
-          <button
-            type="button"
-            id={NEW_FOLDER}
-            className="button"
-            aria-expanded={opened?.id === null}
-            onClick={() => open(opened?.id === null ? undefined : { id: null })}
-          >
-            Nouveau dossier
-          </button>
+      {selected && opened !== 'add' && (
+        <>
+          {path.length > 1 && (
+            <nav aria-label="Espaces parents">
+              <ol className="path">
+                {path.slice(0, -1).map((space) => (
+                  <li key={space.id}>
+                    <Link {...linkTo(space)}>{space.name}</Link>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )}
+          <h2>{selected.name}</h2>
+        </>
+      )}
+      {/* La clé vide le formulaire quand on change d'action ou d'espace. */}
+      {opened && (
+        <div className="space-form" key={`${opened} ${selected?.id}`}>
+          {renderForm()}
         </div>
       )}
-      {opened?.id === null && (
-        <div className="folder-panel">
-          <NameForm
-            label="Nom du dossier"
-            submitLabel="Créer"
-            onSubmit={(name) => create(name, null)}
-            onCancel={() => close(NEW_FOLDER)}
-          />
-        </div>
+      {selected && opened !== 'add' && <Content space={selected} linkTo={linkTo} />}
+      {!selected && !opened && (
+        <>
+          <h2>Aucun espace de travail</h2>
+          <p>
+            {claims.includes('WORKSPACE:CREATE')
+              ? 'Ajoutez le premier pour y ranger vos projets et vos agents.'
+              : 'Les espaces de votre organisation apparaîtront ici.'}
+          </p>
+        </>
       )}
-      {tree.length === 0 ? (
-        <p>
-          Aucun dossier pour l’instant.
-          {can('CREATE') && ' Créez le premier pour organiser le travail de votre organisation.'}
-        </p>
-      ) : (
-        <ul className="tree">{renderFolders(tree)}</ul>
+    </Board>
+  )
+}
+
+type SubmenuProps = { space: Space; opened: Action | undefined; onOpen: (action?: Action) => void }
+
+/** Actions sur l'espace sélectionné. Une action sans claim n'est pas montrée. */
+function Submenu({ space, opened, onOpen }: SubmenuProps) {
+  const { claims } = useUser()
+  const item = (claim: string, action: Action, label: string) =>
+    claims.includes(claim) && (
+      <button
+        type="button"
+        id={actionId(action)}
+        aria-expanded={opened === action}
+        onClick={() => onOpen(opened === action ? undefined : action)}
+      >
+        {label}
+      </button>
+    )
+  const useful = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE', 'WORKSPACE:DELETE', 'AGENT:CREATE']
+  if (!useful.some((claim) => claims.includes(claim))) return null
+  return (
+    <div className="submenu" role="group" aria-label={`Actions sur ${space.name}`}>
+      {item('WORKSPACE:CREATE', 'create', 'Créer un espace enfant')}
+      {claims.includes('AGENT:CREATE') && (
+        <button type="button" disabled>
+          Créer un agent <span className="soon">Bientôt</span>
+        </button>
+      )}
+      {item('WORKSPACE:WRITE', 'edit', 'Modifier')}
+      {item('WORKSPACE:DELETE', 'delete', 'Supprimer')}
+    </div>
+  )
+}
+
+type ContentProps = { space: Space; linkTo: (space: Space) => { to: string; onClick: () => void } }
+
+function Content({ space, linkTo }: ContentProps) {
+  const { claims } = useUser()
+  return (
+    <>
+      <h3>Sous-espaces</h3>
+      {space.children.length === 0 && <p className="hint">Aucun sous-espace pour l’instant.</p>}
+      <ul className="space-cards">
+        {space.children.map((child) => {
+          const inside = countInside(child)
+          return (
+            <li key={child.id}>
+              <Link {...linkTo(child)} className="space-card">
+                {child.name}
+                <span className="hint">
+                  {inside === 0 ? 'Aucun sous-espace' : `${inside} sous-espace${inside > 1 ? 's' : ''}`}
+                </span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+      {claims.includes('AGENT:READ') && (
+        <>
+          <h3>Agents</h3>
+          <div className="no-agents">
+            <img src={agentMail} alt="" />
+            <p>Les agents de cet espace apparaîtront ici. Leur création arrive bientôt.</p>
+          </div>
+        </>
       )}
     </>
   )
@@ -252,30 +375,31 @@ function Tree({ workspaces, load }: { workspaces: Workspace[]; load: () => Promi
 function explain(result: ApiResult): string {
   switch (result) {
     case 'name_taken':
-      return 'Un dossier porte déjà ce nom à cet endroit.'
+      return 'Un espace porte déjà ce nom à cet endroit.'
     case 'too_deep':
-      return 'Les dossiers peuvent s’emboîter sur 10 niveaux au maximum.'
+      return 'Les espaces peuvent s’emboîter sur 10 niveaux au maximum.'
     case 'too_many_workspaces':
-      return 'Votre organisation a atteint la limite de 1 000 dossiers.'
+      return 'Votre organisation a atteint la limite de 1 000 espaces.'
     case 'invalid_move':
-      return 'Un dossier ne peut pas être placé dans lui-même.'
+      return 'Un espace ne peut pas être placé dans lui-même.'
     case 'not_found':
-      return 'Ce dossier ou sa destination n’existe plus. La liste est à jour.'
+      return 'Cet espace ou son emplacement n’existe plus. La liste est à jour.'
     case 'not_empty':
-      return 'Quelqu’un vient d’ajouter un sous-dossier dans ce dossier. Il n’a pas été supprimé.'
+      return 'Quelqu’un vient d’ajouter un sous-espace dans cet espace. Il n’a pas été supprimé.'
     default:
       return failureText(result)
   }
 }
 
 /** Place le curseur dans le formulaire dès qu'il s'ouvre, et ajoute « Annuler ». */
-function Panel({ onCancel, children }: { onCancel: () => void; children: ReactNode }) {
+function Panel({ title, onCancel, children }: { title: string; onCancel: () => void; children: ReactNode }) {
   const container = useRef<HTMLDivElement>(null)
   useEffect(() => {
     container.current?.querySelector<HTMLElement>('input, select, [tabindex]')?.focus()
   }, [])
   return (
     <div ref={container}>
+      <h3>{title}</h3>
       {children}
       <button type="button" className="link-button" onClick={onCancel}>
         Annuler
@@ -284,78 +408,66 @@ function Panel({ onCancel, children }: { onCancel: () => void; children: ReactNo
   )
 }
 
-type NameFormProps = {
-  label: string
+type SpaceFormProps = {
+  title: string
   submitLabel: string
-  initial?: string
-  onSubmit: (name: string) => Promise<Notice | undefined>
+  /** Espace à modifier, et emplacements possibles. Absents pour une création. */
+  space?: Space
+  places?: { id: string; path: string }[]
+  onSubmit: (name: string, parentId: string | null) => Promise<Notice | undefined>
   onCancel: () => void
 }
 
-function NameForm({ label, submitLabel, initial = '', onSubmit, onCancel }: NameFormProps) {
+function SpaceForm({ title, submitLabel, space, places, onSubmit, onCancel }: SpaceFormProps) {
+  const id = useId()
   const [error, setError] = useState<string>()
 
   async function submit(data: FormData) {
     const name = String(data.get('name')).trim()
     setError(name ? undefined : 'Indiquez un nom.')
-    return name ? onSubmit(name) : undefined
+    return name ? onSubmit(name, String(data.get('parentId') ?? '') || null) : undefined
   }
 
   return (
-    <Panel onCancel={onCancel}>
+    <Panel title={title} onCancel={onCancel}>
       <SubmitForm submitLabel={submitLabel} sendingLabel="Enregistrement…" onSubmit={submit}>
-        <Field label={label} name="name" autoComplete="off" maxLength={100} defaultValue={initial} error={error} />
+        <Field
+          label="Nom de l’espace"
+          name="name"
+          autoComplete="off"
+          maxLength={100}
+          defaultValue={space?.name}
+          error={error}
+        />
+        {places && (
+          <div className="field">
+            <label htmlFor={id}>Emplacement</label>
+            <select id={id} name="parentId" defaultValue={space?.parentId ?? ''}>
+              <option value="">Aucun espace parent</option>
+              {places.map((place) => (
+                <option key={place.id} value={place.id}>
+                  {place.path}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </SubmitForm>
     </Panel>
   )
 }
 
-type MoveFormProps = {
-  folder: Folder
-  tree: Folder[]
-  onSubmit: (parentId: string | null) => Promise<Notice | undefined>
-  onCancel: () => void
-}
+type DeleteFormProps = { space: Space; onSubmit: () => Promise<Notice | undefined>; onCancel: () => void }
 
-function MoveForm({ folder, tree, onSubmit, onCancel }: MoveFormProps) {
-  const id = useId()
+function DeleteForm({ space, onSubmit, onCancel }: DeleteFormProps) {
+  const inside = countInside(space)
+  const others = inside === 1 ? ' et son sous-espace' : ` et ses ${inside} sous-espaces`
   return (
-    <Panel onCancel={onCancel}>
-      <SubmitForm
-        submitLabel="Déplacer"
-        sendingLabel="Déplacement…"
-        onSubmit={(data) => onSubmit(String(data.get('parentId')) || null)}
-      >
-        <div className="field">
-          <label htmlFor={id}>Déplacer « {folder.name} » vers</label>
-          <select id={id} name="parentId" defaultValue={folder.parentId ?? ''}>
-            <option value="">La racine</option>
-            {destinations(tree, folder.id).map((place) => (
-              <option key={place.id} value={place.id}>
-                {place.path}
-              </option>
-            ))}
-          </select>
-        </div>
-      </SubmitForm>
-    </Panel>
-  )
-}
-
-type DeleteFormProps = { folder: Folder; onSubmit: () => Promise<Notice | undefined>; onCancel: () => void }
-
-function DeleteForm({ folder, onSubmit, onCancel }: DeleteFormProps) {
-  const inside = countInside(folder)
-  return (
-    <Panel onCancel={onCancel}>
+    <Panel title={`Supprimer « ${space.name} »`} onCancel={onCancel}>
       <SubmitForm submitLabel="Supprimer définitivement" sendingLabel="Suppression…" danger onSubmit={onSubmit}>
         {/* Le clavier arrive sur la question, pas sur le bouton qui supprime. */}
         <p tabIndex={-1}>
-          Supprimer « {folder.name} »
-          {inside > 0 && (
-            <strong>{inside === 1 ? ' et son sous-dossier' : ` et les ${inside} dossiers qu’il contient`}</strong>
-          )}{' '}
-          ? Vous ne pourrez pas revenir en arrière.
+          Supprimer cet espace{inside > 0 && <strong>{others}</strong>} ? Vous ne pourrez pas revenir en arrière.
         </p>
       </SubmitForm>
     </Panel>

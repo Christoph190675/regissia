@@ -49,14 +49,14 @@ Un `SUPER_ADMIN` choisit l'organisation affichée dans l'en-tête de l'applicati
 
 ## Espaces de travail
 
-Les dossiers sont dans la table `workspace` et partagés par toute l'organisation. Un dossier sans `parent_id` est à la racine. L'arborescence compte 10 niveaux et 1 000 dossiers au maximum, et deux dossiers voisins ne peuvent pas porter le même nom.
+Les espaces sont dans la table `workspace` et partagés par toute l'organisation. Un espace sans `parent_id` est à la racine. L'arborescence compte 10 niveaux et 1 000 espaces au maximum, et deux espaces voisins ne peuvent pas porter le même nom.
 
 | Claim du rôle `WORKSPACE` | Effet |
 | --- | --- |
 | `READ` | Voir la page et l'arborescence |
-| `CREATE` | Créer un dossier ou un sous-dossier |
+| `CREATE` | Créer un espace ou un espace enfant |
 | `WRITE` | Renommer et déplacer |
-| `DELETE` | Supprimer un dossier et ce qu'il contient |
+| `DELETE` | Supprimer un espace et ce qu'il contient |
 
 `EXPORT` et `IMPORT` n'ont pas encore d'effet. Une action sans claim est cachée à l'écran et refusée par le backend.
 
