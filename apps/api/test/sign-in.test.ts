@@ -42,7 +42,7 @@ const me = (cookie = '') =>
   app.inject({ url: '/api/account/me', headers: cookie ? { cookie } : {} })
 
 async function signUp(address = email, confirm = true) {
-  await post('sign-up', { name: 'Camille', email: address, password, acceptTerms: true })
+  await post('sign-up', { name: 'Camille', organizationName: 'Fleurs', email: address, password, acceptTerms: true })
   const token = /#token=(\S+)/.exec(outbox.at(-1)!.text)![1]
   if (confirm) await post('verify-email', { token })
 }

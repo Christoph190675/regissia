@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Database } from './database.ts'
+import { joinRegissia } from './organizations.ts'
 import { role, roleClaim, user, userRole } from './schema.ts'
 import { recordEvent } from './security-event.ts'
 
@@ -60,7 +61,10 @@ export async function rolesOf(db: Pick<Database, 'select'>, userId: string): Pro
 
 export type ChangeResult = 'ok' | 'forbidden' | 'unknown_role' | 'not_found'
 
-/** Remplace les rôles d'un compte, au nom de la personne `actorId`. */
+/**
+ * Remplace les rôles d'un compte, au nom de la personne `actorId`. Un compte
+ * d'une autre organisation est « introuvable », sauf pour un SUPER_ADMIN.
+ */
 export async function changeRoles(
   db: Database,
   actorId: string,
@@ -74,7 +78,7 @@ export async function changeRoles(
     // Bloque les deux comptes, toujours dans le même ordre, puis relit les droits :
     // deux SUPER_ADMIN ne peuvent pas se retirer ce rôle l'un à l'autre en même temps.
     const locked = await tx
-      .select({ id: user.id })
+      .select({ id: user.id, organizationId: user.organizationId })
       .from(user)
       .where(inArray(user.id, [actorId, userId]))
       .orderBy(user.id)
@@ -83,7 +87,10 @@ export async function changeRoles(
     const actorRoles = await rolesOf(tx, actorId)
     const actorClaims = await claimsOf(tx, actorId)
     if (!actorClaims.includes('ACCOUNT:WRITE' satisfies Permission)) return 'forbidden'
-    if (!locked.some((row) => row.id === userId)) return 'not_found'
+    const actor = locked.find((row) => row.id === actorId)
+    const target = locked.find((row) => row.id === userId)
+    const sameTenant = target?.organizationId === actor?.organizationId
+    if (!target || (!sameTenant && !actorRoles.includes(SUPER_ADMIN))) return 'not_found'
 
     const known = await listRoles(tx)
     if (wanted.some((name) => !known.some((details) => details.name === name))) return 'unknown_role'
@@ -109,21 +116,28 @@ export async function changeRoles(
   })
 }
 
-/** Réservé à la commande lancée sur le serveur. L'adresse doit être confirmée. */
-export async function makeSuperAdmin(db: Database, email: string): Promise<boolean> {
+/**
+ * Désigne le SUPER_ADMIN du tenant « regissia ». Réservé à la commande lancée
+ * sur le serveur. L'adresse doit être confirmée.
+ */
+export async function makeSuperAdmin(
+  db: Database,
+  email: string,
+): Promise<'ok' | 'not_found' | 'tenant_taken'> {
   const [owner] = await db
     .select({ id: user.id })
     .from(user)
     .where(and(eq(user.email, email.trim().toLowerCase()), eq(user.emailVerified, true)))
-  if (!owner) return false
+  if (!owner) return 'not_found'
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    if (!(await joinRegissia(tx, owner.id))) return 'tenant_taken'
     const added = await tx
       .insert(userRole)
       .values({ userId: owner.id, role: SUPER_ADMIN })
       .onConflictDoNothing()
       .returning()
     if (added.length > 0) await recordEvent(tx, owner.id, 'roles_changed', {})
+    return 'ok'
   })
-  return true
 }

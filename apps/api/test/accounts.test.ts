@@ -1,3 +1,4 @@
+import { ne } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, expect, test } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildApp, type AppOptions } from '../src/app.ts'
@@ -14,6 +15,7 @@ let app: FastifyInstance
 
 const person = {
   name: 'Camille',
+  organizationName: 'Fleurs',
   email: 'camille@example.com',
   password: 'une phrase assez longue',
   acceptTerms: true,
@@ -29,6 +31,7 @@ beforeEach(async () => {
   for (const table of [schema.user, schema.securityEvent, schema.rateLimit, schema.emailQuota, schema.signInAttempt]) {
     await db.delete(table)
   }
+  await db.delete(schema.organization).where(ne(schema.organization.name, 'regissia'))
   await start()
 })
 afterEach(() => app.close())
@@ -118,11 +121,31 @@ test.each([
   ['un mot de passe trop court', { password: 'trop court' }],
   ['un e-mail invalide', { email: 'camille' }],
   ['un prénom vide', { name: '   ' }],
+  ['une organisation vide', { organizationName: '   ' }],
   ['des conditions non acceptées', { acceptTerms: false }],
 ])('refuse %s', async (_label, change) => {
   const response = await post('sign-up', { ...person, ...change })
   expect(response.statusCode).toBe(400)
   expect(await db.$count(schema.user)).toBe(0)
+})
+
+test.each(['regissia', ' Regissia ', 'ＲＥＧＩＳＳＩＡ'])('réserve le nom « %s »', async (organizationName) => {
+  const response = await post('sign-up', { ...person, organizationName })
+  expect(response.statusCode).toBe(422)
+  expect(response.json()).toEqual({ status: 'organization_reserved' })
+  expect(await db.$count(schema.user)).toBe(0)
+})
+
+test('chaque inscription crée sa propre organisation, même avec un nom déjà pris', async () => {
+  await post('sign-up', { ...person, organizationName: ' Fleurs ' })
+  // La même adresse, pas encore confirmée, recommence : l'ancienne organisation disparaît.
+  await post('sign-up', person)
+  await post('sign-up', { ...person, email: 'lea@example.com' })
+
+  const organizations = await db.select().from(schema.organization)
+  expect(organizations.map(({ name }) => name).sort()).toEqual(['Fleurs', 'Fleurs', 'regissia'])
+  const users = await db.select().from(schema.user)
+  expect(new Set(users.map((row) => row.organizationId)).size).toBe(2)
 })
 
 test('refuse un mot de passe issu d’une fuite', async () => {

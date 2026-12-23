@@ -6,7 +6,14 @@ import { SubmitForm } from '../components/SubmitForm.tsx'
 import { useSession } from '../session.tsx'
 
 type Role = { name: string; label: string; claims: string[]; assignable: boolean }
-type Account = { id: string; name: string; email: string; roles: string[]; editable: boolean }
+type Account = {
+  id: string
+  name: string
+  email: string
+  organization: string
+  roles: string[]
+  editable: boolean
+}
 type Listing = { roles: Role[]; accounts: Account[]; more: boolean }
 
 const claimLabels: Record<string, string> = {
@@ -119,6 +126,7 @@ function AccountDetails({ account, roles }: { account: Account; roles: Role[] })
       <summary>
         {account.name}
         <span className="hint">{account.email}</span>
+        <span className="hint">{account.organization}</span>
       </summary>
       {account.editable ? (
         <SubmitForm submitLabel="Enregistrer les rôles" sendingLabel="Enregistrement…" onSubmit={submit}>

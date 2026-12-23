@@ -1,8 +1,9 @@
-import { inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Database } from './database.ts'
 import { canAssign, changeRoles, claimsOf, listRoles, rolesOf, SUPER_ADMIN, type Permission } from './roles.ts'
-import { user, userRole } from './schema.ts'
+import { organizationOf } from './organizations.ts'
+import { organization, user, userRole } from './schema.ts'
 
 export type SignedIn = { id: string; name: string; email: string }
 export type CurrentUser = (request: FastifyRequest, reply: FastifyReply) => Promise<SignedIn | undefined>
@@ -33,6 +34,8 @@ const rolesSchema = {
 /**
  * Contrôle d'un droit, à appeler au début de chaque route protégée. Les droits
  * sont relus en base à chaque demande : un rôle retiré cesse aussitôt d'agir.
+ * Un claim ne vaut que dans l'organisation de la personne : filtrer les données avec
+ * `tenantId`, absent seulement pour un SUPER_ADMIN, qui voit toutes les organisations.
  * Sans résultat, la réponse de refus est déjà partie.
  */
 export function createAuthorize({ db, currentUser }: Options) {
@@ -47,7 +50,10 @@ export function createAuthorize({ db, currentUser }: Options) {
       await reply.code(403).send({ status: 'forbidden' })
       return undefined
     }
-    return { ...signedIn, claims }
+    const roles = await rolesOf(db, signedIn.id)
+    const tenant = await organizationOf(db, signedIn.id)
+    if (!tenant) throw new Error('Compte sans organisation')
+    return { ...signedIn, claims, roles, tenantId: roles.includes(SUPER_ADMIN) ? undefined : tenant.id }
   }
 }
 
@@ -65,12 +71,16 @@ export function registerRoleRoutes(app: FastifyInstance, options: Options) {
 
       const search = request.query.search.trim().toLowerCase()
       const found = await db
-        .select({ id: user.id, name: user.name, email: user.email })
+        .select({ id: user.id, name: user.name, email: user.email, organization: organization.name })
         .from(user)
+        .innerJoin(organization, eq(organization.id, user.organizationId))
         .where(
-          search
-            ? sql`strpos(${user.email}, ${search}) > 0 or strpos(lower(${user.name}), ${search}) > 0`
-            : undefined,
+          and(
+            actor.tenantId ? eq(user.organizationId, actor.tenantId) : undefined,
+            search
+              ? sql`(strpos(${user.email}, ${search}) > 0 or strpos(lower(${user.name}), ${search}) > 0)`
+              : undefined,
+          ),
         )
         .orderBy(user.email)
         .limit(PAGE_SIZE + 1)
@@ -80,7 +90,6 @@ export function registerRoleRoutes(app: FastifyInstance, options: Options) {
         .select()
         .from(userRole)
         .where(inArray(userRole.userId, page.map(({ id }) => id)))
-      const actorRoles = await rolesOf(db, actor.id)
       const canWrite = actor.claims.includes('ACCOUNT:WRITE' satisfies Permission)
       const roles = await listRoles(db)
 
@@ -91,7 +100,7 @@ export function registerRoleRoutes(app: FastifyInstance, options: Options) {
           name: details.name,
           label: details.label,
           claims: details.claims,
-          assignable: canWrite && canAssign(details, actorRoles, actor.claims),
+          assignable: canWrite && canAssign(details, actor.roles, actor.claims),
         })),
         accounts: page.map((account) => {
           const names = assigned.filter(({ userId }) => userId === account.id).map((row) => row.role)
@@ -101,7 +110,7 @@ export function registerRoleRoutes(app: FastifyInstance, options: Options) {
             editable:
               canWrite &&
               account.id !== actor.id &&
-              (!names.includes(SUPER_ADMIN) || actorRoles.includes(SUPER_ADMIN)),
+              (!names.includes(SUPER_ADMIN) || actor.roles.includes(SUPER_ADMIN)),
           }
         }),
       }

@@ -36,6 +36,20 @@
       "when": 1798053943652,
       "tag": "0004_roles-de-base",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798055798727,
+      "tag": "0005_organisations",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798055799095,
+      "tag": "0006_tenants",
+      "breakpoints": true
     }
   ]
 }

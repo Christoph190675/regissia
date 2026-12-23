@@ -5,6 +5,7 @@ import { CLIENT_IP_HEADER, type Auth } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Database } from './database.ts'
 import { accountDeletedEmail, passwordChangedEmail, type SendEmail } from './mailer.ts'
+import { isReservedName, organizationOf } from './organizations.ts'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.ts'
 import { claimsOf } from './roles.ts'
 import { emailQuota, user } from './schema.ts'
@@ -35,16 +36,17 @@ const token = { type: 'string', minLength: 1, maxLength: 2_000 } as const
 
 const signUpSchema = {
   type: 'object',
-  required: ['name', 'email', 'password', 'acceptTerms'],
+  required: ['name', 'organizationName', 'email', 'password', 'acceptTerms'],
   properties: {
     name,
+    organizationName: { type: 'string', maxLength: 100, pattern: '\\S' },
     email,
     password: newPassword,
     acceptTerms: { const: true },
   },
 } as const
 
-type SignUpBody = { name: string; email: string; password: string }
+type SignUpBody = { name: string; organizationName: string; email: string; password: string }
 
 const emailSchema = { type: 'object', required: ['email'], properties: { email } } as const
 
@@ -185,7 +187,11 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     async (request, reply) => {
       const { password } = request.body
       const address = request.body.email.toLowerCase()
+      const organizationName = request.body.organizationName.trim()
 
+      if (isReservedName(organizationName)) {
+        return reply.code(422).send({ status: 'organization_reserved' })
+      }
       if (await isLeaked(request, password)) {
         return reply.code(422).send({ status: 'password_leaked' })
       }
@@ -200,6 +206,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
         await db.delete(user).where(and(eq(user.email, address), eq(user.emailVerified, false)))
         return callAuth(request, '/sign-up/email', {
           name: request.body.name.trim(),
+          organizationName,
           email: address,
           password,
         })
@@ -281,7 +288,11 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     const signedIn = await currentUser(request, reply)
     if (!signedIn) return reply.code(401).send({ status: 'signed_out' })
     const claims = await claimsOf(db, signedIn.id)
-    return { status: 'ok', user: { name: signedIn.name, email: signedIn.email, claims } }
+    const organization = (await organizationOf(db, signedIn.id))?.name
+    return {
+      status: 'ok',
+      user: { name: signedIn.name, email: signedIn.email, organization, claims },
+    }
   })
 
   app.post<{ Body: { email: string } }>(

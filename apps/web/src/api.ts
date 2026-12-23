@@ -3,6 +3,7 @@ export type ApiResult =
   | 'invalid_request'
   | 'invalid_link'
   | 'password_leaked'
+  | 'organization_reserved'
   | 'invalid_credentials'
   | 'email_not_verified'
   | 'sign_in_blocked'
@@ -16,6 +17,7 @@ const known = new Set<string>([
   'invalid_request',
   'invalid_link',
   'password_leaked',
+  'organization_reserved',
   'invalid_credentials',
   'email_not_verified',
   'sign_in_blocked',

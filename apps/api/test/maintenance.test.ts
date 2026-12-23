@@ -1,7 +1,9 @@
+import { ne } from 'drizzle-orm'
 import { afterAll, beforeEach, expect, test } from 'vitest'
 import { createDatabase, createPool } from '../src/database.ts'
 import { purgeExpired } from '../src/maintenance.ts'
 import * as schema from '../src/schema.ts'
+import { insertUser } from './helpers.ts'
 import { testDatabaseUrl } from './test-database.ts'
 
 const pool = createPool(testDatabaseUrl)
@@ -16,15 +18,17 @@ beforeEach(async () => {
   for (const table of [user, verification, securityEvent, signInAttempt, emailQuota, rateLimit]) {
     await db.delete(table)
   }
+  await db.delete(schema.organization).where(ne(schema.organization.name, 'regissia'))
 })
 afterAll(() => pool.end())
 
 test('le ménage efface ce qui a expiré et garde le reste', async () => {
-  const [owner] = await db
-    .insert(user)
-    .values({ name: 'Camille', email: 'c@example.com', termsVersion: '1', termsAcceptedAt: new Date() })
-    .returning()
-  const userId = owner!.id
+  const { id: userId } = await insertUser(db, 'c@example.com')
+  await db.insert(schema.organization).values([
+    // Identifiant uuidv7 daté de 2020, sans aucun compte.
+    { id: '016f5e66-e800-7000-8000-000000000000', name: 'abandonnée' },
+    { name: 'inscription en cours' },
+  ])
   await db.insert(session).values([
     { userId, token: 'ancien', expiresAt: fromNow(-1_000) },
     { userId, token: 'actuel', expiresAt: fromNow(HOUR) },
@@ -62,4 +66,6 @@ test('le ménage efface ce qui a expiré et garde le reste', async () => {
   ]
   expect(remaining.map(({ name }) => name)).toEqual(Array(6).fill('actuel'))
   expect(await db.$count(user)).toBe(1)
+  const organizations = await db.select().from(schema.organization)
+  expect(organizations.map(({ name }) => name).sort()).toEqual(['Fleurs', 'inscription en cours', 'regissia'])
 })

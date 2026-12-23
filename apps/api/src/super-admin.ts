@@ -10,10 +10,15 @@ if (!email) {
 
 const pool = createPool(readConfig(process.env).databaseUrl)
 try {
-  if (await makeSuperAdmin(createDatabase(pool), email)) {
-    console.log('Ce compte est maintenant SUPER_ADMIN.')
+  const result = await makeSuperAdmin(createDatabase(pool), email)
+  if (result === 'ok') {
+    console.log('Ce compte est maintenant SUPER_ADMIN, dans l’organisation « regissia ».')
   } else {
-    console.error('Aucun compte confirmé avec cette adresse. Inscrivez-vous d’abord dans l’application.')
+    console.error(
+      result === 'tenant_taken'
+        ? 'L’organisation « regissia » a déjà son compte, et n’en accepte qu’un seul.'
+        : 'Aucun compte confirmé avec cette adresse. Inscrivez-vous d’abord dans l’application.',
+    )
     process.exitCode = 1
   }
 } finally {

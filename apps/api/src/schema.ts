@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 
@@ -25,10 +26,25 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date())
 
+/** Organisation : son id sert de tenant et cloisonne les comptes. */
+export const organization = pgTable(
+  'organization',
+  { id: id(), name: text('name').notNull() },
+  // Deux clients peuvent porter le même nom, mais « regissia » est à nous.
+  (table) => [
+    uniqueIndex('organization_regissia_unique')
+      .on(sql`lower(${table.name})`)
+      .where(sql`lower(${table.name}) = 'regissia'`),
+  ],
+)
+
 export const user = pgTable(
   'user',
   {
     id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id),
     name: text('name').notNull(),
     email: text('email').notNull().unique(),
     emailVerified: boolean('email_verified').notNull().default(false),
@@ -39,7 +55,10 @@ export const user = pgTable(
     updatedAt: updatedAt(),
   },
   // Empêche deux comptes qui ne diffèrent que par une majuscule.
-  (table) => [check('user_email_lowercase', sql`${table.email} = lower(${table.email})`)],
+  (table) => [
+    check('user_email_lowercase', sql`${table.email} = lower(${table.email})`),
+    index().on(table.organizationId),
+  ],
 )
 
 const ownerId = () =>

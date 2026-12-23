@@ -13,7 +13,11 @@ export function AccountPage() {
   const user = useUser()
   return (
     <PageCard title="Mon compte">
-      <p className="address">{user.email}</p>
+      <p className="address">
+        {user.email}
+        <br />
+        Organisation : {user.organization}
+      </p>
       <NameSection name={user.name} />
       <PasswordSection />
       <DeleteSection />

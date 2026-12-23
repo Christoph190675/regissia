@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
       if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
-      const user = { name: 'Camille', email: 'camille@example.com', claims }
+      const user = { name: 'Camille', email: 'camille@example.com', organization: 'Fleurs', claims }
       return Response.json({ status: 'ok', user })
     }
     if (url.startsWith('/api/accounts?')) return Response.json(listing)
@@ -40,7 +40,7 @@ const listing = {
     { name: 'SUPER_ADMIN', label: 'Super administrateur', claims: [], assignable: false },
   ],
   accounts: [
-    { id: '1', name: 'Léa', email: 'lea@example.com', roles: ['AGENT', 'SUPER_ADMIN'], editable: true },
+    { id: '1', name: 'Léa', email: 'lea@example.com', organization: 'Fleurs', roles: ['AGENT', 'SUPER_ADMIN'], editable: true },
   ],
 }
 
@@ -54,6 +54,7 @@ function open(path: string) {
 
 function fillSignUp(password = 'une phrase assez longue') {
   fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: ' Camille ' } })
+  fireEvent.change(screen.getByLabelText('Nom de l’organisation'), { target: { value: ' Fleurs ' } })
   fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'camille@example.com' } })
   fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: password } })
   fireEvent.click(screen.getByRole('checkbox'))
@@ -71,6 +72,7 @@ test('l’inscription explique chaque champ manquant sans appeler le serveur', a
   fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'trop court' } })
   click('Créer mon compte')
   expect(await screen.findByText('Indiquez votre prénom.')).toBeDefined()
+  expect(screen.getByText('Indiquez le nom de votre organisation.')).toBeDefined()
   expect(screen.getByText(/Il manque 5 caractères/)).toBeDefined()
   expect(screen.getByText('Acceptez les conditions pour créer un compte.')).toBeDefined()
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Prénom')))
@@ -89,6 +91,7 @@ test('l’inscription mène à la page de vérification', async () => {
       url: '/api/account/sign-up',
       body: {
         name: 'Camille',
+        organizationName: 'Fleurs',
         email: 'camille@example.com',
         password: 'une phrase assez longue',
         acceptTerms: true,
@@ -104,6 +107,15 @@ test('l’inscription signale un mot de passe issu d’une fuite', async () => {
   fillSignUp('motdepassemotdepasse')
   click('Créer mon compte')
   expect(await screen.findByText(/fuite de données connue/)).toBeDefined()
+})
+
+test('l’inscription signale un nom d’organisation réservé', async () => {
+  reply = { code: 422, status: 'organization_reserved' }
+  open('/inscription')
+  await screen.findByLabelText('Prénom')
+  fillSignUp()
+  click('Créer mon compte')
+  expect(await screen.findByText(/Ce nom est réservé/)).toBeDefined()
 })
 
 test('le lien reçu confirme l’adresse', async () => {

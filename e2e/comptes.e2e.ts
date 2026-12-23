@@ -61,6 +61,7 @@ test('un compte, de sa création à sa suppression', async ({ page }) => {
     await expectAccessible(page)
 
     await page.getByLabel('Prénom').fill('Camille')
+    await page.getByLabel('Nom de l’organisation').fill('Fleurs de Camille')
     await page.getByLabel('E-mail').fill(address)
     await page.getByLabel('Mot de passe', { exact: true }).fill(password)
     await page.getByRole('checkbox').check()
@@ -98,7 +99,7 @@ test('un compte, de sa création à sa suppression', async ({ page }) => {
 
   await test.step('rôles, une fois SUPER_ADMIN', async () => {
     await expect(button(page, 'Se déconnecter')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Comptes' })).toHaveCount(0)
+    expect(await (await page.request.get('/api/accounts')).json()).toMatchObject({ accounts: [{ email: address }] })
     execSync(`npm run super-admin -- ${address}`, { cwd: '..' })
     await page.reload()
     await page.getByRole('link', { name: 'Comptes' }).click()
@@ -108,6 +109,7 @@ test('un compte, de sa création à sa suppression', async ({ page }) => {
     await expect(page.locator('details')).toHaveCount(1)
     await page.locator('summary').click()
     await expect(page.getByLabel('Super administrateur')).toBeChecked()
+    await expect(page.locator('summary').getByText('regissia', { exact: true })).toBeVisible()
     await expectAccessible(page)
   })
 
