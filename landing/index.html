@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regissia, vos agents IA en quelques minutes</title>
+<meta name="description" content="Répondez à quelques questions : Regissia configure vos agents IA, les réunit autour d’un contexte commun et vous laisse les piloter simplement.">
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gabarito:wght@500;600;700&display=swap">
+<style>
+body{margin:0;background:#fff}
+a{color:#2b0b25}a:hover{color:#8a1f5c}
+h1,h2,h3{font-family:Gabarito,'Trebuchet MS',sans-serif;text-wrap:balance}
+p{text-wrap:pretty}
+button,input{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #e9583a;outline-offset:3px}
+summary{cursor:pointer}
+.bob{animation:bob 4.5s ease-in-out infinite}
+.b2{animation-delay:-1.2s}.b3{animation-delay:-2.3s}.b4{animation-delay:-3.4s}
+@keyframes bob{50%{transform:translateY(-3%)}}
+@media(max-width:1047px){.scene{max-width:500px!important}.scene>svg{clip-path:inset(0 -100% -100% -100%)}}
+html{scroll-behavior:smooth}.ancre{position:absolute;top:-67px}
+.navlinks a[aria-current]{color:#ffd447!important;box-shadow:inset 0 -3px #ffd447}
+@media(max-width:1200px){.navlinks{order:3;width:100%;overflow-x:auto;scrollbar-width:none;gap:24px!important}.ancre{top:-111px}}
+@media(max-width:480px){.nom{display:none}.compte{font-size:15px;gap:2px!important}.compte a{padding:8px 13px!important}}
+@media(prefers-reduced-motion:reduce){.bob{animation:none}html{scroll-behavior:auto}}
+.chip{min-height:48px;padding:10px 20px;border-radius:999px;border:2px solid #b79fb0;background:#fff;color:#2b0b25;font-weight:600;text-align:left}
+.chip[aria-pressed=true]{background:#3a0d32;border-color:#3a0d32;color:#fff}
+.agent{display:block;width:100%;height:auto;overflow:visible}
+.bascule{background:#fff;color:#3a0d32}.bascule.pause{background:#3a0d32;color:#fff}
+.valider{background:#ffd447;color:#2b0b25}.valider.fait{background:#f1e6ee}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="agent-mail" viewBox="0 0 200 240" overflow="visible">
+<defs><clipPath id="corps-mail"><path d="M40 62Q40 42 60 42H140Q160 42 160 62V188Q160 205 143 205H57Q40 205 40 188Z"></path></clipPath></defs>
+<ellipse cx="100" cy="231" rx="66" ry="7" fill="#1c0618" opacity=".28"></ellipse>
+<path d="M78 200V226M122 200V226" stroke="#2b0b25" stroke-width="11" stroke-linecap="round"></path>
+<path d="M78 227H66M122 227H134" stroke="#2b0b25" stroke-width="9" stroke-linecap="round"></path>
+
+<path d="M40 62Q40 42 60 42H140Q160 42 160 62V188Q160 205 143 205H57Q40 205 40 188Z" fill="#7cc4ff"></path>
+<g clip-path="url(#corps-mail)"><path d="M150 20C160 90 150 170 60 212H200V20Z" fill="#55a5ea"></path><ellipse cx="66" cy="66" rx="20" ry="9" fill="#fff" opacity=".45" transform="rotate(-32 66 66)"></ellipse></g>
+<g><ellipse cx="78" cy="104" rx="15" ry="18" fill="#fff"></ellipse><ellipse cx="122" cy="104" rx="15" ry="18" fill="#fff"></ellipse><circle cx="82" cy="107" r="8.5" fill="#2b0b25"></circle><circle cx="126" cy="107" r="8.5" fill="#2b0b25"></circle><circle cx="85" cy="103" r="2.8" fill="#fff"></circle><circle cx="129" cy="103" r="2.8" fill="#fff"></circle><path d="M90 130Q101 142 112 130" fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"></path></g>
+
+
+<g><rect x="98" y="150" width="74" height="50" rx="7" fill="#fff" stroke="#2b0b25" stroke-width="4" stroke-linejoin="round"></rect><path d="M101 155L135 180L169 155" fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path></g>
+
+
+</symbol>
+<symbol id="agent-mail-pause" viewBox="0 0 200 240" overflow="visible">
+<defs><clipPath id="corps-mail-p"><path d="M40 62Q40 42 60 42H140Q160 42 160 62V188Q160 205 143 205H57Q40 205 40 188Z"></path></clipPath></defs>
+<ellipse cx="100" cy="231" rx="66" ry="7" fill="#1c0618" opacity=".28"></ellipse>
+<path d="M78 200V226M122 200V226" stroke="#2b0b25" stroke-width="11" stroke-linecap="round"></path>
+<path d="M78 227H66M122 227H134" stroke="#2b0b25" stroke-width="9" stroke-linecap="round"></path>
+
+<path d="M40 62Q40 42 60 42H140Q160 42 160 62V188Q160 205 143 205H57Q40 205 40 188Z" fill="#7cc4ff"></path>
+<g clip-path="url(#corps-mail-p)"><path d="M150 20C160 90 150 170 60 212H200V20Z" fill="#55a5ea"></path><ellipse cx="66" cy="66" rx="20" ry="9" fill="#fff" opacity=".45" transform="rotate(-32 66 66)"></ellipse></g>
+
+<g fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"><path d="M65 104Q78 115 91 104M109 104Q122 115 135 104M94 132H108"></path><path d="M158 44H174L158 62H174M178 16H190L178 30H190" stroke-width="4" stroke="#7cc4ff"></path></g>
+
+<g><rect x="98" y="150" width="74" height="50" rx="7" fill="#fff" stroke="#2b0b25" stroke-width="4" stroke-linejoin="round"></rect><path d="M101 155L135 180L169 155" fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path></g>
+
+
+</symbol>
+<symbol id="agent-factures" viewBox="0 0 200 240" overflow="visible">
+<defs><clipPath id="corps-factures"><path d="M44 104C44 20 156 20 156 104V190Q156 205 141 205H59Q44 205 44 190Z"></path></clipPath></defs>
+<ellipse cx="100" cy="231" rx="66" ry="7" fill="#1c0618" opacity=".28"></ellipse>
+<path d="M78 200V226M122 200V226" stroke="#2b0b25" stroke-width="11" stroke-linecap="round"></path>
+<path d="M78 227H66M122 227H134" stroke="#2b0b25" stroke-width="9" stroke-linecap="round"></path>
+
+<path d="M44 104C44 20 156 20 156 104V190Q156 205 141 205H59Q44 205 44 190Z" fill="#ffd447"></path>
+<g clip-path="url(#corps-factures)"><path d="M150 20C160 90 150 170 60 212H200V20Z" fill="#efb521"></path><ellipse cx="66" cy="66" rx="20" ry="9" fill="#fff" opacity=".45" transform="rotate(-32 66 66)"></ellipse></g>
+<g><ellipse cx="78" cy="104" rx="15" ry="18" fill="#fff"></ellipse><ellipse cx="122" cy="104" rx="15" ry="18" fill="#fff"></ellipse><circle cx="82" cy="107" r="8.5" fill="#2b0b25"></circle><circle cx="126" cy="107" r="8.5" fill="#2b0b25"></circle><circle cx="85" cy="103" r="2.8" fill="#fff"></circle><circle cx="129" cy="103" r="2.8" fill="#fff"></circle><path d="M90 130Q101 142 112 130" fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"></path></g>
+
+<g><g fill="none" stroke="#2b0b25" stroke-width="5"><circle cx="78" cy="104" r="21"></circle><circle cx="122" cy="104" r="21"></circle></g><path d="M112 150H156V206L149 200L142 206L134 200L127 206L119 200L112 206Z" fill="#fff" stroke="#2b0b25" stroke-width="4" stroke-linejoin="round"></path><path d="M121 163H147M121 174H147M121 185H136" stroke="#2b0b25" stroke-width="4" stroke-linecap="round"></path></g>
+
+
+
+</symbol>
+<symbol id="agent-factures-pause" viewBox="0 0 200 240" overflow="visible">
+<defs><clipPath id="corps-factures-p"><path d="M44 104C44 20 156 20 156 104V190Q156 205 141 205H59Q44 205 44 190Z"></path></clipPath></defs>
+<ellipse cx="100" cy="231" rx="66" ry="7" fill="#1c0618" opacity=".28"></ellipse>
+<path d="M78 200V226M122 200V226" stroke="#2b0b25" stroke-width="11" stroke-linecap="round"></path>
+<path d="M78 227H66M122 227H134" stroke="#2b0b25" stroke-width="9" stroke-linecap="round"></path>
+
+<path d="M44 104C44 20 156 20 156 104V190Q156 205 141 205H59Q44 205 44 190Z" fill="#ffd447"></path>
+<g clip-path="url(#corps-factures-p)"><path d="M150 20C160 90 150 170 60 212H200V20Z" fill="#efb521"></path><ellipse cx="66" cy="66" rx="20" ry="9" fill="#fff" opacity=".45" transform="rotate(-32 66 66)"></ellipse></g>
+
+<g fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"><path d="M65 104Q78 115 91 104M109 104Q122 115 135 104M94 132H108"></path><path d="M158 44H174L158 62H174M178 16H190L178 30H190" stroke-width="4" stroke="#ffd447"></path></g>
+<g><g fill="none" stroke="#2b0b25" stroke-width="5"><circle cx="78" cy="104" r="21"></circle><circle cx="122" cy="104" r="21"></circle></g><path d="M112 150H156V206L149 200L142 206L134 200L127 206L119 200L112 206Z" fill="#fff" stroke="#2b0b25" stroke-width="4" stroke-linejoin="round"></path><path d="M121 163H147M121 174H147M121 185H136" stroke="#2b0b25" stroke-width="4" stroke-linecap="round"></path></g>
+
+
+
+</symbol>
+<symbol id="agent-social" viewBox="0 0 200 240" overflow="visible">
+<defs><clipPath id="corps-social"><path d="M100 45C150 45 172 90 168 135C165 185 140 205 100 205C60 205 35 185 32 135C28 90 50 45 100 45Z"></path></clipPath></defs>
+<ellipse cx="100" cy="231" rx="66" ry="7" fill="#1c0618" opacity=".28"></ellipse>
+<path d="M78 200V226M122 200V226" stroke="#2b0b25" stroke-width="11" stroke-linecap="round"></path>
+<path d="M78 227H66M122 227H134" stroke="#2b0b25" stroke-width="9" stroke-linecap="round"></path>
+<path d="M100 48V24" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"></path><circle cx="100" cy="18" r="10" fill="#7cc4ff" stroke="#2b0b25" stroke-width="4"></circle>
+<path d="M100 45C150 45 172 90 168 135C165 185 140 205 100 205C60 205 35 185 32 135C28 90 50 45 100 45Z" fill="#ff9fca"></path>
+<g clip-path="url(#corps-social)"><path d="M150 20C160 90 150 170 60 212H200V20Z" fill="#ee7bb0"></path><ellipse cx="66" cy="66" rx="20" ry="9" fill="#fff" opacity=".45" transform="rotate(-32 66 66)"></ellipse></g>
+<g><ellipse cx="78" cy="104" rx="15" ry="18" fill="#fff"></ellipse><ellipse cx="122" cy="104" rx="15" ry="18" fill="#fff"></ellipse><circle cx="82" cy="107" r="8.5" fill="#2b0b25"></circle><circle cx="126" cy="107" r="8.5" fill="#2b0b25"></circle><circle cx="85" cy="103" r="2.8" fill="#fff"></circle><circle cx="129" cy="103" r="2.8" fill="#fff"></circle><path d="M90 130Q101 142 112 130" fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"></path></g>
+
+
+
+<g><path d="M112 168L160 146V200L112 184Z" fill="#fff" stroke="#2b0b25" stroke-width="4" stroke-linejoin="round"></path><rect x="98" y="166" width="20" height="20" rx="6" fill="#2b0b25"></rect><path d="M172 158L184 150M174 174H190M172 189L184 197" stroke="#e9583a" stroke-width="5" stroke-linecap="round"></path></g>
+
+</symbol>
+<symbol id="agent-social-pause" viewBox="0 0 200 240" overflow="visible">
+<defs><clipPath id="corps-social-p"><path d="M100 45C150 45 172 90 168 135C165 185 140 205 100 205C60 205 35 185 32 135C28 90 50 45 100 45Z"></path></clipPath></defs>
+<ellipse cx="100" cy="231" rx="66" ry="7" fill="#1c0618" opacity=".28"></ellipse>
+<path d="M78 200V226M122 200V226" stroke="#2b0b25" stroke-width="11" stroke-linecap="round"></path>
+<path d="M78 227H66M122 227H134" stroke="#2b0b25" stroke-width="9" stroke-linecap="round"></path>
+<path d="M100 48V24" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"></path><circle cx="100" cy="18" r="10" fill="#7cc4ff" stroke="#2b0b25" stroke-width="4"></circle>
+<path d="M100 45C150 45 172 90 168 135C165 185 140 205 100 205C60 205 35 185 32 135C28 90 50 45 100 45Z" fill="#ff9fca"></path>
+<g clip-path="url(#corps-social-p)"><path d="M150 20C160 90 150 170 60 212H200V20Z" fill="#ee7bb0"></path><ellipse cx="66" cy="66" rx="20" ry="9" fill="#fff" opacity=".45" transform="rotate(-32 66 66)"></ellipse></g>
+
+<g fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"><path d="M65 104Q78 115 91 104M109 104Q122 115 135 104M94 132H108"></path><path d="M158 44H174L158 62H174M178 16H190L178 30H190" stroke-width="4" stroke="#ff9fca"></path></g>
+
+
+<g><path d="M112 168L160 146V200L112 184Z" fill="#fff" stroke="#2b0b25" stroke-width="4" stroke-linejoin="round"></path><rect x="98" y="166" width="20" height="20" rx="6" fill="#2b0b25"></rect><path d="M172 158L184 150M174 174H190M172 189L184 197" stroke="#e9583a" stroke-width="5" stroke-linecap="round"></path></g>
+
+</symbol>
+<symbol id="agent-agenda" viewBox="0 0 200 240" overflow="visible">
+<defs><clipPath id="corps-agenda"><path d="M72 46H128Q142 46 146 60L170 180Q174 205 150 205H50Q26 205 30 180L54 60Q58 46 72 46Z"></path></clipPath></defs>
+<ellipse cx="100" cy="231" rx="66" ry="7" fill="#1c0618" opacity=".28"></ellipse>
+<path d="M78 200V226M122 200V226" stroke="#2b0b25" stroke-width="11" stroke-linecap="round"></path>
+<path d="M78 227H66M122 227H134" stroke="#2b0b25" stroke-width="9" stroke-linecap="round"></path>
+
+<path d="M72 46H128Q142 46 146 60L170 180Q174 205 150 205H50Q26 205 30 180L54 60Q58 46 72 46Z" fill="#ff7a59"></path>
+<g clip-path="url(#corps-agenda)"><path d="M150 20C160 90 150 170 60 212H200V20Z" fill="#e9583a"></path><ellipse cx="66" cy="66" rx="20" ry="9" fill="#fff" opacity=".45" transform="rotate(-32 66 66)"></ellipse></g>
+<g><ellipse cx="78" cy="104" rx="15" ry="18" fill="#fff"></ellipse><ellipse cx="122" cy="104" rx="15" ry="18" fill="#fff"></ellipse><circle cx="82" cy="107" r="8.5" fill="#2b0b25"></circle><circle cx="126" cy="107" r="8.5" fill="#2b0b25"></circle><circle cx="85" cy="103" r="2.8" fill="#fff"></circle><circle cx="129" cy="103" r="2.8" fill="#fff"></circle><path d="M90 130Q101 142 112 130" fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"></path></g>
+
+
+
+
+<g><rect x="106" y="148" width="58" height="54" rx="7" fill="#fff" stroke="#2b0b25" stroke-width="4" stroke-linejoin="round"></rect><path d="M106 155Q106 148 113 148H157Q164 148 164 155V164H106Z" fill="#2b0b25"></path><path d="M122 184L132 192L149 175" fill="none" stroke="#c93a1b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"></path></g>
+</symbol>
+<symbol id="agent-agenda-pause" viewBox="0 0 200 240" overflow="visible">
+<defs><clipPath id="corps-agenda-p"><path d="M72 46H128Q142 46 146 60L170 180Q174 205 150 205H50Q26 205 30 180L54 60Q58 46 72 46Z"></path></clipPath></defs>
+<ellipse cx="100" cy="231" rx="66" ry="7" fill="#1c0618" opacity=".28"></ellipse>
+<path d="M78 200V226M122 200V226" stroke="#2b0b25" stroke-width="11" stroke-linecap="round"></path>
+<path d="M78 227H66M122 227H134" stroke="#2b0b25" stroke-width="9" stroke-linecap="round"></path>
+
+<path d="M72 46H128Q142 46 146 60L170 180Q174 205 150 205H50Q26 205 30 180L54 60Q58 46 72 46Z" fill="#ff7a59"></path>
+<g clip-path="url(#corps-agenda-p)"><path d="M150 20C160 90 150 170 60 212H200V20Z" fill="#e9583a"></path><ellipse cx="66" cy="66" rx="20" ry="9" fill="#fff" opacity=".45" transform="rotate(-32 66 66)"></ellipse></g>
+
+<g fill="none" stroke="#2b0b25" stroke-width="5" stroke-linecap="round"><path d="M65 104Q78 115 91 104M109 104Q122 115 135 104M94 132H108"></path><path d="M158 44H174L158 62H174M178 16H190L178 30H190" stroke-width="4" stroke="#ff7a59"></path></g>
+
+
+
+<g><rect x="106" y="148" width="58" height="54" rx="7" fill="#fff" stroke="#2b0b25" stroke-width="4" stroke-linejoin="round"></rect><path d="M106 155Q106 148 113 148H157Q164 148 164 155V164H106Z" fill="#2b0b25"></path><path d="M122 184L132 192L149 175" fill="none" stroke="#c93a1b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"></path></g>
+</symbol></svg>
+
+<div style="font-family: Figtree, 'Segoe UI', sans-serif; font-size: 17px; line-height: 1.55; color: #2b0b25; background: #fff; overflow-x: clip">
+
+<header style="position: sticky; top: 0; z-index: 10; background: #3a0d32; color: #fff">
+<div style="max-width: 1200px; margin: 0 auto; padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px">
+<a href="#accueil" aria-label="Regissia, accueil" style="display: flex; align-items: center; gap: 10px; min-height: 44px; color: #fff; text-decoration: none; font-family: Gabarito, sans-serif; font-weight: 700; font-size: 25px"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M3 27V13C3 -1 27 -1 27 13V27Z" fill="#ffd447"></path><circle cx="11" cy="14" r="2.6" fill="#3a0d32"></circle><circle cx="19" cy="14" r="2.6" fill="#3a0d32"></circle></svg><span class="nom">Regissia</span></a>
+<nav class="navlinks" aria-label="Sections de la page" style="display: flex; gap: 19px; font-weight: 500; font-size: 16px">
+<a href="#apercu" style="flex: none; color: #fff; text-decoration: none; padding: 9px 0">Aperçu</a>
+<a href="#constat" style="flex: none; color: #fff; text-decoration: none; padding: 9px 0">Pourquoi</a>
+<a href="#etapes" style="flex: none; color: #fff; text-decoration: none; padding: 9px 0">Fonctionnement</a>
+<a href="#essai" style="flex: none; color: #fff; text-decoration: none; padding: 9px 0">Essayer</a>
+<a href="#contexte" style="flex: none; color: #fff; text-decoration: none; padding: 9px 0">Pour qui</a>
+<a href="#benefices" style="flex: none; color: #fff; text-decoration: none; padding: 9px 0">Bénéfices</a>
+<a href="#tarifs" style="flex: none; color: #fff; text-decoration: none; padding: 9px 0">Tarifs</a>
+<a href="#questions" style="flex: none; color: #fff; text-decoration: none; padding: 9px 0">Questions</a>
+</nav>
+<div class="compte" style="flex: none; display: flex; align-items: center; gap: 8px">
+<a href="#connexion" style="color: #fff; padding: 8px 16px; text-decoration: none; font-weight: 700; border-radius: 999px; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; white-space: nowrap">Se connecter</a>
+<a href="#inscription" style="background: #fff; color: #3a0d32; padding: 8px 20px; text-decoration: none; font-weight: 700; border-radius: 999px; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; white-space: nowrap">Créer un compte</a>
+</div>
+</div>
+</header>
+
+<section data-section="accueil" style="position: relative; background: #3a0d32; color: #fff; overflow: clip">
+<span id="accueil" class="ancre"></span>
+<div style="max-width: 1200px; margin: 0 auto; padding: 40px 24px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 40px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 24px; padding-bottom: 40px">
+<h1 style="margin: 0; font-size: clamp(36px, 4.6vw, 58px); line-height: 1.04; text-wrap: wrap; font-weight: 700; letter-spacing: -.015em">Créez vos agents IA en quelques minutes, sans tutoriel</h1>
+<p style="margin: 0; font-size: 20px; line-height: 1.5; color: #f3dcea; max-width: 34em">Répondez à quelques questions, Regissia s’occupe des réglages. Vos agents travaillent ensemble et vous les dirigez depuis un seul écran.</p>
+<a href="#inscription" style="align-self: flex-start; background: #ffd447; color: #2b0b25; text-decoration: none; font-weight: 700; font-size: 20px; padding: 18px 34px; border-radius: 999px">Créer mon premier agent</a>
+<p style="margin: 0; font-size: 15px; color: #e6c6da">Sans code et sans jargon. [Conditions d’essai à confirmer]</p>
+</div>
+<div class="scene" role="img" aria-label="Quatre agents IA en forme de petits personnages, réunis sur une scène sous l’enseigne Atelier Céramique" style="position: relative; width: 100%; aspect-ratio: 1 / 1; max-width: 640px; margin: 0 auto">
+<svg viewBox="0 0 600 600" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible" aria-hidden="true">
+<path d="M150 -120L-40 520H330Z" fill="#fff" opacity=".07"></path><path d="M450 -120L270 520H660Z" fill="#fff" opacity=".07"></path><path d="M300 -120L120 540H480Z" fill="#fff" opacity=".08"></path>
+<ellipse cx="300" cy="560" rx="420" ry="120" fill="#5c1a4e"></ellipse><ellipse cx="300" cy="548" rx="330" ry="78" fill="#76265f"></ellipse>
+<path d="M190 -120V62M410 -120V62" stroke="#b98aa8" stroke-width="3"></path>
+</svg>
+<div style="position: absolute; left: 22%; right: 22%; top: 9%; background: #fff; color: #2b0b25; border-radius: 14px; padding: 12px 14px; text-align: center; box-shadow: 0 8px 0 #240720"><div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: clamp(18px, 2.2vw, 25px); line-height: 1.15">Atelier Céramique</div><div style="font-size: 14px; line-height: 1.4">Leur contexte commun</div></div>
+<div class="bob" style="position: absolute; left: 1%; bottom: 14%; width: 29%"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-mail"></use></svg></div>
+<div class="bob b2" style="position: absolute; left: 47%; bottom: 17%; width: 28%"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-social"></use></svg></div>
+<div class="bob b3" style="position: absolute; left: 23%; bottom: 3%; width: 32%"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-factures"></use></svg></div>
+<div class="bob b4" style="position: absolute; left: 68%; bottom: 5%; width: 32%"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-agenda"></use></svg></div>
+<div style="position: absolute; left: 0; top: 33%; background: #7cc4ff; color: #2b0b25; font-weight: 600; font-size: 15px; line-height: 1.3; padding: 10px 14px; border-radius: 16px 16px 16px 3px">Trois réponses prêtes</div>
+<div style="position: absolute; right: 0; top: 35%; background: #ff9fca; color: #2b0b25; font-weight: 600; font-size: 15px; line-height: 1.3; padding: 10px 14px; border-radius: 16px 16px 16px 3px">J’ai une idée de post</div>
+</div>
+</div>
+</section>
+
+<section data-section="apercu" style="position: relative; background: #f8dfeb">
+<span id="apercu" class="ancre"></span>
+<div style="max-width: 1200px; margin: 0 auto; padding: 88px 24px 96px">
+<h2 style="margin: 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; font-weight: 700; max-width: 17em">Votre équipe d’agents, sur un seul écran</h2>
+<p style="margin: 16px 0 40px; font-size: 19px; max-width: 38em">Voici Regissia. Vous voyez qui travaille, sur quoi, et ce qui attend votre accord. Cliquez : endormez un agent ou validez une action.</p>
+<div style="display: flex; flex-wrap: wrap; background: #fff; border-radius: 24px; overflow: hidden; box-shadow: 0 30px 70px rgba(43, 11, 37, .24)">
+<div style="flex: 1 1 200px; min-width: 0; box-sizing: border-box; background: #3a0d32; color: #fff; padding: 26px 20px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 22px; padding: 0 12px 12px">Regissia</div>
+<div style="font-size: 15px; color: #e6c6da; padding: 0 12px">Mes contextes</div>
+<div style="background: #ffd447; color: #2b0b25; border-radius: 12px; padding: 11px 12px; font-weight: 700; font-size: 16px; line-height: 1.3">Atelier Céramique</div>
+<div style="border-radius: 12px; padding: 11px 12px; font-size: 16px; line-height: 1.3">La maison</div>
+<div style="border-radius: 12px; padding: 11px 12px; font-size: 16px; line-height: 1.3">Marché de Noël</div>
+</div>
+<div style="flex: 999 1 430px; min-width: 0; box-sizing: border-box; padding: 26px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px"><h3 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 700">Atelier Céramique</h3><span style="font-weight: 600; font-size: 16px" id="resume">3 agents en scène</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(122px, 1fr)); gap: 14px">
+
+<div style="background: #f8eef4; border-radius: 18px; padding: 18px 14px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px">
+<div style="width: 104px"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-mail"></use></svg></div>
+<div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 21px; margin-top: 8px">Lina</div>
+<div class="etat" style="font-size: 15px; line-height: 1.35; min-height: 42px">Prépare trois réponses</div>
+<button type="button" class="bascule" data-agent="mail" aria-label="Mettre en pause Lina" style="margin-top: auto; width: 100%; min-height: 44px; border-radius: 999px; border: 2px solid #3a0d32; font-weight: 600; font-size: 15px">Pause</button>
+</div>
+
+<div style="background: #f8eef4; border-radius: 18px; padding: 18px 14px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px">
+<div style="width: 104px"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-factures"></use></svg></div>
+<div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 21px; margin-top: 8px">Basile</div>
+<div class="etat" style="font-size: 15px; line-height: 1.35; min-height: 42px">Vérifie les factures du mois</div>
+<button type="button" class="bascule" data-agent="factures" aria-label="Mettre en pause Basile" style="margin-top: auto; width: 100%; min-height: 44px; border-radius: 999px; border: 2px solid #3a0d32; font-weight: 600; font-size: 15px">Pause</button>
+</div>
+
+<div style="background: #f8eef4; border-radius: 18px; padding: 18px 14px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px">
+<div style="width: 104px"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-social"></use></svg></div>
+<div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 21px; margin-top: 8px">Zoé</div>
+<div class="etat" style="font-size: 15px; line-height: 1.35; min-height: 42px">Écrit le post de jeudi</div>
+<button type="button" class="bascule" data-agent="social" aria-label="Mettre en pause Zoé" style="margin-top: auto; width: 100%; min-height: 44px; border-radius: 999px; border: 2px solid #3a0d32; font-weight: 600; font-size: 15px">Pause</button>
+</div>
+
+<div style="background: #f8eef4; border-radius: 18px; padding: 18px 14px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px">
+<div style="width: 104px"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-agenda-pause"></use></svg></div>
+<div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 21px; margin-top: 8px">Malo</div>
+<div class="etat" style="font-size: 15px; line-height: 1.35; min-height: 42px">En pause</div>
+<button type="button" class="bascule" data-agent="agenda" aria-label="Réveiller Malo" style="margin-top: auto; width: 100%; min-height: 44px; border-radius: 999px; border: 2px solid #3a0d32; font-weight: 600; font-size: 15px">Réveiller</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column">
+<strong style="font-size: 16px; padding-bottom: 8px">Aujourd’hui</strong>
+<div style="border-top: 1px solid #e0d2db; padding: 10px 0; display: flex; gap: 16px; font-size: 16px; line-height: 1.4"><span style="flex: 0 0 62px; color: #6b5565">9 h 12</span><span>Lina a préparé une réponse pour Camille.</span></div>
+<div style="border-top: 1px solid #e0d2db; padding: 10px 0; display: flex; gap: 16px; font-size: 16px; line-height: 1.4"><span style="flex: 0 0 62px; color: #6b5565">8 h 40</span><span>Basile a repéré une facture en retard.</span></div>
+<div style="border-top: 1px solid #e0d2db; padding: 10px 0 0; display: flex; gap: 16px; font-size: 16px; line-height: 1.4"><span style="flex: 0 0 62px; color: #6b5565">8 h 05</span><span>Zoé propose un post sur la dernière cuisson.</span></div>
+</div>
+</div>
+<div style="flex: 1 1 260px; min-width: 0; box-sizing: border-box; padding: 26px; border-left: 1px solid #e0d2db; display: flex; flex-direction: column; gap: 16px">
+<h3 style="margin: 0; font-size: 22px; font-weight: 700">À valider</h3>
+
+<div style="border: 1px solid #d9ccd5; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 16px; line-height: 1.45"><strong>Lina</strong> veut confirmer à Camille une livraison vendredi.</div>
+<button type="button" class="valider" style="align-self: flex-start; min-height: 44px; padding: 8px 20px; border-radius: 999px; border: 0; font-weight: 700; font-size: 15px">Valider</button>
+</div>
+
+<div style="border: 1px solid #d9ccd5; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 16px; line-height: 1.45"><strong>Basile</strong> veut envoyer un rappel pour la facture de mars.</div>
+<button type="button" class="valider" style="align-self: flex-start; min-height: 44px; padding: 8px 20px; border-radius: 999px; border: 0; font-weight: 700; font-size: 15px">Valider</button>
+</div>
+</div>
+</div>
+<p style="margin: 18px 0 0; font-size: 15px; color: #6b5565">Aperçu de l’interface, avec des données fictives.</p>
+</div>
+</section>
+
+<section data-section="constat" style="position: relative; max-width: 1200px; margin: 0 auto; padding: 104px 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 64px; align-items: center">
+<span id="constat" class="ancre"></span>
+<div style="display: flex; flex-direction: column; gap: 20px">
+<h2 style="margin: 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; font-weight: 700">Vous vouliez gagner du temps. Vous voilà au quatorzième tutoriel.</h2>
+<p style="margin: 0; font-size: 19px">Chaque vidéo a sa méthode, son outil et son vocabulaire. Après des soirées d’essais, l’agent répond à côté et vous refaites le travail vous-même.</p>
+<p style="margin: 0; font-size: 19px; font-weight: 600">Le problème ne vient pas de vous. Il manquait les bonnes questions, posées dans le bon ordre.</p>
+</div>
+<div role="img" aria-label="Une pile de tutoriels vidéo remplacée par une seule question simple" style="position: relative; min-height: 400px">
+
+<div style="position: absolute; left: 0%; top: 0px; width: 74%; box-sizing: border-box; transform: rotate(-4deg); background: #f1ebef; border: 1px solid #d9ccd5; border-radius: 14px; padding: 14px; display: flex; gap: 14px; align-items: center">
+<svg width="76" height="50" viewBox="0 0 76 50" style="flex: none" aria-hidden="true"><rect width="76" height="50" rx="7" fill="#a898a4"></rect><path d="M31 15L49 25L31 35Z" fill="#fff"></path></svg>
+<span style="font-size: 15px; line-height: 1.3; color: #5e4a59; font-weight: 500">Créer un agent IA, partie 1 sur 14</span>
+</div>
+
+<div style="position: absolute; left: 22%; top: 66px; width: 74%; box-sizing: border-box; transform: rotate(3deg); background: #f1ebef; border: 1px solid #d9ccd5; border-radius: 14px; padding: 14px; display: flex; gap: 14px; align-items: center">
+<svg width="76" height="50" viewBox="0 0 76 50" style="flex: none" aria-hidden="true"><rect width="76" height="50" rx="7" fill="#a898a4"></rect><path d="M31 15L49 25L31 35Z" fill="#fff"></path></svg>
+<span style="font-size: 15px; line-height: 1.3; color: #5e4a59; font-weight: 500">Le prompt parfait n’existe pas (si)</span>
+</div>
+
+<div style="position: absolute; left: 3%; top: 136px; width: 74%; box-sizing: border-box; transform: rotate(-2deg); background: #f1ebef; border: 1px solid #d9ccd5; border-radius: 14px; padding: 14px; display: flex; gap: 14px; align-items: center">
+<svg width="76" height="50" viewBox="0 0 76 50" style="flex: none" aria-hidden="true"><rect width="76" height="50" rx="7" fill="#a898a4"></rect><path d="M31 15L49 25L31 35Z" fill="#fff"></path></svg>
+<span style="font-size: 15px; line-height: 1.3; color: #5e4a59; font-weight: 500">Oubliez tout, voici la vraie méthode</span>
+</div>
+
+<div style="position: absolute; left: 20%; top: 204px; width: 74%; box-sizing: border-box; transform: rotate(2deg); background: #f1ebef; border: 1px solid #d9ccd5; border-radius: 14px; padding: 14px; display: flex; gap: 14px; align-items: center">
+<svg width="76" height="50" viewBox="0 0 76 50" style="flex: none" aria-hidden="true"><rect width="76" height="50" rx="7" fill="#a898a4"></rect><path d="M31 15L49 25L31 35Z" fill="#fff"></path></svg>
+<span style="font-size: 15px; line-height: 1.3; color: #5e4a59; font-weight: 500">Pourquoi votre agent ne marche pas</span>
+</div>
+
+<div style="position: absolute; right: 0; bottom: 0; width: 78%; box-sizing: border-box; background: #ffd447; border-radius: 20px; padding: 24px; box-shadow: 0 18px 40px rgba(43, 11, 37, .22)">
+<div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 25px; line-height: 1.15">De quelle tâche voulez-vous vous libérer ?</div>
+<div style="margin-top: 10px; font-size: 16px">Voilà par où tout commence.</div>
+</div>
+</div>
+</section>
+
+<section data-section="etapes" style="position: relative; background: #3a0d32; color: #fff">
+<span id="etapes" class="ancre"></span>
+<div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px">
+<h2 style="margin: 0 0 48px; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; font-weight: 700; max-width: 17em">Comment ça marche, en trois étapes</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 48px 32px">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div style="background: #5c1a4e; border-radius: 24px; height: 270px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; justify-content: center; gap: 12px; overflow: hidden">
+<div style="background: #fff; color: #2b0b25; border-radius: 18px; padding: 20px"><div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 20px; line-height: 1.2; margin-bottom: 14px">Quel ton pour vos messages ?</div><div style="display: flex; flex-wrap: wrap; gap: 8px"><span style="padding: 9px 15px; border-radius: 999px; font-weight: 600; font-size: 15px; line-height: 1.3; border: 2px solid #3a0d32; background: #3a0d32; color: #fff">Chaleureux</span><span style="padding: 9px 15px; border-radius: 999px; font-weight: 600; font-size: 15px; line-height: 1.3; border: 2px solid #b79fb0; background: #fff; color: #2b0b25">Professionnel</span><span style="padding: 9px 15px; border-radius: 999px; font-weight: 600; font-size: 15px; line-height: 1.3; border: 2px solid #b79fb0; background: #fff; color: #2b0b25">Direct</span></div></div>
+</div>
+<div style="display: flex; gap: 16px; align-items: center"><span style="flex: none; width: 48px; height: 48px; border-radius: 50%; background: #ffd447; color: #2b0b25; font-family: Gabarito, sans-serif; font-weight: 700; font-size: 26px; line-height: 48px; text-align: center">1</span><h3 style="margin: 0; font-size: 28px; line-height: 1.12; font-weight: 700">Répondez</h3></div>
+<p style="margin: 0; font-size: 18px; color: #f3dcea">Regissia vous pose des questions simples sur la tâche, le ton et les limites. Vos réponses deviennent les réglages de l’agent.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div style="background: #5c1a4e; border-radius: 24px; height: 270px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; justify-content: center; gap: 12px; overflow: hidden">
+<div style="align-self: center; background: #fff; color: #2b0b25; border-radius: 12px; padding: 10px 20px; font-family: Gabarito, sans-serif; font-weight: 700; font-size: 20px; line-height: 1.2">Atelier Céramique</div>
+<div style="display: flex; justify-content: center; gap: 4%"><div style="width: 28%; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-mail"></use></svg></div><div style="width: 28%; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-factures"></use></svg></div><div style="width: 28%; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-social"></use></svg></div></div>
+</div>
+<div style="display: flex; gap: 16px; align-items: center"><span style="flex: none; width: 48px; height: 48px; border-radius: 50%; background: #ffd447; color: #2b0b25; font-family: Gabarito, sans-serif; font-weight: 700; font-size: 26px; line-height: 48px; text-align: center">2</span><h3 style="margin: 0; font-size: 28px; line-height: 1.12; font-weight: 700">Réunissez</h3></div>
+<p style="margin: 0; font-size: 18px; color: #f3dcea">Placez vos agents dans un contexte commun : votre foyer, votre activité ou votre équipe. Ils partagent les mêmes informations.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div style="background: #5c1a4e; border-radius: 24px; height: 270px; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; justify-content: center; gap: 12px; overflow: hidden">
+<div style="background: #fff; color: #2b0b25; border-radius: 16px; padding: 10px 16px; display: flex; align-items: center; gap: 14px"><div style="width: 58px; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-mail"></use></svg></div><strong style="flex: 1 1 auto; font-size: 16px; line-height: 1.3">Réponse prête</strong><span style="background: #ffd447; border-radius: 999px; padding: 7px 14px; font-weight: 700; font-size: 15px">Valider</span></div>
+<div style="background: #fff; color: #2b0b25; border-radius: 16px; padding: 10px 16px; display: flex; align-items: center; gap: 14px"><div style="width: 58px; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-agenda-pause"></use></svg></div><strong style="flex: 1 1 auto; font-size: 16px; line-height: 1.3">En pause</strong><span style="border: 2px solid #3a0d32; border-radius: 999px; padding: 5px 12px; font-weight: 600; font-size: 15px">Réveiller</span></div>
+</div>
+<div style="display: flex; gap: 16px; align-items: center"><span style="flex: none; width: 48px; height: 48px; border-radius: 50%; background: #ffd447; color: #2b0b25; font-family: Gabarito, sans-serif; font-weight: 700; font-size: 26px; line-height: 48px; text-align: center">3</span><h3 style="margin: 0; font-size: 28px; line-height: 1.12; font-weight: 700">Pilotez</h3></div>
+<p style="margin: 0; font-size: 18px; color: #f3dcea">Suivez leur travail sur un seul écran. Vous validez, corrigez ou mettez en pause quand vous le souhaitez.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section data-section="essai" style="position: relative; background: #f8dfeb">
+<span id="essai" class="ancre"></span>
+<div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px">
+<h2 style="margin: 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; font-weight: 700; max-width: 17em">Essayez la première étape</h2>
+<p style="margin: 16px 0 40px; font-size: 19px; max-width: 36em">Répondez aux trois questions et regardez l’agent s’adapter à chaque choix.</p>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 24px; align-items: stretch">
+<div style="background: #fff; border-radius: 28px; padding: clamp(22px, 3vw, 36px); display: flex; flex-direction: column; gap: 30px">
+
+<div style="display: flex; flex-direction: column; gap: 13px">
+<h3 style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600">De quelle tâche voulez-vous vous libérer ?</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+
+<button type="button" aria-pressed="true" class="chip">Les e-mails</button>
+
+<button type="button" aria-pressed="false" class="chip">Les factures</button>
+
+<button type="button" aria-pressed="false" class="chip">Les réseaux sociaux</button>
+
+<button type="button" aria-pressed="false" class="chip">Les rendez-vous</button>
+
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 13px">
+<h3 style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600">Comment doit-il s’exprimer ?</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+
+<button type="button" aria-pressed="true" class="chip">Chaleureux</button>
+
+<button type="button" aria-pressed="false" class="chip">Professionnel</button>
+
+<button type="button" aria-pressed="false" class="chip">Direct</button>
+
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 13px">
+<h3 style="margin: 0; font-size: 22px; line-height: 1.2; font-weight: 600">Jusqu’où peut-il aller seul ?</h3>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+
+<button type="button" aria-pressed="true" class="chip">Il propose, je valide</button>
+
+<button type="button" aria-pressed="false" class="chip">Il agit, puis me prévient</button>
+
+</div>
+</div>
+
+</div>
+<div style="background: #3a0d32; color: #fff; border-radius: 28px; padding: clamp(22px, 3vw, 36px); display: flex; flex-direction: column; gap: 22px" aria-live="polite">
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: center">
+<div id="agent-image" style="width: 170px; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-mail"></use></svg></div>
+<div style="flex: 1 1 200px">
+<div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 40px; line-height: 1" id="agent-nom">Lina</div>
+<div style="font-size: 18px; margin-top: 8px; color: #f3dcea" id="agent-role">Répond à vos e-mails</div>
+<div style="font-size: 16px; margin-top: 12px; color: #ffd447; font-weight: 600" id="agent-regle">Attend votre accord avant d’agir</div>
+</div>
+</div>
+<div style="background: #fff; color: #2b0b25; border-radius: 4px 20px 20px 20px; padding: 20px 22px; font-size: 18px; min-height: 84px" id="agent-exemple">Bonjour Camille, merci pour votre message, il m’a fait plaisir ! Oui, la commande peut être prête vendredi.</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; margin-top: auto">
+<span style="font-size: 15px; color: #e6c6da">Exemple de réponse, à titre d’illustration</span>
+<a href="#inscription" style="background: #ffd447; color: #2b0b25; font-weight: 700; text-decoration: none; padding: 13px 24px; border-radius: 999px">Créer cet agent</a>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section data-section="contexte" style="position: relative; max-width: 1200px; margin: 0 auto; padding: 104px 24px">
+<span id="contexte" class="ancre"></span>
+<h2 style="margin: 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; font-weight: 700; max-width: 17em">Expliquez votre situation une fois, tous vos agents la connaissent</h2>
+<p style="margin: 16px 0 32px; font-size: 19px; max-width: 38em">Regroupez vos agents autour d’un contexte commun : votre foyer, votre activité ou votre équipe. Vous le mettez à jour à un seul endroit.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px">
+
+<button type="button" aria-pressed="false" class="chip">Particuliers</button>
+
+<button type="button" aria-pressed="true" class="chip">Auto-entrepreneurs</button>
+
+<button type="button" aria-pressed="false" class="chip">Petites entreprises</button>
+
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); border-radius: 28px; overflow: hidden; border: 2px solid #3a0d32">
+<div style="background: #ffd447; padding: clamp(24px, 3.4vw, 44px)">
+<div style="font-size: 16px; font-weight: 600">Le contexte commun</div>
+<h3 style="margin: 6px 0 22px; font-size: 36px; line-height: 1.08; font-weight: 700" id="ctx-nom">Atelier Céramique</h3>
+<div id="ctx-faits">
+<div style="border-top: 1.5px solid #2b0b25; padding: 13px 0; font-size: 17px; display: flex; gap: 14px"><strong style="flex: 0 0 94px">Activité</strong><span>Pièces sur mesure et cours</span></div>
+
+<div style="border-top: 1.5px solid #2b0b25; padding: 13px 0; font-size: 17px; display: flex; gap: 14px"><strong style="flex: 0 0 94px">Clients</strong><span>Particuliers et restaurants</span></div>
+
+<div style="border-top: 1.5px solid #2b0b25; padding: 13px 0; font-size: 17px; display: flex; gap: 14px"><strong style="flex: 0 0 94px">Délais</strong><span>Trois semaines par commande</span></div>
+
+<div style="border-top: 1.5px solid #2b0b25; padding: 13px 0; font-size: 17px; display: flex; gap: 14px"><strong style="flex: 0 0 94px">Ton</strong><span>Chaleureux, jamais pressant</span></div>
+</div>
+</div>
+<div id="ctx-agents" style="padding: clamp(24px, 3.4vw, 44px); display: flex; flex-direction: column; gap: 24px; justify-content: center">
+
+<div style="display: flex; gap: 22px; align-items: center">
+<div style="width: 84px; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-mail"></use></svg></div>
+<div><div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 23px; line-height: 1.2">Lina</div><div>Annonce le bon délai à chaque client.</div></div>
+</div>
+
+<div style="display: flex; gap: 22px; align-items: center">
+<div style="width: 84px; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-factures"></use></svg></div>
+<div><div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 23px; line-height: 1.2">Basile</div><div>Relance avec le ton de la maison.</div></div>
+</div>
+
+<div style="display: flex; gap: 22px; align-items: center">
+<div style="width: 84px; flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-social"></use></svg></div>
+<div><div style="font-family: Gabarito, sans-serif; font-weight: 700; font-size: 23px; line-height: 1.2">Zoé</div><div>Raconte les pièces et remplit les cours.</div></div>
+</div>
+
+</div>
+</div>
+<p style="margin: 14px 0 0; font-size: 15px; color: #6b5565">Situations fictives, données pour l’exemple.</p>
+</section>
+
+<section data-section="benefices" style="position: relative; background: #3a0d32; color: #fff">
+<span id="benefices" class="ancre"></span>
+<div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px">
+<h2 style="margin: 0 0 40px; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; font-weight: 700; max-width: 17em">Ce que vous y gagnez</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 20px">
+<div style="background: #5c1a4e; border-radius: 24px; padding: clamp(22px, 2.6vw, 34px); display: flex; gap: clamp(18px, 2vw, 28px); align-items: center">
+<div style="width: clamp(76px, 9vw, 116px); flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-agenda"></use></svg></div>
+<div><h3 style="margin: 0 0 8px; font-size: 26px; line-height: 1.14; font-weight: 700">Du temps pour le reste</h3><p style="margin: 0; color: #f3dcea">Quelques minutes de questions remplacent les soirées passées à comparer des tutoriels.</p></div>
+</div>
+<div style="background: #5c1a4e; border-radius: 24px; padding: clamp(22px, 2.6vw, 34px); display: flex; gap: clamp(18px, 2vw, 28px); align-items: center">
+<div style="width: clamp(76px, 9vw, 116px); flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-mail"></use></svg></div>
+<div><h3 style="margin: 0 0 8px; font-size: 26px; line-height: 1.14; font-weight: 700">Des agents bien briefés dès le départ</h3><p style="margin: 0; color: #f3dcea">Mission, ton, limites : les bonnes questions évitent les oublis qui rendent un agent décevant.</p></div>
+</div>
+<div style="background: #5c1a4e; border-radius: 24px; padding: clamp(22px, 2.6vw, 34px); display: flex; gap: clamp(18px, 2vw, 28px); align-items: center">
+<div style="width: clamp(76px, 9vw, 116px); flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-social"></use></svg></div>
+<div><h3 style="margin: 0 0 8px; font-size: 26px; line-height: 1.14; font-weight: 700">Une seule explication pour tous</h3><p style="margin: 0; color: #f3dcea">Vos horaires ou vos délais changent ? Vous corrigez le contexte une fois, toute l’équipe suit.</p></div>
+</div>
+<div style="background: #5c1a4e; border-radius: 24px; padding: clamp(22px, 2.6vw, 34px); display: flex; gap: clamp(18px, 2vw, 28px); align-items: center">
+<div style="width: clamp(76px, 9vw, 116px); flex: none"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-factures"></use></svg></div>
+<div><h3 style="margin: 0 0 8px; font-size: 26px; line-height: 1.14; font-weight: 700">La main sur chaque action</h3><p style="margin: 0; color: #f3dcea">Un agent peut attendre votre accord avant d’agir. Vous élargissez sa liberté quand vous êtes en confiance.</p></div>
+</div>
+</div>
+<p style="margin: 32px 0 0; font-size: 17px; color: #f3dcea; max-width: 46em"><strong style="color: #fff">Et vos données ?</strong> [Lieu d’hébergement, conformité RGPD et règles de suppression à confirmer]</p>
+</div>
+</section>
+
+<section data-section="tarifs" style="position: relative; background: #f8dfeb">
+<span id="tarifs" class="ancre"></span>
+<div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px">
+<h2 style="margin: 0 0 40px; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; font-weight: 700">Un tarif à votre taille</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 20px">
+<div style="background: #fff; border-radius: 24px; padding: 30px; display: flex; flex-direction: column; gap: 10px"><h3 style="margin: 0; font-size: 25px; font-weight: 700">Particulier</h3><p style="margin: 0; min-height: 53px">Pour alléger le quotidien de la maison.</p><div style="font-family: Gabarito, sans-serif; font-size: 38px; font-weight: 700; margin: 10px 0">[PRIX]</div><p style="margin: 0">[Nombre d’agents], un contexte</p></div>
+<div style="background: #3a0d32; color: #fff; border-radius: 24px; padding: 30px; display: flex; flex-direction: column; gap: 10px"><h3 style="margin: 0; font-size: 25px; font-weight: 700">Auto-entrepreneur</h3><p style="margin: 0; min-height: 53px">Pour déléguer l’administratif et rester sur votre métier.</p><div style="font-family: Gabarito, sans-serif; font-size: 38px; font-weight: 700; margin: 10px 0; color: #ffd447">[PRIX]</div><p style="margin: 0">[Nombre d’agents], plusieurs contextes</p></div>
+<div style="background: #fff; border-radius: 24px; padding: 30px; display: flex; flex-direction: column; gap: 10px"><h3 style="margin: 0; font-size: 25px; font-weight: 700">Petite entreprise</h3><p style="margin: 0; min-height: 53px">Pour partager les mêmes agents en équipe.</p><div style="font-family: Gabarito, sans-serif; font-size: 38px; font-weight: 700; margin: 10px 0">[PRIX]</div><p style="margin: 0">[Nombre d’agents et d’utilisateurs]</p></div>
+</div>
+</div>
+</section>
+
+<section data-section="questions" style="position: relative; max-width: 1200px; margin: 0 auto; padding: 104px 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 40px 64px">
+<span id="questions" class="ancre"></span>
+<h2 style="margin: 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; font-weight: 700">Les questions qu’on se pose avant de commencer</h2>
+<div>
+<details open style="border-top: 2px solid #3a0d32; padding: 18px 0"><summary style="font-weight: 700; font-size: 19px; min-height: 28px">Faut-il savoir coder ?</summary><p style="margin: 10px 0 0">Non. Vous répondez à des questions en français, le plus souvent en choisissant parmi des réponses proposées.</p></details>
+<details style="border-top: 2px solid #3a0d32; padding: 18px 0"><summary style="font-weight: 700; font-size: 19px; min-height: 28px">Un agent IA, c’est quoi au juste ?</summary><p style="margin: 10px 0 0">Un assistant à qui vous confiez une mission précise, comme préparer vos réponses aux e-mails. Il suit vos consignes et s’appuie sur le contexte que vous lui donnez.</p></details>
+<details style="border-top: 2px solid #3a0d32; padding: 18px 0"><summary style="font-weight: 700; font-size: 19px; min-height: 28px">Et si l’agent se trompe ?</summary><p style="margin: 10px 0 0">Cela peut arriver. Gardez la validation avant envoi, corrigez la réponse concernée dans ses réglages, ou mettez-le en pause.</p></details>
+<details style="border-top: 2px solid #3a0d32; border-bottom: 2px solid #3a0d32; padding: 18px 0"><summary style="font-weight: 700; font-size: 19px; min-height: 28px">Avec quels outils Regissia fonctionne-t-il ?</summary><p style="margin: 10px 0 0">[Liste des outils compatibles à confirmer]</p></details>
+</div>
+</section>
+
+<section data-section="inscription" style="position: relative; background: #ffd447; overflow: clip">
+<span id="inscription" class="ancre"></span>
+<div style="max-width: 1200px; margin: 0 auto; padding: 88px 24px 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 22px">
+<h2 style="margin: 0; font-size: clamp(36px, 5vw, 60px); line-height: 1.03; font-weight: 700; max-width: 14em">Votre premier agent vous attend en coulisses</h2>
+<p style="margin: 0; font-size: 19px; max-width: 32em">Laissez votre e-mail, répondez aux questions, et confiez-lui sa première tâche.</p>
+<form style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: flex-end; width: 100%">
+<div style="flex: 0 1 340px; text-align: left"><label for="email" style="display: block; font-weight: 600; font-size: 16px; margin-bottom: 6px">Votre e-mail</label><input id="email" type="email" required autocomplete="email" placeholder="prenom@exemple.fr" style="width: 100%; box-sizing: border-box; height: 54px; padding: 0 20px; border-radius: 999px; border: 2px solid #3a0d32; background: #fff; color: #2b0b25; font-size: 17px"></div>
+<button type="submit" style="height: 54px; padding: 0 28px; border: 0; border-radius: 999px; background: #3a0d32; color: #fff; font-weight: 700; font-size: 17px">Créer mon premier agent</button>
+</form>
+<p id="message" role="status" style="margin: 0; min-height: 26px; font-weight: 600"></p>
+<div style="display: flex; justify-content: center; gap: 3%; width: 100%; max-width: 720px; margin-bottom: -5%">
+<div style="flex: 1 1 0; min-width: 0"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-mail"></use></svg></div>
+<div style="flex: 1 1 0; min-width: 0"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-social"></use></svg></div>
+<div style="flex: 1 1 0; min-width: 0"><svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-agenda"></use></svg></div>
+</div>
+</div>
+</section>
+
+<footer style="background: #240720; color: #f3dcea; position: relative">
+<div style="max-width: 1200px; margin: 0 auto; padding: 34px 24px; display: flex; flex-wrap: wrap; gap: 14px 32px; justify-content: space-between; align-items: center; font-size: 16px">
+<strong style="font-family: Gabarito, sans-serif; font-size: 21px; color: #fff">Regissia</strong>
+<span>[Mentions légales] · [Confidentialité] · [Contact]</span>
+</div>
+</footer>
+</div>
+<script>
+{
+const agents = {
+  mail: { nom: 'Lina', role: 'Répond à vos e-mails',
+    chaleureux: 'Bonjour Camille, merci pour votre message, il m’a fait plaisir ! Oui, la commande peut être prête vendredi.',
+    pro: 'Bonjour Madame, je vous confirme que votre commande sera disponible vendredi. Bien cordialement.',
+    direct: 'Bonjour, c’est bon pour vendredi. À bientôt.' },
+  factures: { nom: 'Basile', role: 'Suit vos factures et vos relances',
+    chaleureux: 'Bonjour Paul, j’espère que tout va bien ! Petit rappel : la facture de mars n’est pas encore réglée.',
+    pro: 'Bonjour Monsieur, sauf erreur de notre part, la facture de mars reste en attente de règlement.',
+    direct: 'Bonjour, la facture de mars est échue. Merci de la régler cette semaine.' },
+  social: { nom: 'Zoé', role: 'Prépare vos publications',
+    chaleureux: 'Ce matin, on ouvre le four ensemble ! Dites-nous quelle couleur vous attendiez le plus.',
+    pro: 'Notre nouvelle collection est disponible. Découvrez les pièces issues de la dernière cuisson.',
+    direct: 'Nouvelle collection en ligne. Petites quantités.' },
+  agenda: { nom: 'Malo', role: 'Organise vos rendez-vous',
+    chaleureux: 'Avec plaisir ! Je vous propose mardi à 10 h ou jeudi à 14 h, qu’est-ce qui vous arrange ?',
+    pro: 'Je vous propose un rendez-vous mardi à 10 h ou jeudi à 14 h. Merci de me confirmer votre choix.',
+    direct: 'Mardi 10 h ou jeudi 14 h ?' }
+};
+
+const contextes = {
+  perso: { nom: 'La maison', faits: [['Foyer', 'Deux adultes, deux enfants'], ['Semaine', 'École, judo le mercredi'], ['Budget', 'Suivi chaque fin de mois'], ['Ton', 'Simple et familier']],
+    agents: [['agenda', 'Malo', 'Réunit les rendez-vous de toute la famille.'], ['mail', 'Lina', 'Résume les messages de l’école.'], ['factures', 'Basile', 'Prévient avant chaque échéance.']] },
+  auto: { nom: 'Atelier Céramique', faits: [['Activité', 'Pièces sur mesure et cours'], ['Clients', 'Particuliers et restaurants'], ['Délais', 'Trois semaines par commande'], ['Ton', 'Chaleureux, jamais pressant']],
+    agents: [['mail', 'Lina', 'Annonce le bon délai à chaque client.'], ['factures', 'Basile', 'Relance avec le ton de la maison.'], ['social', 'Zoé', 'Raconte les pièces et remplit les cours.']] },
+  pme: { nom: 'Boulangerie des Halles', faits: [['Équipe', 'Six personnes, deux horaires'], ['Clients', 'Quartier et commandes d’entreprises'], ['Semaine', 'Fermée le lundi'], ['Ton', 'Accueillant et précis']],
+    agents: [['agenda', 'Malo', 'Place les livraisons hors du lundi.'], ['mail', 'Lina', 'Traite les demandes des entreprises.'], ['social', 'Zoé', 'Annonce les fournées spéciales.']] }
+};
+
+const taches = { mail: 'Prépare trois réponses', factures: 'Vérifie les factures du mois', social: 'Écrit le post de jeudi', agenda: 'Cale les prochains cours' };
+
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const image = (kind, pause) => '<svg class="agent" viewBox="0 0 200 240" aria-hidden="true"><use href="#agent-' + kind + (pause ? '-pause' : '') + '"></use></svg>';
+
+// Chaque groupe de boutons : une seule réponse active à la fois
+const groupe = (boutons, valeurs, choisir) => boutons.forEach((b, i) => b.addEventListener('click', () => {
+  boutons.forEach((x) => x.setAttribute('aria-pressed', x === b));
+  choisir(valeurs[i]);
+}));
+
+// Démo : trois questions, un agent
+const choix = { job: 'mail', ton: 'chaleureux', regle: 'valide' };
+const montrerAgent = () => {
+  const a = agents[choix.job];
+  $('#agent-image').innerHTML = image(choix.job);
+  $('#agent-nom').textContent = a.nom;
+  $('#agent-role').textContent = a.role;
+  $('#agent-exemple').textContent = a[choix.ton];
+  $('#agent-regle').textContent = choix.regle === 'valide' ? 'Attend votre accord avant d’agir' : 'Agit seul et vous prévient ensuite';
+};
+const demo = $$('[data-section=essai] .chip');
+groupe(demo.slice(0, 4), ['mail', 'factures', 'social', 'agenda'], (v) => { choix.job = v; montrerAgent(); });
+groupe(demo.slice(4, 7), ['chaleureux', 'pro', 'direct'], (v) => { choix.ton = v; montrerAgent(); });
+groupe(demo.slice(7, 9), ['valide', 'seul'], (v) => { choix.regle = v; montrerAgent(); });
+
+// Contexte commun, par public
+groupe($$('[data-section=contexte] .chip'), ['perso', 'auto', 'pme'], (v) => {
+  const c = contextes[v];
+  $('#ctx-nom').textContent = c.nom;
+  [...$('#ctx-faits').children].forEach((d, i) => { d.children[0].textContent = c.faits[i][0]; d.children[1].textContent = c.faits[i][1]; });
+  [...$('#ctx-agents').children].forEach((d, i) => {
+    const [kind, nom, fait] = c.agents[i];
+    d.children[0].innerHTML = image(kind);
+    d.children[1].children[0].textContent = nom;
+    d.children[1].children[1].textContent = fait;
+  });
+});
+
+// Régie : pause, réveil, validation
+$$('.bascule').forEach((b) => b.addEventListener('click', () => {
+  const k = b.dataset.agent, pause = b.classList.toggle('pause'), carte = b.parentElement;
+  carte.children[0].innerHTML = image(k, pause);
+  carte.querySelector('.etat').textContent = pause ? 'En pause' : taches[k];
+  b.textContent = pause ? 'Réveiller' : 'Pause';
+  b.setAttribute('aria-label', (pause ? 'Réveiller ' : 'Mettre en pause ') + agents[k].nom);
+  const n = $$('.bascule:not(.pause)').length;
+  $('#resume').textContent = n + (n > 1 ? ' agents en scène' : ' agent en scène');
+}));
+$$('.bascule')[3].classList.add('pause');
+$$('.valider').forEach((b) => b.addEventListener('click', () => { b.textContent = b.classList.toggle('fait') ? 'Validé, annuler' : 'Valider'; }));
+
+// Souligne dans l'en-tête la section affichée
+const nav = $('.navlinks'), liens = [...nav.querySelectorAll('a')], sections = $$('[data-section]');
+let actif;
+const suivre = () => {
+  const vue = sections.filter((x) => x.getBoundingClientRect().top < innerHeight * 0.4).pop();
+  const lien = liens.find((a) => vue && a.getAttribute('href') === '#' + vue.dataset.section);
+  if (lien === actif) return;
+  actif?.removeAttribute('aria-current');
+  actif = lien;
+  if (!lien) return;
+  lien.setAttribute('aria-current', 'true');
+  nav.scrollTo({ left: lien.offsetLeft - nav.offsetLeft - 60 });
+};
+addEventListener('scroll', suivre, { passive: true });
+suivre();
+
+// À relier à votre outil d'inscription
+$('form').addEventListener('submit', (e) => { e.preventDefault(); $('#message').textContent = 'Maquette : ce formulaire n’est pas encore relié, rien n’a été envoyé.'; });
+}
+</script>
+</body>
+</html>
