@@ -1,0 +1,306 @@
+/* Couleurs et polices reprises de landing/index.html. */
+:root {
+  --plum: #3a0d32;
+  --plum-dark: #1c0618;
+  --plum-light: #5c1a4e;
+  --ink: #2b0b25;
+  --ink-soft: #5e4a59;
+  --yellow: #ffd447;
+  --border: #a98fa2;
+  --coral: #e9583a;
+  --green: #1f6b45;
+  --red: #a62b10;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--plum);
+  color: var(--ink);
+  font: 18px/1.5 'Figtree Variable', 'Trebuchet MS', sans-serif;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font: 700 clamp(30px, 6vw, 42px) / 1.1 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+p {
+  margin: 0 0 16px;
+  text-wrap: pretty;
+}
+
+:focus-visible {
+  outline: 3px solid var(--coral);
+  outline-offset: 3px;
+}
+
+/* Le titre reçoit le focus pour les lecteurs d'écran, sans être un bouton. */
+h1:focus {
+  outline: none;
+}
+
+#root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px clamp(16px, 4vw, 40px);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: #fff;
+  font: 700 25px 'Gabarito Variable', sans-serif;
+  text-decoration: none;
+}
+
+.menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px 16px;
+  color: #fff;
+  font-size: 16px;
+}
+
+.menu a {
+  padding: 10px 0;
+  color: #fff;
+}
+
+@media (max-width: 420px) {
+  .menu {
+    font-size: 15px;
+    gap: 4px 10px;
+  }
+
+  .header .header-button {
+    padding: 8px 14px;
+  }
+
+  .header .brand {
+    font-size: 20px;
+    gap: 6px;
+  }
+}
+
+.header-button {
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--plum);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.loading {
+  color: #fff;
+}
+
+.stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px 64px;
+  background: linear-gradient(var(--plum), var(--plum-light) 62%, var(--plum-dark) 62%);
+}
+
+.agents {
+  display: flex;
+  margin-bottom: -14px;
+}
+
+.agents img {
+  width: clamp(84px, 24vw, 130px);
+  height: auto;
+}
+
+.card {
+  width: 100%;
+  max-width: 480px;
+  padding: clamp(24px, 6vw, 40px);
+  border-radius: 24px;
+  background: #fff;
+}
+
+.card > :last-child {
+  margin-bottom: 0;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 10px 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #ffdf75;
+}
+
+.button[aria-disabled='true'] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.button-wide {
+  width: 100%;
+}
+
+form {
+  display: grid;
+  gap: 20px;
+}
+
+form p {
+  margin: 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input:not([type='checkbox']) {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.field .checkbox {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 400;
+}
+
+.checkbox input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--plum);
+}
+
+.link-button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+a {
+  color: var(--ink);
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+.notice a,
+.hint a {
+  color: inherit;
+}
+
+.error {
+  color: var(--red);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.notice {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #e3f3ea;
+  color: var(--green);
+  font-size: 16px;
+}
+
+.notice-error {
+  background: #fdeae5;
+  color: var(--red);
+}
+
+.address {
+  overflow-wrap: anywhere;
+}
+
+.after-form {
+  margin-top: 20px;
+}
+
+.section {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid #e0d2db;
+}
+
+.section h2 {
+  margin: 0 0 12px;
+  font: 700 23px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+}
+
+.section form + .link-button {
+  margin-top: 12px;
+}
+
+.button-danger,
+.button-danger:hover {
+  background: var(--red);
+  color: #fff;
+}

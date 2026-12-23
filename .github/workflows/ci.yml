@@ -1,0 +1,85 @@
+name: Contrôles
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'feat/#2-application']
+
+permissions:
+  contents: read
+
+# Un nouvel envoi remplace le contrôle précédent de la même branche.
+concurrency:
+  group: controles-${{ github.ref }}
+  cancel-in-progress: true
+
+# Base jetable, créée et détruite avec chaque contrôle.
+env:
+  POSTGRES_HOST: 127.0.0.1
+  POSTGRES_PORT: 5433
+  POSTGRES_USER: ci
+  POSTGRES_PASSWORD: ci
+  POSTGRES_DB: ci
+
+jobs:
+  controles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres: &postgres
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci -d ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  parcours:
+    name: parcours (${{ matrix.projet }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { projet: chrome, navigateur: chromium }
+          - { projet: firefox, navigateur: firefox }
+          - { projet: safari-iphone, navigateur: webkit }
+    env:
+      PORT: 3000
+      APP_URL: http://localhost:5173
+      SMTP_URL: smtp://127.0.0.1:1025
+      MAIL_FROM: Regissia <bonjour@regissia.test>
+      TRUSTED_PROXIES: 0
+    services:
+      postgres: *postgres
+      mailpit:
+        image: axllent/mailpit:v1.35
+        ports:
+          - 1025:1025
+          - 8025:8025
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.navigateur }}
+      - run: AUTH_SECRET="$(openssl rand -base64 32)" npm run e2e -- --project=${{ matrix.projet }}

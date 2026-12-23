@@ -1,0 +1,209 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from './App.tsx'
+
+let calls: { url: string; body: unknown }[]
+let reply: { code: number; status: string }
+let signedIn: boolean
+
+beforeEach(() => {
+  calls = []
+  reply = { code: 200, status: 'ok' }
+  signedIn = false
+  vi.stubGlobal('scrollTo', () => {})
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (url === '/api/account/me') {
+      if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
+      return Response.json({ status: 'ok', user: { name: 'Camille', email: 'camille@example.com' } })
+    }
+    if (reply.code === 200 && url.endsWith('/sign-in')) signedIn = true
+    if (reply.code === 200 && url.endsWith('/sign-out')) signedIn = false
+    calls.push({ url, body: JSON.parse(String(init.body)) })
+    return Response.json({ status: reply.status }, { status: reply.code })
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+function open(path: string) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  )
+}
+
+function fillSignUp(password = 'une phrase assez longue') {
+  fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: ' Camille ' } })
+  fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'camille@example.com' } })
+  fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: password } })
+  fireEvent.click(screen.getByRole('checkbox'))
+}
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+test('une adresse inconnue propose de revenir à l’accueil', () => {
+  open('/nulle-part')
+  expect(screen.getByRole('link', { name: 'Revenir à l’accueil' }).getAttribute('href')).toBe('/')
+})
+
+test('l’inscription explique chaque champ manquant sans appeler le serveur', async () => {
+  open('/inscription')
+  await screen.findByLabelText('Prénom')
+  fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'trop court' } })
+  click('Créer mon compte')
+  expect(await screen.findByText('Indiquez votre prénom.')).toBeDefined()
+  expect(screen.getByText(/Il manque 5 caractères/)).toBeDefined()
+  expect(screen.getByText('Acceptez les conditions pour créer un compte.')).toBeDefined()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Prénom')))
+  expect(calls).toEqual([])
+})
+
+test('l’inscription mène à la page de vérification', async () => {
+  open('/inscription')
+  await screen.findByLabelText('Prénom')
+  fillSignUp()
+  click('Créer mon compte')
+  expect(await screen.findByRole('heading', { name: 'Vérifiez vos e-mails' })).toBeDefined()
+  expect(screen.getByText('camille@example.com')).toBeDefined()
+  expect(calls).toEqual([
+    {
+      url: '/api/account/sign-up',
+      body: {
+        name: 'Camille',
+        email: 'camille@example.com',
+        password: 'une phrase assez longue',
+        acceptTerms: true,
+      },
+    },
+  ])
+})
+
+test('l’inscription signale un mot de passe issu d’une fuite', async () => {
+  reply = { code: 422, status: 'password_leaked' }
+  open('/inscription')
+  await screen.findByLabelText('Prénom')
+  fillSignUp('motdepassemotdepasse')
+  click('Créer mon compte')
+  expect(await screen.findByText(/fuite de données connue/)).toBeDefined()
+})
+
+test('le lien reçu confirme l’adresse', async () => {
+  open('/verifier-email#token=abc.def')
+  expect(await screen.findByRole('heading', { name: 'Votre adresse est confirmée' })).toBeDefined()
+  expect(calls).toEqual([{ url: '/api/account/verify-email', body: { token: 'abc.def' } }])
+})
+
+test('un lien expiré permet d’en demander un autre', async () => {
+  reply = { code: 400, status: 'invalid_link' }
+  open('/verifier-email#token=abc')
+  expect(await screen.findByRole('heading', { name: 'Ce lien n’est plus valable' })).toBeDefined()
+
+  reply = { code: 200, status: 'ok' }
+  fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'camille@example.com' } })
+  click('Recevoir un nouveau lien')
+  expect(await screen.findByText(/un nouveau lien vient de partir/)).toBeDefined()
+})
+
+async function signIn(password = 'une phrase assez longue') {
+  fireEvent.change(await screen.findByLabelText('E-mail'), {
+    target: { value: 'camille@example.com' },
+  })
+  fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: password } })
+  click('Se connecter')
+}
+
+test('l’accueil passe par la connexion, puis s’ouvre et se referme', async () => {
+  open('/')
+  await signIn()
+  expect(await screen.findByRole('heading', { name: 'Bonjour Camille' })).toBeDefined()
+  click('Se déconnecter')
+  expect(await screen.findByRole('heading', { name: 'Se connecter' })).toBeDefined()
+})
+
+test.each([
+  ['invalid_credentials', 401, /incorrect/],
+  ['sign_in_blocked', 429, /15 minutes/],
+  ['email_not_verified', 403, /pas encore confirmée/],
+])('la connexion explique le refus %s', async (status, code, message) => {
+  reply = { code, status }
+  open('/connexion')
+  await signIn()
+  expect((await screen.findByRole('alert')).textContent).toMatch(message)
+})
+
+test('une personne connectée ne revoit pas la page de connexion', async () => {
+  signedIn = true
+  open('/connexion')
+  expect(await screen.findByRole('heading', { name: 'Bonjour Camille' })).toBeDefined()
+})
+
+test('une panne ne déconnecte pas, elle propose de réessayer', async () => {
+  vi.stubGlobal('fetch', async () => new Response('', { status: 503 }))
+  open('/')
+  expect(await screen.findByRole('button', { name: 'Réessayer' })).toBeDefined()
+})
+
+test('« mot de passe oublié » répond pareil pour tout le monde', async () => {
+  open('/connexion')
+  fireEvent.click(await screen.findByRole('link', { name: 'Mot de passe oublié ?' }))
+  fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'camille@example.com' } })
+  click('Recevoir le lien')
+  expect(await screen.findByText(/Si un compte existe/)).toBeDefined()
+})
+
+test('le lien reçu permet de choisir un nouveau mot de passe', async () => {
+  open('/nouveau-mot-de-passe#token=abc')
+  const field = screen.getByLabelText('Nouveau mot de passe')
+  fireEvent.change(field, { target: { value: 'une nouvelle phrase longue' } })
+  click('Enregistrer')
+  expect(await screen.findByRole('heading', { name: 'Mot de passe changé' })).toBeDefined()
+  expect(calls).toEqual([
+    {
+      url: '/api/account/reset-password',
+      body: { token: 'abc', password: 'une nouvelle phrase longue' },
+    },
+  ])
+})
+
+test('un lien déjà utilisé propose d’en demander un autre', async () => {
+  reply = { code: 400, status: 'invalid_link' }
+  open('/nouveau-mot-de-passe#token=abc')
+  const field = screen.getByLabelText('Nouveau mot de passe')
+  fireEvent.change(field, { target: { value: 'une nouvelle phrase longue' } })
+  click('Enregistrer')
+  expect(await screen.findByRole('link', { name: 'Recevoir un nouveau lien' })).toBeDefined()
+})
+
+test('« Mon compte » signale un mauvais mot de passe actuel', async () => {
+  signedIn = true
+  reply = { code: 403, status: 'invalid_credentials' }
+  open('/compte')
+  fireEvent.change(await screen.findByLabelText('Mot de passe actuel'), { target: { value: 'non' } })
+  fireEvent.change(screen.getByLabelText('Nouveau mot de passe'), {
+    target: { value: 'une nouvelle phrase longue' },
+  })
+  click('Changer le mot de passe')
+  expect(await screen.findByText('Ce n’est pas votre mot de passe actuel.')).toBeDefined()
+})
+
+test('supprimer le compte demande une confirmation et le mot de passe', async () => {
+  signedIn = true
+  open('/compte')
+  expect(screen.queryByRole('button', { name: 'Supprimer définitivement' })).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: 'Je veux supprimer mon compte' }))
+  click('Supprimer définitivement')
+  expect(await screen.findByText('Indiquez votre mot de passe pour confirmer.')).toBeDefined()
+  expect(calls).toEqual([])
+})
+
+test('changer de page place le lecteur d’écran sur le nouveau titre', async () => {
+  open('/connexion')
+  const first = await screen.findByRole('heading', { level: 1 })
+  expect(document.activeElement).not.toBe(first)
+  fireEvent.click(screen.getByRole('link', { name: 'Créer un compte' }))
+  const next = await screen.findByRole('heading', { level: 1, name: 'Créer un compte' })
+  await waitFor(() => expect(document.activeElement).toBe(next))
+})

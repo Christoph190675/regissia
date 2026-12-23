@@ -1,0 +1,37 @@
+import { Route, Routes } from 'react-router'
+import { Layout } from './components/Layout.tsx'
+import { AccountPage } from './pages/AccountPage.tsx'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage.tsx'
+import { HomePage } from './pages/HomePage.tsx'
+import { LegalPage } from './pages/LegalPage.tsx'
+import { NewPasswordPage } from './pages/NewPasswordPage.tsx'
+import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { SignInPage } from './pages/SignInPage.tsx'
+import { SignUpPage } from './pages/SignUpPage.tsx'
+import { VerifyEmailPage } from './pages/VerifyEmailPage.tsx'
+import { RequireSession, RequireSignedOut, SessionProvider } from './session.tsx'
+
+export function App() {
+  return (
+    <SessionProvider>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route element={<RequireSession />}>
+            <Route index element={<HomePage />} />
+            <Route path="compte" element={<AccountPage />} />
+          </Route>
+          <Route element={<RequireSignedOut />}>
+            <Route path="connexion" element={<SignInPage />} />
+            <Route path="inscription" element={<SignUpPage />} />
+          </Route>
+          <Route path="verifier-email" element={<VerifyEmailPage />} />
+          <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
+          <Route path="nouveau-mot-de-passe" element={<NewPasswordPage />} />
+          <Route path="conditions" element={<LegalPage title="Conditions d’utilisation" />} />
+          <Route path="confidentialite" element={<LegalPage title="Confidentialité" />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </SessionProvider>
+  )
+}

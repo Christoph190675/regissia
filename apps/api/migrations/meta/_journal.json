@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798050908295,
+      "tag": "0000_comptes",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798050908797,
+      "tag": "0001_anonymiser-journal",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798051128473,
+      "tag": "0002_quota-emails",
+      "breakpoints": true
+    }
+  ]
+}
