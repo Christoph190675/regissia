@@ -6,6 +6,7 @@ import type { Database } from './database.ts'
 import { existingAccountEmail, verificationEmail, type Email, type SendEmail } from './mailer.ts'
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './password.ts'
 import * as schema from './schema.ts'
+import { recordEvent } from './security-event.ts'
 
 export const TERMS_VERSION = '1'
 
@@ -27,14 +28,10 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
     sendEmail(email).catch((error: unknown) => log.error(error, 'e-mail non envoyé'))
   }
 
-  async function recordEvent(userId: string, type: string, headers: Headers | undefined) {
-    await db.insert(schema.securityEvent).values({
-      userId,
-      type,
-      ipAddress: headers?.get(CLIENT_IP_HEADER) ?? null,
-      userAgent: headers?.get('user-agent') ?? null,
-    })
-  }
+  const visitor = (headers: Headers | undefined) => ({
+    ipAddress: headers?.get(CLIENT_IP_HEADER) ?? null,
+    userAgent: headers?.get('user-agent') ?? null,
+  })
 
   return betterAuth({
     baseURL: config.appUrl,
@@ -58,7 +55,13 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
         '/sign-up/email': { window: 600, max: 10 },
         '/send-verification-email': { window: 600, max: 10 },
         '/verify-email': { window: 60, max: 20 },
+        '/sign-in/email': { window: 60, max: 20 },
       },
+    },
+    session: {
+      expiresIn: 7 * 24 * 3_600,
+      // Prolongée au plus une fois par jour, quand l'application est utilisée.
+      updateAge: 24 * 3_600,
     },
     verification: { storeIdentifier: 'hashed' },
     user: {
@@ -74,7 +77,7 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
           before: async (user) => ({
             data: { ...user, termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() },
           }),
-          after: async (user, context) => recordEvent(user.id, 'sign_up', context?.headers),
+          after: async (user, context) => recordEvent(db, user.id, 'sign_up', visitor(context?.headers)),
         },
       },
     },
@@ -99,7 +102,7 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
         sendLater(verificationEmail(user.email, config.appUrl, token))
       },
       afterEmailVerification: async (user, request) =>
-        recordEvent(user.id, 'email_verified', request?.headers),
+        recordEvent(db, user.id, 'email_verified', visitor(request?.headers)),
     },
   })
 }

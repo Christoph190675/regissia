@@ -1,13 +1,11 @@
-import { Link } from 'react-router'
 import { PageCard } from '../components/PageCard.tsx'
+import { useUser } from '../session.tsx'
 
 export function HomePage() {
+  const user = useUser()
   return (
-    <PageCard title="Bienvenue sur Regissia" agents={['mail', 'invoices', 'social']}>
-      <p>Créez votre compte pour préparer votre première équipe d’agents.</p>
-      <Link to="/inscription" className="button">
-        Créer un compte
-      </Link>
+    <PageCard title={`Bonjour ${user.name}`} agents={['mail', 'invoices', 'social']}>
+      <p>Votre scène est prête. Vous pourrez bientôt y créer votre premier agent.</p>
     </PageCard>
   )
 }

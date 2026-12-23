@@ -55,8 +55,8 @@ export function existingAccountEmail(to: string, appUrl: string): Email {
     to,
     subject: 'Vous avez déjà un compte Regissia',
     intro: 'Quelqu’un, sans doute vous, a voulu créer un compte avec cette adresse. Vous en avez déjà un.',
-    action: 'Ouvrir Regissia',
-    url: appUrl,
+    action: 'Se connecter',
+    url: `${appUrl}/connexion`,
     note: 'Si ce n’était pas vous, ignorez cet e-mail : rien n’a changé sur votre compte.',
   })
 }

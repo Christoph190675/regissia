@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { looksLikeEmail, postAccount, TOO_MANY_REQUESTS, UNAVAILABLE } from '../api.ts'
 import { Field } from '../components/Field.tsx'
 import { PageCard } from '../components/PageCard.tsx'
+import { PasswordField } from '../components/PasswordField.tsx'
 
 const PASSWORD_MIN_LENGTH = 15
 const PASSWORD_MAX_LENGTH = 128
@@ -33,7 +34,6 @@ export function SignUpPage() {
   const [errors, setErrors] = useState<Errors>({})
   const [failure, setFailure] = useState<string>()
   const [sending, setSending] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
 
   function showErrors(found: Errors) {
     setErrors(found)
@@ -62,7 +62,7 @@ export function SignUpPage() {
     setSending(false)
 
     if (result === 'ok') {
-      navigate('/verifier-email', { state: { email: values.email } })
+      navigate('/verifier-email', { state: { email: values.email, sent: true } })
     } else if (result === 'password_leaked') {
       showErrors({
         password: 'Ce mot de passe figure dans une fuite de données connue. Choisissez-en un autre.',
@@ -88,23 +88,10 @@ export function SignUpPage() {
           maxLength={254}
           error={errors.email}
         />
-        <Field
-          label="Mot de passe"
-          name="password"
-          type={showPassword ? 'text' : 'password'}
+        <PasswordField
           autoComplete="new-password"
           hint={`${PASSWORD_MIN_LENGTH} caractères minimum. Une phrase facile à retenir convient très bien.`}
           error={errors.password}
-          action={
-            <button
-              type="button"
-              className="link-button"
-              aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              {showPassword ? 'Masquer' : 'Afficher'}
-            </button>
-          }
         />
         <div className="field">
           <label className="checkbox">
@@ -136,6 +123,9 @@ export function SignUpPage() {
         <button type="submit" className="button button-wide" aria-disabled={sending}>
           {sending ? 'Création en cours…' : 'Créer mon compte'}
         </button>
+        <p>
+          Déjà un compte ? <Link to="/connexion">Se connecter</Link>
+        </p>
         <p className="hint">
           Vos données servent à gérer votre compte.{' '}
           <Link to="/confidentialite" target="_blank">

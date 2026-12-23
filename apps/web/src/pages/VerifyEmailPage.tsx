@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { looksLikeEmail, postAccount, TOO_MANY_REQUESTS, UNAVAILABLE } from '../api.ts'
 import { Field } from '../components/Field.tsx'
 import { PageCard } from '../components/PageCard.tsx'
@@ -36,7 +36,10 @@ function CheckLink({ token }: { token: string }) {
   if (state === 'confirmed') {
     return (
       <PageCard title="Votre adresse est confirmée" agents={['mail', 'invoices', 'social']}>
-        <p role="status">Votre compte est prêt. La page de connexion arrive bientôt.</p>
+        <p role="status">Votre compte est prêt. Il ne reste qu’à vous connecter.</p>
+        <Link to="/connexion" className="button">
+          Se connecter
+        </Link>
       </PageCard>
     )
   }
@@ -61,11 +64,11 @@ function CheckLink({ token }: { token: string }) {
 
 function CheckInbox() {
   const { state } = useLocation()
-  const email = (state as { email?: string } | null)?.email
+  const { email, sent } = (state ?? {}) as { email?: string; sent?: boolean }
 
   return (
     <PageCard title="Vérifiez vos e-mails" agents={['mail']}>
-      {email ? (
+      {sent ? (
         <p>
           Un message vient de partir vers <strong className="address">{email}</strong>. Ouvrez-le et cliquez
           sur le lien, valable une heure.

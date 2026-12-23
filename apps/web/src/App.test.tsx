@@ -5,11 +5,19 @@ import { App } from './App.tsx'
 
 let calls: { url: string; body: unknown }[]
 let reply: { code: number; status: string }
+let signedIn: boolean
 
 beforeEach(() => {
   calls = []
   reply = { code: 200, status: 'ok' }
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+  signedIn = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (url === '/api/account/me') {
+      if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
+      return Response.json({ status: 'ok', user: { name: 'Camille', email: 'camille@example.com' } })
+    }
+    if (reply.code === 200 && url.endsWith('/sign-in')) signedIn = true
+    if (reply.code === 200 && url.endsWith('/sign-out')) signedIn = false
     calls.push({ url, body: JSON.parse(String(init.body)) })
     return Response.json({ status: reply.status }, { status: reply.code })
   })
@@ -40,8 +48,9 @@ test('une adresse inconnue propose de revenir à l’accueil', () => {
   expect(screen.getByRole('link', { name: 'Revenir à l’accueil' }).getAttribute('href')).toBe('/')
 })
 
-test('l’inscription explique chaque champ manquant sans appeler le serveur', () => {
+test('l’inscription explique chaque champ manquant sans appeler le serveur', async () => {
   open('/inscription')
+  await screen.findByLabelText('Prénom')
   fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'trop court' } })
   click('Créer mon compte')
   expect(screen.getByText('Indiquez votre prénom.')).toBeDefined()
@@ -53,6 +62,7 @@ test('l’inscription explique chaque champ manquant sans appeler le serveur', (
 
 test('l’inscription mène à la page de vérification', async () => {
   open('/inscription')
+  await screen.findByLabelText('Prénom')
   fillSignUp()
   click('Créer mon compte')
   expect(await screen.findByRole('heading', { name: 'Vérifiez vos e-mails' })).toBeDefined()
@@ -73,6 +83,7 @@ test('l’inscription mène à la page de vérification', async () => {
 test('l’inscription signale un mot de passe issu d’une fuite', async () => {
   reply = { code: 422, status: 'password_leaked' }
   open('/inscription')
+  await screen.findByLabelText('Prénom')
   fillSignUp('motdepassemotdepasse')
   click('Créer mon compte')
   expect(await screen.findByText(/fuite de données connue/)).toBeDefined()
@@ -93,4 +104,43 @@ test('un lien expiré permet d’en demander un autre', async () => {
   fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'camille@example.com' } })
   click('Recevoir un nouveau lien')
   expect(await screen.findByText(/un nouveau lien vient de partir/)).toBeDefined()
+})
+
+async function signIn(password = 'une phrase assez longue') {
+  fireEvent.change(await screen.findByLabelText('E-mail'), {
+    target: { value: 'camille@example.com' },
+  })
+  fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: password } })
+  click('Se connecter')
+}
+
+test('l’accueil passe par la connexion, puis s’ouvre et se referme', async () => {
+  open('/')
+  await signIn()
+  expect(await screen.findByRole('heading', { name: 'Bonjour Camille' })).toBeDefined()
+  click('Se déconnecter')
+  expect(await screen.findByRole('heading', { name: 'Se connecter' })).toBeDefined()
+})
+
+test.each([
+  ['invalid_credentials', 401, /incorrect/],
+  ['sign_in_blocked', 429, /15 minutes/],
+  ['email_not_verified', 403, /pas encore confirmée/],
+])('la connexion explique le refus %s', async (status, code, message) => {
+  reply = { code, status }
+  open('/connexion')
+  await signIn()
+  expect((await screen.findByRole('alert')).textContent).toMatch(message)
+})
+
+test('une personne connectée ne revoit pas la page de connexion', async () => {
+  signedIn = true
+  open('/connexion')
+  expect(await screen.findByRole('heading', { name: 'Bonjour Camille' })).toBeDefined()
+})
+
+test('une panne ne déconnecte pas, elle propose de réessayer', async () => {
+  vi.stubGlobal('fetch', async () => new Response('', { status: 503 }))
+  open('/')
+  expect(await screen.findByRole('button', { name: 'Réessayer' })).toBeDefined()
 })

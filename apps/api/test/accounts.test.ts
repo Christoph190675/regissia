@@ -26,7 +26,7 @@ async function start(overrides: Partial<AppOptions> = {}) {
 
 beforeEach(async () => {
   outbox.length = 0
-  for (const table of [schema.user, schema.securityEvent, schema.rateLimit, schema.emailQuota]) {
+  for (const table of [schema.user, schema.securityEvent, schema.rateLimit, schema.emailQuota, schema.signInAttempt]) {
     await db.delete(table)
   }
   await start()
