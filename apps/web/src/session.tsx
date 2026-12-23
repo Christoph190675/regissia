@@ -6,10 +6,14 @@ import { NotFoundPage } from './pages/NotFoundPage.tsx'
 
 export type Organization = { id: string; name: string }
 
+export type Role = { name: string; label: string; claims: string[] }
+
 export type User = {
   name: string
   email: string
   organization: Organization
+  /** Rôles et claims à montrer. Les contrôles se font avec `claims`. */
+  roles: Role[]
   /** Droits, écrits « FONCTIONNALITÉ:CLAIM », comme « ACCOUNT:READ ». */
   claims: string[]
 }

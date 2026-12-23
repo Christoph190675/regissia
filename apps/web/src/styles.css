@@ -396,3 +396,18 @@ a {
   background: var(--yellow);
   font-size: 15px;
 }
+
+.rights {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.rights dt {
+  font-weight: 600;
+}
+
+.rights dd {
+  margin: 0;
+  color: var(--ink-soft);
+}

@@ -7,17 +7,19 @@ let calls: { url: string; body: unknown }[]
 let reply: { code: number; status: string }
 let signedIn: boolean
 let claims: string[]
+let roles: { name: string; label: string; claims: string[] }[]
 
 beforeEach(() => {
   calls = []
   reply = { code: 200, status: 'ok' }
   signedIn = false
   claims = ['AGENT:READ']
+  roles = []
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
       if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
-      const user = { name: 'Camille', email: 'camille@example.com', organization: { id: 'org-1', name: 'Fleurs' }, claims }
+      const user = { name: 'Camille', email: 'camille@example.com', organization: { id: 'org-1', name: 'Fleurs' }, roles, claims }
       return Response.json({ status: 'ok', user })
     }
     if (url.startsWith('/api/accounts?')) return Response.json(listing)
@@ -334,4 +336,22 @@ test('une invitation expirée explique quoi faire', async () => {
   reply = { code: 400, status: 'invalid_link' }
   open('/invitation#token=abc')
   expect(await screen.findByRole('heading', { name: 'Ce lien n’est plus valable' })).toBeDefined()
+})
+
+test('« Mon compte » montre les droits en lecture seule', async () => {
+  signedIn = true
+  roles = [
+    { name: 'ADMIN', label: 'Administrateur', claims: [] },
+    { name: 'AGENT', label: 'Agents', claims: ['CREATE', 'READ'] },
+  ]
+  open('/compte')
+  expect(await screen.findByText('Tous les droits dans votre organisation')).toBeDefined()
+  expect(screen.getByText('Agents').nextSibling?.textContent).toBe('Consulter, Créer')
+  expect(screen.queryByRole('checkbox')).toBeNull()
+})
+
+test('« Mon compte » explique l’absence de droits', async () => {
+  signedIn = true
+  open('/compte')
+  expect(await screen.findByText(/Aucun droit pour l’instant/)).toBeDefined()
 })

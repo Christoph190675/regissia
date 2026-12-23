@@ -82,6 +82,12 @@ test('la personne qui crée une organisation en est ADMIN', async () => {
   expect(await rolesIn(camille.id)).toEqual(CREATOR)
   const me = await app.inject({ url: '/api/account/me', headers: headers(camille.cookie) })
   expect(me.json().user.claims).toEqual(EVERYTHING)
+  expect(me.json().user.roles).toMatchObject([
+    { name: 'ADMIN', label: 'Administrateur', claims: [] },
+    { name: 'ACCOUNT', claims: CLAIMS },
+    { name: 'AGENT', claims: CLAIMS },
+    { name: 'WORKSPACE', claims: CLAIMS },
+  ])
   expect(me.json().user.organization).toEqual({ id: expect.any(String), name: 'Organisation camille' })
 })
 
@@ -98,6 +104,11 @@ test('ADMIN distribue les claims un par un, avec effet immédiat', async () => {
 
   expect((await setRoles(camille.cookie, lea.id, ['AGENT:READ,WRITE', 'ACCOUNT:READ'])).statusCode).toBe(200)
   expect(await claimsOf(db, lea.id)).toEqual(['ACCOUNT:READ', 'AGENT:READ', 'AGENT:WRITE'])
+  const me = await app.inject({ url: '/api/account/me', headers: headers(lea.cookie) })
+  expect(me.json().user.roles).toEqual([
+    { name: 'ACCOUNT', label: 'Comptes utilisateurs', claims: ['READ'] },
+    { name: 'AGENT', label: 'Agents', claims: ['READ', 'WRITE'] },
+  ])
   const seen = (await list(lea.cookie)).json()
   expect(seen).toMatchObject({ canInvite: false })
   expect(seen.accounts.every((row: { editable: boolean }) => !row.editable)).toBe(true)

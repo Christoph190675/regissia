@@ -70,6 +70,21 @@ export async function rolesOf(db: Pick<Database, 'select'>, userId: string): Pro
   return rows.map((row) => row.role)
 }
 
+/**
+ * Rôles et claims dont une personne dispose réellement, à lui montrer. Un SUPER_ADMIN
+ * voit donc tous les claims, sans que ce rôle soit nommé.
+ */
+export async function rightsOf(db: Reader, userId: string, permissions: string[]) {
+  const held = await rolesOf(db, userId)
+  return (await listRoles(db))
+    .map(({ name, label, feature, claims }) => ({
+      name,
+      label,
+      claims: claims.filter((claim) => permissions.includes(`${feature}:${claim}`)),
+    }))
+    .filter(({ name, claims }) => claims.length > 0 || (name === ADMIN && held.includes(ADMIN)))
+}
+
 /** Vrai si le départ de ce compte laisserait d'autres membres sans aucun ADMIN. */
 export async function isLastAdmin(db: Reader, userId: string): Promise<boolean> {
   if (!(await rolesOf(db, userId)).includes(ADMIN)) return false

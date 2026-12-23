@@ -7,7 +7,7 @@ import type { Database } from './database.ts'
 import { accountDeletedEmail, passwordChangedEmail, type SendEmail } from './mailer.ts'
 import { isReservedName, organizationOf } from './organizations.ts'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.ts'
-import { claimsOf, isLastAdmin } from './roles.ts'
+import { claimsOf, isLastAdmin, rightsOf } from './roles.ts'
 import { emailQuota, user } from './schema.ts'
 import { recordEvent, type SecurityEventType } from './security-event.ts'
 import { clearAttempts, countAttempt, hashEmail } from './sign-in-limit.ts'
@@ -287,9 +287,10 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     if (!signedIn) return reply.code(401).send({ status: 'signed_out' })
     const claims = await claimsOf(db, signedIn.id)
     const organization = await organizationOf(db, signedIn.id)
+    const roles = await rightsOf(db, signedIn.id, claims)
     return {
       status: 'ok',
-      user: { name: signedIn.name, email: signedIn.email, organization, claims },
+      user: { name: signedIn.name, email: signedIn.email, organization, roles, claims },
     }
   })
 

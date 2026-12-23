@@ -168,6 +168,9 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
 
   await test.step('suppression du compte', async () => {
     await page.getByRole('link', { name: 'Mon compte' }).click()
+    await expect(page.getByRole('heading', { name: 'Mes droits' })).toBeVisible()
+    await expect(page.getByText('Tous les droits dans votre organisation')).toBeVisible()
+    await expect(page.getByText(/super.?admin/i)).toHaveCount(0)
     await button(page, 'Je veux supprimer mon compte').click()
     await expectAccessible(page)
     await page.getByLabel('Mot de passe pour confirmer', { exact: true }).fill(newPassword)

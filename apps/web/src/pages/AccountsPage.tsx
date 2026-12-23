@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { failureText, INVALID_EMAIL, looksLikeEmail, send, UNAVAILABLE } from '../api.ts'
+import { ADMIN, claimLabel, inOrder } from '../claims.ts'
 import { Field } from '../components/Field.tsx'
 import { OrganizationLabel } from '../components/OrganizationLabel.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { SubmitForm } from '../components/SubmitForm.tsx'
-import { useSession, type Organization } from '../session.tsx'
+import { useSession, type Organization, type Role } from '../session.tsx'
 
-type Role = { name: string; label: string; claims: string[] }
 type Grant = { name: string; claims: string[] }
 type Account = {
   id: string
@@ -24,20 +24,6 @@ type Listing = {
   canInvite: boolean
   invitations: Invitation[]
 }
-
-const ADMIN = 'ADMIN'
-
-const claimLabels: Record<string, string> = {
-  READ: 'Consulter',
-  WRITE: 'Modifier',
-  CREATE: 'Créer',
-  DELETE: 'Supprimer',
-  EXPORT: 'Exporter',
-  IMPORT: 'Importer',
-}
-const claimOrder = Object.keys(claimLabels)
-const inOrder = (claims: string[]) =>
-  [...claims].sort((a, b) => claimOrder.indexOf(a) - claimOrder.indexOf(b))
 
 export function AccountsPage() {
   const { reload } = useSession()
@@ -278,7 +264,7 @@ function RoleClaims({ role, granted, editable, onChange }: RoleClaimsProps) {
                 )
               }
             />
-            {claimLabels[claim] ?? claim}
+            {claimLabel(claim)}
           </label>
         ))}
       </div>

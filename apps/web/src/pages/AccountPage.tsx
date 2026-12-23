@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { failureText, postAccount, type ApiResult } from '../api.ts'
+import { ADMIN, claimLabel, inOrder } from '../claims.ts'
 import { Field } from '../components/Field.tsx'
 import { OrganizationLabel } from '../components/OrganizationLabel.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { PasswordField } from '../components/PasswordField.tsx'
 import { SubmitForm, type Notice } from '../components/SubmitForm.tsx'
 import { PASSWORD_HINT, PASSWORD_LEAKED, passwordProblem } from '../password.ts'
-import { useSession, useUser } from '../session.tsx'
+import { useSession, useUser, type Role } from '../session.tsx'
 
 const WRONG_PASSWORD = 'Ce n’est pas votre mot de passe actuel.'
 
@@ -18,10 +19,35 @@ export function AccountPage() {
         {user.email}
         <OrganizationLabel organization={user.organization} />
       </p>
+      <RightsSection roles={user.roles} />
       <NameSection name={user.name} />
       <PasswordSection />
       <DeleteSection />
     </PageCard>
+  )
+}
+
+/** En lecture seule : seul un ADMIN change les droits, sur la page « Comptes ». */
+function RightsSection({ roles }: { roles: Role[] }) {
+  return (
+    <section className="section">
+      <h2>Mes droits</h2>
+      {roles.length === 0 && (
+        <p>Aucun droit pour l’instant. Un administrateur de votre organisation doit vous en donner.</p>
+      )}
+      <dl className="rights">
+        {roles.map(({ name, label, claims }) => (
+          <div key={name}>
+            <dt>{label}</dt>
+            <dd>
+              {name === ADMIN
+                ? 'Tous les droits dans votre organisation'
+                : inOrder(claims).map(claimLabel).join(', ')}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
