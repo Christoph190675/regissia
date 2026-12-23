@@ -4,11 +4,11 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildApp, type AppOptions } from '../src/app.ts'
-import { readConfig } from '../src/config.ts'
 import { createPool } from '../src/database.ts'
+import { testDatabaseUrl } from './test-database.ts'
 
 // Ces tests utilisent la vraie base PostgreSQL locale (npm run base).
-const pool = createPool(readConfig(process.env).databaseUrl)
+const pool = createPool(testDatabaseUrl)
 const deadPool = createPool('postgres://personne:rien@127.0.0.1:1/rien')
 let app: FastifyInstance | undefined
 let webDirectory: string

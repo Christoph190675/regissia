@@ -28,6 +28,8 @@ L'application s'ouvre ensuite sur http://localhost:5173. `Ctrl+C` arrête le fro
 | --- | --- |
 | `npm test` | Lance les tests (la base doit tourner : `npm run base`) |
 | `npm run typecheck` | Vérifie la cohérence du code TypeScript |
+| `npm run migrate` | Met à jour les tables de la base (déjà inclus dans `npm run dev`) |
+| `npm run migration:create` | Prépare une migration après une modification de `apps/api/src/schema.ts` |
 | `npm run build` | Compile le frontend pour la mise en ligne |
 
 ## Secrets

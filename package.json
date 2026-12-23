@@ -9,9 +9,11 @@
     "node": ">=24.15"
   },
   "scripts": {
-    "dev": "npm run base && concurrently --kill-others --names api,web \"npm:dev -w apps/api\" \"npm:dev -w apps/web\"",
+    "dev": "npm run base && npm run migrate && concurrently --kill-others --names api,web \"npm:dev -w apps/api\" \"npm:dev -w apps/web\"",
     "base": "docker compose up -d --wait",
     "base:stop": "docker compose down",
+    "migrate": "npm run migrate -w apps/api",
+    "migration:create": "npm run migration:create -w apps/api",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces",
     "build": "npm run build -w apps/web",
@@ -21,5 +23,10 @@
     "concurrently": "^10.1.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.12"
+    }
   }
 }
