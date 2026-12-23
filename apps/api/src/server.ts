@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { buildApp } from './app.ts'
 import { readConfig } from './config.ts'
 import { createPool } from './database.ts'
+import { createSmtpMailer } from './mailer.ts'
+import { isPasswordLeaked } from './password.ts'
 
 const config = readConfig(process.env)
 const pool = createPool(config.databaseUrl)
@@ -14,7 +16,9 @@ if (config.production && !existsSync(webDirectory)) {
 
 const app = await buildApp({
   pool,
-  production: config.production,
+  config,
+  sendEmail: createSmtpMailer(config.smtpUrl, config.mailFrom),
+  isPasswordLeaked,
   logger: true,
   ...(config.production ? { webDirectory } : {}),
 })

@@ -13,7 +13,7 @@ import {
 } from 'drizzle-orm/pg-core'
 
 // user, session, account, verification et rate_limit suivent le modèle de Better Auth.
-// security_event et sign_in_attempt sont propres à Regissia.
+// security_event, sign_in_attempt et email_quota sont propres à Regissia.
 
 const id = () => uuid('id').primaryKey().default(sql`uuidv7()`)
 const date = (name: string) => timestamp(name, { withTimezone: true })
@@ -123,4 +123,11 @@ export const signInAttempt = pgTable('sign_in_attempt', {
   failures: integer('failures').notNull().default(0),
   windowStart: date('window_start').notNull().defaultNow(),
   blockedUntil: date('blocked_until'),
+})
+
+/** Nombre d'e-mails envoyés à une même adresse, pour éviter d'inonder quelqu'un. */
+export const emailQuota = pgTable('email_quota', {
+  emailHash: text('email_hash').primaryKey(),
+  sent: integer('sent').notNull(),
+  windowStart: date('window_start').notNull(),
 })

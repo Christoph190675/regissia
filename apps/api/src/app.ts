@@ -2,23 +2,35 @@ import helmet from '@fastify/helmet'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyInstance } from 'fastify'
 import type pg from 'pg'
+import { registerAccountRoutes } from './accounts.ts'
+import { createAuth } from './auth.ts'
+import type { Config } from './config.ts'
+import { createDatabase } from './database.ts'
+import type { SendEmail } from './mailer.ts'
 
 export type AppOptions = {
   pool: pg.Pool
-  production: boolean
+  config: Config
+  sendEmail: SendEmail
+  isPasswordLeaked: (password: string) => Promise<boolean>
   logger?: boolean
   /** Dossier du frontend compilé. Absent en développement, où Vite sert les pages. */
   webDirectory?: string
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger ?? false })
+  const { config, pool } = options
+  const app = Fastify({
+    logger: options.logger ?? false,
+    // Sans serveur intermédiaire déclaré, X-Forwarded-For est ignoré car falsifiable.
+    trustProxy: (_address, hop) => hop < config.trustedProxies,
+  })
 
   // Une connexion inactive coupée par la base ne doit pas arrêter le serveur.
   const onPoolError = (error: Error) => app.log.error(error, 'connexion à la base perdue')
-  options.pool.on('error', onPoolError)
+  pool.on('error', onPoolError)
   app.addHook('onClose', async () => {
-    options.pool.off('error', onPoolError)
+    pool.off('error', onPoolError)
   })
 
   await app.register(helmet, {
@@ -31,21 +43,31 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         baseUri: ["'none'"],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
-        ...(options.production ? { upgradeInsecureRequests: [] } : {}),
+        ...(config.production ? { upgradeInsecureRequests: [] } : {}),
       },
     },
-    strictTransportSecurity: options.production,
+    strictTransportSecurity: config.production,
   })
 
   app.get('/api/health', async (request, reply) => {
     reply.header('cache-control', 'no-store')
     try {
-      await options.pool.query('select 1')
+      await pool.query('select 1')
       return { status: 'ok' }
     } catch (error) {
       request.log.error(error, 'base de données injoignable')
       return reply.code(503).send({ status: 'database_unavailable' })
     }
+  })
+
+  const db = createDatabase(pool)
+  await app.register(async (scope) => {
+    registerAccountRoutes(scope, {
+      auth: createAuth({ db, config, sendEmail: options.sendEmail, log: app.log }),
+      db,
+      config,
+      isPasswordLeaked: options.isPasswordLeaked,
+    })
   })
 
   if (options.webDirectory) {

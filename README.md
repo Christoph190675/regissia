@@ -9,7 +9,7 @@ Créer, configurer et piloter des agents IA en répondant à quelques questions.
 | `landing/` | Page de présentation publique |
 | `apps/web/` | Frontend de l'application : React et Vite |
 | `apps/api/` | Backend : Node.js, TypeScript et Fastify |
-| `compose.yaml` | Base PostgreSQL pour le développement local |
+| `compose.yaml` | Base PostgreSQL et boîte e-mail de test pour le développement local |
 
 ## Lancer l'application sur son PC
 
@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-L'application s'ouvre ensuite sur http://localhost:5173. `Ctrl+C` arrête le frontend et le backend, `npm run base:stop` arrête la base sans effacer les données.
+L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en local arrivent sur http://localhost:8025, jamais chez un vrai destinataire. `Ctrl+C` arrête le frontend et le backend, `npm run base:stop` arrête la base et la boîte e-mail sans effacer les données.
 
 ## Commandes utiles
 

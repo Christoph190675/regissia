@@ -1,0 +1,105 @@
+import { betterAuth } from 'better-auth'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import type { FastifyBaseLogger } from 'fastify'
+import type { Config } from './config.ts'
+import type { Database } from './database.ts'
+import { existingAccountEmail, verificationEmail, type Email, type SendEmail } from './mailer.ts'
+import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './password.ts'
+import * as schema from './schema.ts'
+
+export const TERMS_VERSION = '1'
+
+/** En-tête interne, toujours réécrit par notre serveur avant d'appeler Better Auth. */
+export const CLIENT_IP_HEADER = 'x-client-ip'
+
+type AuthOptions = {
+  db: Database
+  config: Pick<Config, 'appUrl' | 'authSecret'>
+  sendEmail: SendEmail
+  log: FastifyBaseLogger
+}
+
+export type Auth = ReturnType<typeof createAuth>
+
+export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
+  // L'envoi se fait après la réponse : sa durée ne révèle pas si un compte existe.
+  function sendLater(email: Email) {
+    sendEmail(email).catch((error: unknown) => log.error(error, 'e-mail non envoyé'))
+  }
+
+  async function recordEvent(userId: string, type: string, headers: Headers | undefined) {
+    await db.insert(schema.securityEvent).values({
+      userId,
+      type,
+      ipAddress: headers?.get(CLIENT_IP_HEADER) ?? null,
+      userAgent: headers?.get('user-agent') ?? null,
+    })
+  }
+
+  return betterAuth({
+    baseURL: config.appUrl,
+    secret: config.authSecret,
+    database: drizzleAdapter(db, { provider: 'pg', schema, transaction: true }),
+    telemetry: { enabled: false },
+    logger: {
+      // Les messages peuvent contenir un e-mail : seules les erreurs sont gardées.
+      level: 'error',
+      log: (_level, message) => log.error(message),
+    },
+    advanced: {
+      database: { generateId: 'uuid' },
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+      disableOriginCheck: false,
+    },
+    rateLimit: {
+      enabled: true,
+      storage: 'database',
+      customRules: {
+        '/sign-up/email': { window: 600, max: 10 },
+        '/send-verification-email': { window: 600, max: 10 },
+        '/verify-email': { window: 60, max: 20 },
+      },
+    },
+    verification: { storeIdentifier: 'hashed' },
+    user: {
+      additionalFields: {
+        // Remplis par le serveur ci-dessous, donc facultatifs pour Better Auth.
+        termsVersion: { type: 'string', required: false, input: false, returned: false },
+        termsAcceptedAt: { type: 'date', required: false, input: false, returned: false },
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => ({
+            data: { ...user, termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() },
+          }),
+          after: async (user, context) => recordEvent(user.id, 'sign_up', context?.headers),
+        },
+      },
+    },
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      autoSignIn: false,
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
+      password: {
+        hash: hashPassword,
+        verify: ({ password, hash }) => verifyPassword(password, hash),
+      },
+      onExistingUserSignUp: async ({ user }) => {
+        sendLater(existingAccountEmail(user.email, config.appUrl))
+      },
+    },
+    emailVerification: {
+      expiresIn: 3_600,
+      sendOnSignUp: true,
+      sendVerificationEmail: async ({ user, token }) => {
+        sendLater(verificationEmail(user.email, config.appUrl, token))
+      },
+      afterEmailVerification: async (user, request) =>
+        recordEvent(user.id, 'email_verified', request?.headers),
+    },
+  })
+}

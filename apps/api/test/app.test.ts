@@ -5,16 +5,16 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildApp, type AppOptions } from '../src/app.ts'
 import { createPool } from '../src/database.ts'
-import { testDatabaseUrl } from './test-database.ts'
+import { productionConfig, testOptions } from './helpers.ts'
 
 // Ces tests utilisent la vraie base PostgreSQL locale (npm run base).
-const pool = createPool(testDatabaseUrl)
+const options = testOptions()
 const deadPool = createPool('postgres://personne:rien@127.0.0.1:1/rien')
 let app: FastifyInstance | undefined
 let webDirectory: string
 
-async function start(options: Partial<AppOptions> = {}) {
-  app = await buildApp({ pool, production: false, ...options })
+async function start(overrides: Partial<AppOptions> = {}) {
+  app = await buildApp({ ...options, ...overrides })
   return app
 }
 
@@ -24,7 +24,7 @@ beforeAll(async () => {
 })
 afterEach(() => app?.close())
 afterAll(async () => {
-  await Promise.all([pool.end(), deadPool.end()])
+  await Promise.all([options.pool.end(), deadPool.end()])
   await rm(webDirectory, { recursive: true })
 })
 
@@ -51,7 +51,7 @@ test('une erreur interne ne révèle rien', async () => {
 })
 
 test('envoie les en-têtes de protection', async () => {
-  const response = await (await start({ production: true })).inject('/api/health')
+  const response = await (await start({ config: productionConfig })).inject('/api/health')
   expect(response.headers['content-security-policy']).toContain("default-src 'self'")
   expect(response.headers['content-security-policy']).toContain("frame-ancestors 'none'")
   expect(response.headers['strict-transport-security']).toBeDefined()
