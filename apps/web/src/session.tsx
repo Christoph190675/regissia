@@ -1,6 +1,6 @@
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { chooseOrganization, chosenOrganization, UNAVAILABLE } from './api.ts'
+import { chooseOrganization, chosenOrganization, postAccount, UNAVAILABLE, type ApiResult } from './api.ts'
 import { PageCard } from './components/PageCard.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 
@@ -21,12 +21,15 @@ export type User = {
 }
 
 type Session =
-  | { state: 'loading' | 'signed_out' | 'unavailable' }
+  | { state: 'loading' | 'unavailable' }
+  /** `left` : la personne s'est déconnectée elle-même. */
+  | { state: 'signed_out'; left?: boolean }
   | { state: 'signed_in'; user: User }
 
 type SessionContextValue = {
   session: Session
   reload: () => Promise<void>
+  signOut: () => Promise<ApiResult>
   /** Id de l'organisation choisie dans l'en-tête, sinon rien. */
   chosen: string | null
   switchOrganization: (id: string) => void
@@ -63,12 +66,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     setSession(next)
   }, [switchOrganization])
+  const signOut = useCallback(async () => {
+    const result = await postAccount('sign-out', {})
+    if (result === 'ok') {
+      switchOrganization(null)
+      setSession({ state: 'signed_out', left: true })
+    }
+    return result
+  }, [switchOrganization])
 
   useEffect(() => {
     void reload()
   }, [reload])
 
-  return <SessionContext value={{ session, reload, chosen, switchOrganization }}>{children}</SessionContext>
+  return <SessionContext value={{ session, reload, signOut, chosen, switchOrganization }}>{children}</SessionContext>
 }
 
 export function useSession(): SessionContextValue {
@@ -118,7 +129,8 @@ export function RequireSession() {
   const location = useLocation()
   if (session.state === 'signed_in') return <Outlet />
   if (session.state === 'signed_out') {
-    return <Navigate to="/connexion" replace state={{ from: location }} />
+    // Après une déconnexion voulue, la page quittée n'est pas rouverte à la personne suivante.
+    return <Navigate to="/connexion" replace state={session.left ? null : { from: location }} />
   }
   return <Waiting unavailable={session.state === 'unavailable'} />
 }

@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { failureText, send, UNAVAILABLE, type ApiResult } from '../api.ts'
 import agentMail from '../assets/agent-mail.svg'
 import { Field } from '../components/Field.tsx'
-import { OrganizationLabel } from '../components/OrganizationLabel.tsx'
 import { usePageHeading } from '../components/PageCard.tsx'
 import { SubmitForm, type Notice } from '../components/SubmitForm.tsx'
 import { useListing } from '../listing.ts'
@@ -13,15 +12,14 @@ import { buildTree, countInside, destinations, pathTo, type Space, type Workspac
 type Listing = { workspaces: Workspace[] }
 type Load = () => Promise<Listing | undefined>
 
-const TITLE = 'Espaces de travail'
-
 export function WorkspacesPage() {
   const organization = useOrganization()
-  const heading = usePageHeading(TITLE)
+  const heading = usePageHeading('Espaces de travail')
   const { data, failed, load } = useListing<Listing>('/api/workspaces')
   const title = (
     <h1 ref={heading} tabIndex={-1}>
-      {TITLE}
+      <span className="visually-hidden">Espaces de travail : </span>
+      {organization.name}
     </h1>
   )
   if (failed || !data) {
@@ -48,7 +46,7 @@ function Board({ side, aside, children }: BoardProps) {
     <div className="board">
       <section className="board-side" aria-label="Liste des espaces">
         {side}
-        <OrganizationLabel organization={useOrganization()} />
+        <span className="hint organization">Id : {useOrganization().id}</span>
       </section>
       <section className="board-main" aria-label="Contenu de l’espace">
         {children}

@@ -550,3 +550,32 @@ test('les zones des agents n’apparaissent qu’avec le droit de les consulter'
   expect(await screen.findByRole('link', { name: /^Dupont ?Aucun sous-espace/ })).toBeDefined()
   expect(screen.queryByText(/agent|À valider|Aujourd’hui/)).toBeNull()
 })
+
+test('l’en-tête montre la section en cours et le prénom', async () => {
+  signedIn = true
+  claims = ['WORKSPACE:READ', 'ACCOUNT:READ']
+  open('/espaces')
+  const menu = within(await screen.findByRole('navigation', { name: 'Menu principal' }))
+  const current = () => menu.getAllByRole('link', { current: 'page' }).map(({ textContent }) => textContent)
+  expect(current()).toEqual(['Espaces de travail'])
+  expect(menu.getByText('Camille')).toBeDefined()
+  expect(screen.getByRole('heading', { level: 1, name: /Fleurs$/ })).toBeDefined()
+  fireEvent.click(menu.getByRole('link', { name: 'Comptes' }))
+  await waitFor(() => expect(current()).toEqual(['Comptes']))
+  fireEvent.click(menu.getByRole('link', { name: 'Mon compte' }))
+  await waitFor(() => expect(current()).toEqual(['Mon compte']))
+})
+
+test.each(['/espaces', '/comptes', '/compte', '/conditions'])(
+  'se déconnecter depuis %s mène à la connexion, puis à l’accueil',
+  async (path) => {
+    signedIn = true
+    claims = ['WORKSPACE:READ', 'ACCOUNT:READ']
+    open(path)
+    fireEvent.click(await screen.findByRole('button', { name: 'Se déconnecter' }))
+    expect(await screen.findByRole('heading', { name: 'Se connecter' })).toBeDefined()
+    expect(screen.queryByText('Camille')).toBeNull()
+    await signIn()
+    expect(await screen.findByRole('heading', { name: 'Bonjour Camille' })).toBeDefined()
+  },
+)

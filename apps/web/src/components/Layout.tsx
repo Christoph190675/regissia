@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { Link, Outlet } from 'react-router'
-import { postAccount } from '../api.ts'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { useSession } from '../session.tsx'
 import { OrganizationSelect } from './OrganizationSelect.tsx'
 
@@ -16,10 +15,16 @@ export function Layout() {
         {session.state === 'signed_in' && (
           <nav className="menu" aria-label="Menu principal">
             {session.user.organizations && <OrganizationSelect organizations={session.user.organizations} />}
-            {session.user.claims.includes('WORKSPACE:READ') && <Link to="/espaces">Espaces de travail</Link>}
-            {session.user.claims.includes('ACCOUNT:READ') && <Link to="/comptes">Comptes</Link>}
-            <Link to="/compte">Mon compte</Link>
-            <SignOutButton />
+            {session.user.claims.includes('WORKSPACE:READ') && <NavLink to="/espaces">Espaces de travail</NavLink>}
+            {session.user.claims.includes('ACCOUNT:READ') && <NavLink to="/comptes">Comptes</NavLink>}
+            <NavLink to="/compte">Mon compte</NavLink>
+            <div className="signed-in">
+              <span className="user-name">
+                <span className="visually-hidden">Connecté : </span>
+                {session.user.name}
+              </span>
+              <SignOutButton />
+            </div>
           </nav>
         )}
       </header>
@@ -31,20 +36,22 @@ export function Layout() {
 }
 
 function SignOutButton() {
-  const { reload } = useSession()
+  const { signOut } = useSession()
+  const navigate = useNavigate()
   const [failed, setFailed] = useState(false)
 
-  async function signOut() {
+  async function leave() {
     setFailed(false)
-    const result = await postAccount('sign-out', {})
-    if (result === 'ok') await reload()
-    else setFailed(true)
+    const result = await signOut()
+    if (result !== 'ok') return setFailed(true)
+    // Même depuis une page publique, comme les conditions d'utilisation.
+    await navigate('/connexion', { replace: true })
   }
 
   return (
     <>
       {failed && <span role="alert">Échec, réessayez.</span>}
-      <button type="button" className="header-button" onClick={signOut}>
+      <button type="button" className="header-button" onClick={leave}>
         Se déconnecter
       </button>
     </>

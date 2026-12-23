@@ -85,6 +85,8 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
 
   await test.step('mot de passe oublié', async () => {
     await button(page, 'Se déconnecter').click()
+    await expect(page).toHaveURL('/connexion')
+    await expect(heading(page, 'Se connecter')).toBeVisible()
     await page.getByRole('link', { name: 'Mot de passe oublié' }).click()
     await expect(heading(page, 'Mot de passe oublié')).toBeFocused()
     await page.getByLabel('E-mail').fill(address)

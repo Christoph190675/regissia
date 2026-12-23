@@ -74,14 +74,51 @@ h1:focus {
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 4px 16px;
+  gap: 4px 6px;
   color: #fff;
   font-size: 16px;
 }
 
 .menu a {
-  padding: 10px 0;
+  padding: 9px 14px;
+  border-radius: 999px;
   color: #fff;
+  text-decoration: none;
+}
+
+.menu a:hover {
+  background: var(--plum-light);
+}
+
+/* Section où l'on se trouve, dans le même jaune que l'espace sélectionné. */
+.menu a[aria-current] {
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.signed-in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.user-name {
+  max-width: 180px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .organization-select {
@@ -115,7 +152,11 @@ h1:focus {
 @media (max-width: 420px) {
   .menu {
     font-size: 15px;
-    gap: 4px 10px;
+    gap: 4px 2px;
+  }
+
+  .menu a {
+    padding: 9px 10px;
   }
 
   .header .header-button {
@@ -487,6 +528,7 @@ a {
   margin: 0;
   padding: 0 12px;
   font-size: 24px;
+  line-height: 1.2;
 }
 
 .board-side :focus-visible {
@@ -926,4 +968,13 @@ a {
 
 .role-grid > .claim {
   grid-column: 1 / -1;
+}
+
+/* Le prénom n'est pas une section : un trait le sépare des liens. */
+@media (min-width: 721px) {
+  .signed-in {
+    margin-left: 10px;
+    padding-left: 20px;
+    border-left: 1px solid #b98aa8;
+  }
 }
