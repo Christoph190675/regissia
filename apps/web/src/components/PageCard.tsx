@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import agentInvoices from '../assets/agent-factures.svg'
 import agentMail from '../assets/agent-mail.svg'
@@ -9,14 +9,18 @@ const images = { mail: agentMail, invoices: agentInvoices, social: agentSocial }
 type PageCardProps = {
   title: string
   agents?: (keyof typeof images)[]
+  /** Occupe toute la fenêtre sous l'en-tête. */
+  full?: boolean
   children: ReactNode
 }
 
-export function PageCard({ title, agents = [], children }: PageCardProps) {
+/** Titre de la page dans l'onglet et pour les lecteurs d'écran. À poser sur un titre avec `tabIndex={-1}`. */
+export function usePageHeading(title: string) {
   const heading = useRef<HTMLHeadingElement>(null)
   const shownTitle = useRef(title)
   // « default » : première page ouverte. Le navigateur l'annonce déjà lui-même.
-  const cameFromLink = useLocation().key !== 'default'
+  const { key } = useLocation()
+  const [cameFromLink] = useState(key !== 'default')
 
   // Sans rechargement, un lecteur d'écran ne sait pas que la page a changé :
   // on le place sur le nouveau titre.
@@ -28,7 +32,11 @@ export function PageCard({ title, agents = [], children }: PageCardProps) {
     }
     shownTitle.current = title
   }, [title, cameFromLink])
+  return heading
+}
 
+export function PageCard({ title, agents = [], full = false, children }: PageCardProps) {
+  const heading = usePageHeading(title)
   return (
     <>
       {agents.length > 0 && (
@@ -38,7 +46,7 @@ export function PageCard({ title, agents = [], children }: PageCardProps) {
           ))}
         </div>
       )}
-      <section className="card">
+      <section className={full ? 'card card-full' : 'card'}>
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
@@ -7,6 +7,8 @@ let calls: { url: string; body: unknown }[]
 let reply: { code: number; status: string }
 let signedIn: boolean
 let claims: string[]
+let organizations: { id: string; name: string }[] | undefined
+let workspaces: { id: string; parentId: string | null; name: string }[]
 let roles: { name: string; label: string; claims: string[] }[]
 
 beforeEach(() => {
@@ -15,14 +17,26 @@ beforeEach(() => {
   signedIn = false
   claims = ['AGENT:READ']
   roles = []
+  organizations = undefined
+  workspaces = [
+    { id: 'w2', parentId: 'w1', name: 'Dupont' },
+    { id: 'w3', parentId: null, name: 'Dossier 10' },
+    { id: 'w4', parentId: null, name: 'Dossier 2' },
+    { id: 'w1', parentId: null, name: 'Clients' },
+  ]
+  sessionStorage.clear()
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
       if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
-      const user = { name: 'Camille', email: 'camille@example.com', organization: { id: 'org-1', name: 'Fleurs' }, roles, claims }
+      const user = { name: 'Camille', email: 'camille@example.com', organization: { id: 'org-1', name: 'Fleurs' }, organizations, roles, claims }
       return Response.json({ status: 'ok', user })
     }
-    if (url.startsWith('/api/accounts?')) return Response.json(listing)
+    const organization = { id: new Headers(init.headers).get('x-organization-id') ?? 'org-1', name: '' }
+    if (url.startsWith('/api/accounts?')) return Response.json({ ...listing, organization })
+    if (url === '/api/workspaces' && !init.method) {
+      return Response.json({ organization, workspaces: organization.id === 'org-1' ? workspaces : [] })
+    }
     if (reply.code === 200 && url.endsWith('/sign-in')) signedIn = true
     if (reply.code === 200 && url.endsWith('/sign-out')) signedIn = false
     if (url === '/api/account/open-invitation' && reply.code === 200) {
@@ -355,3 +369,213 @@ test('« Mon compte » explique l’absence de droits', async () => {
   open('/compte')
   expect(await screen.findByText(/Aucun droit pour l’instant/)).toBeDefined()
 })
+
+const allWorkspaceClaims = ['READ', 'CREATE', 'WRITE', 'DELETE'].map((claim) => `WORKSPACE:${claim}`)
+
+test('sans READ, les espaces de travail restent cachés', async () => {
+  signedIn = true
+  claims = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE']
+  open('/espaces')
+  expect(await screen.findByRole('link', { name: 'Revenir à l’accueil' })).toBeDefined()
+  expect(screen.queryByRole('link', { name: 'Espaces de travail' })).toBeNull()
+})
+
+const spaceNames = () => [...document.querySelectorAll('.space-link')].map((link) => link.textContent)
+
+test('READ seul montre l’arborescence et le contenu, sans aucune action', async () => {
+  signedIn = true
+  claims = ['WORKSPACE:READ']
+  open('/')
+  fireEvent.click(await screen.findByRole('link', { name: 'Espaces de travail' }))
+  // Le premier espace est ouvert, et ce qu'il contient est affiché à droite.
+  expect(await screen.findByRole('heading', { level: 2, name: 'Clients' })).toBeDefined()
+  expect(spaceNames()).toEqual(['Clients', 'Dupont', 'Dossier 2', 'Dossier 10'])
+  expect(screen.queryByRole('button', { name: /Actions sur/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: '+ Ajouter un espace' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('link', { name: /^Dupont ?Aucun sous-espace/ }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'Dupont' })).toBeDefined()
+  expect(screen.getByRole('navigation', { name: 'Espaces parents' }).textContent).toBe('Clients')
+  click('Sous-espaces de Clients')
+  expect(spaceNames()).not.toContain('Dupont')
+})
+
+test.each([
+  ['WORKSPACE:CREATE', ['Créer un espace enfant']],
+  ['WORKSPACE:WRITE', ['Modifier']],
+  ['WORKSPACE:DELETE', ['Supprimer']],
+  ['AGENT:CREATE', ['Créer un agent Bientôt']],
+])('le claim %s ne montre que ses actions', async (claim, expected) => {
+  signedIn = true
+  claims = ['WORKSPACE:READ', claim]
+  open('/espaces')
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions sur Clients' }))
+  const submenu = within(screen.getByRole('group', { name: 'Actions sur Clients' }))
+  expect(submenu.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(expected)
+  expect(screen.queryByRole('button', { name: '+ Ajouter un espace' }) !== null).toBe(claim === 'WORKSPACE:CREATE')
+})
+
+test('créer, modifier et supprimer un espace', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  open('/espaces')
+  fireEvent.click(await screen.findByRole('button', { name: '+ Ajouter un espace' }))
+  click('Créer l’espace')
+  expect(await screen.findByText('Indiquez un nom.')).toBeDefined()
+  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: ' Projets ' } })
+  workspaces = [...workspaces, { id: 'w5', parentId: null, name: 'Projets' }]
+  click('Créer l’espace')
+  expect(await screen.findByText('L’espace « Projets » est créé.')).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 2, name: 'Projets' })).toBeDefined()
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Projets'))
+
+  const choose = (space: string, action: string) => {
+    click(`Actions sur ${space}`)
+    click(action)
+  }
+  // Un espace ne peut aller ni en lui-même, ni dans ce qu'il contient.
+  // L'action choisie sur un autre espace l'affiche aussi.
+  choose('Clients', 'Modifier')
+  expect(await screen.findByRole('heading', { level: 2, name: 'Clients' })).toBeDefined()
+  const places = within(await screen.findByLabelText('Emplacement')).getAllByRole('option')
+  expect(places.map(({ textContent }) => textContent)).toEqual([
+    'Aucun espace parent',
+    'Dossier 2',
+    'Dossier 10',
+    'Projets',
+  ])
+  // Sans changement, rien n'est envoyé.
+  click('Enregistrer')
+  await waitFor(() => expect(document.activeElement?.id).toBe('menu-w1'))
+  choose('Clients', 'Modifier')
+  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Prospects' } })
+  click('Enregistrer')
+  expect(await screen.findByText('L’espace « Prospects » est modifié.')).toBeDefined()
+
+  choose('Dupont', 'Modifier')
+  fireEvent.change(await screen.findByLabelText('Emplacement'), { target: { value: '' } })
+  click('Enregistrer')
+  expect(await screen.findByText('L’espace « Dupont » est modifié.')).toBeDefined()
+
+  choose('Clients', 'Créer un espace enfant')
+  fireEvent.change(await screen.findByLabelText('Nom de l’espace'), { target: { value: 'Durand' } })
+  click('Créer l’espace')
+  expect(await screen.findByText('L’espace « Durand » est créé.')).toBeDefined()
+
+  choose('Clients', 'Supprimer')
+  expect(await screen.findByText(/et son sous-espace/)).toBeDefined()
+  workspaces = workspaces.filter(({ id }) => id !== 'w1' && id !== 'w2')
+  click('Supprimer définitivement')
+  expect(await screen.findByText('L’espace « Clients » est supprimé.')).toBeDefined()
+  expect(await screen.findByRole('heading', { level: 2, name: 'Dossier 2' })).toBeDefined()
+  expect(calls).toEqual([
+    { url: '/api/workspaces', body: { name: 'Projets', parentId: null } },
+    { url: '/api/workspaces/w1', body: { name: 'Prospects' } },
+    { url: '/api/workspaces/w2', body: { parentId: null } },
+    { url: '/api/workspaces', body: { name: 'Durand', parentId: 'w1' } },
+    { url: '/api/workspaces/w1?withChildren=true', body: 'DELETE' },
+  ])
+})
+
+test('le menu d’actions se ferme avec Échap ou en le quittant', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  open('/espaces')
+  const toggle = await screen.findByRole('button', { name: 'Actions sur Dupont' })
+  fireEvent.click(toggle)
+  expect(document.activeElement?.textContent).toBe('Créer un espace enfant')
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull()
+  expect(document.activeElement).toBe(toggle)
+
+  fireEvent.click(toggle)
+  act(() => screen.getByRole('link', { name: 'Clients' }).focus())
+  expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull()
+})
+
+test('un nom déjà pris est expliqué sans fermer le formulaire', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  reply = { code: 409, status: 'name_taken' }
+  open('/espaces')
+  fireEvent.click(await screen.findByRole('button', { name: '+ Ajouter un espace' }))
+  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Clients' } })
+  click('Créer l’espace')
+  expect(await screen.findByText('Un espace porte déjà ce nom à cet endroit.')).toBeDefined()
+  expect(screen.getByLabelText<HTMLInputElement>('Nom de l’espace').value).toBe('Clients')
+})
+
+test('le sélecteur d’organisation n’existe que pour qui peut en changer', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  open('/espaces')
+  await screen.findByRole('link', { name: 'Clients' })
+  expect(screen.queryByLabelText('Organisation affichée')).toBeNull()
+})
+
+test('changer d’organisation change les espaces, et le choix s’efface à la déconnexion', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  organizations = [
+    { id: 'org-1', name: 'Fleurs' },
+    { id: '0000-aaaaaaaa', name: 'Pain' },
+    { id: '0000-bbbbbbbb', name: 'Pain' },
+  ]
+  open('/espaces')
+  await screen.findByRole('link', { name: 'Clients' })
+  const select = screen.getByLabelText<HTMLSelectElement>('Organisation affichée')
+  expect([...select.options].map(({ text }) => text)).toEqual(['Fleurs', 'Pain (…aaaaaaaa)', 'Pain (…bbbbbbbb)'])
+  fireEvent.change(select, { target: { value: '0000-bbbbbbbb' } })
+  expect(screen.queryByText('Clients')).toBeNull()
+  expect(await screen.findByRole('heading', { name: 'Aucun espace de travail' })).toBeDefined()
+  expect(screen.getByText(/Id : 0000-bbbbbbbb/)).toBeDefined()
+  expect(sessionStorage).toHaveLength(1)
+
+  click('Se déconnecter')
+  await screen.findByRole('heading', { name: 'Se connecter' })
+  expect(sessionStorage).toHaveLength(0)
+})
+
+test('les zones des agents n’apparaissent qu’avec le droit de les consulter', async () => {
+  signedIn = true
+  claims = ['WORKSPACE:READ', 'AGENT:READ']
+  open('/espaces')
+  expect(await screen.findByRole('heading', { name: 'À valider' })).toBeDefined()
+  expect(screen.getByText('Aucun agent en scène')).toBeDefined()
+  expect(screen.getByRole('heading', { name: 'Aujourd’hui' })).toBeDefined()
+  cleanup()
+
+  claims = ['WORKSPACE:READ']
+  open('/espaces')
+  expect(await screen.findByRole('link', { name: /^Dupont ?Aucun sous-espace/ })).toBeDefined()
+  expect(screen.queryByText(/agent|À valider|Aujourd’hui/)).toBeNull()
+})
+
+test('l’en-tête montre la section en cours et le prénom', async () => {
+  signedIn = true
+  claims = ['WORKSPACE:READ', 'ACCOUNT:READ']
+  open('/espaces')
+  const menu = within(await screen.findByRole('navigation', { name: 'Menu principal' }))
+  const current = () => menu.getAllByRole('link', { current: 'page' }).map(({ textContent }) => textContent)
+  expect(current()).toEqual(['Espaces de travail'])
+  expect(menu.getByText('Camille')).toBeDefined()
+  expect(screen.getByRole('heading', { level: 1, name: /Fleurs$/ })).toBeDefined()
+  fireEvent.click(menu.getByRole('link', { name: 'Comptes' }))
+  await waitFor(() => expect(current()).toEqual(['Comptes']))
+  fireEvent.click(menu.getByRole('link', { name: 'Mon compte' }))
+  await waitFor(() => expect(current()).toEqual(['Mon compte']))
+})
+
+test.each(['/espaces', '/comptes', '/compte', '/conditions'])(
+  'se déconnecter depuis %s mène à la connexion, puis à l’accueil',
+  async (path) => {
+    signedIn = true
+    claims = ['WORKSPACE:READ', 'ACCOUNT:READ']
+    open(path)
+    fireEvent.click(await screen.findByRole('button', { name: 'Se déconnecter' }))
+    expect(await screen.findByRole('heading', { name: 'Se connecter' })).toBeDefined()
+    expect(screen.queryByText('Camille')).toBeNull()
+    await signIn()
+    expect(await screen.findByRole('heading', { name: 'Bonjour Camille' })).toBeDefined()
+  },
+)

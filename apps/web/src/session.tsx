@@ -1,6 +1,6 @@
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
-import { UNAVAILABLE } from './api.ts'
+import { chooseOrganization, chosenOrganization, postAccount, UNAVAILABLE, type ApiResult } from './api.ts'
 import { PageCard } from './components/PageCard.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 
@@ -12,6 +12,8 @@ export type User = {
   name: string
   email: string
   organization: Organization
+  /** Toutes les organisations, pour les seules personnes qui peuvent en changer. */
+  organizations?: Organization[]
   /** Rôles et claims à montrer. Les contrôles se font avec `claims`. */
   roles: Role[]
   /** Droits, écrits « FONCTIONNALITÉ:CLAIM », comme « ACCOUNT:READ ». */
@@ -19,10 +21,19 @@ export type User = {
 }
 
 type Session =
-  | { state: 'loading' | 'signed_out' | 'unavailable' }
+  | { state: 'loading' | 'unavailable' }
+  /** `left` : la personne s'est déconnectée elle-même. */
+  | { state: 'signed_out'; left?: boolean }
   | { state: 'signed_in'; user: User }
 
-type SessionContextValue = { session: Session; reload: () => Promise<void> }
+type SessionContextValue = {
+  session: Session
+  reload: () => Promise<void>
+  signOut: () => Promise<ApiResult>
+  /** Id de l'organisation choisie dans l'en-tête, sinon rien. */
+  chosen: string | null
+  switchOrganization: (id: string) => void
+}
 
 const SessionContext = createContext<SessionContextValue | null>(null)
 
@@ -40,13 +51,35 @@ async function fetchSession(): Promise<Session> {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session>({ state: 'loading' })
-  const reload = useCallback(async () => setSession(await fetchSession()), [])
+  const [chosen, setChosen] = useState(chosenOrganization)
+  const switchOrganization = useCallback((id: string | null) => {
+    chooseOrganization(id)
+    setChosen(id)
+  }, [])
+  const reload = useCallback(async () => {
+    const next = await fetchSession()
+    // Le choix ne survit ni à une déconnexion, ni à la disparition de l'organisation.
+    if (next.state === 'signed_out') switchOrganization(null)
+    if (next.state === 'signed_in') {
+      const stillThere = next.user.organizations?.some(({ id }) => id === chosenOrganization())
+      if (!stillThere) switchOrganization(null)
+    }
+    setSession(next)
+  }, [switchOrganization])
+  const signOut = useCallback(async () => {
+    const result = await postAccount('sign-out', {})
+    if (result === 'ok') {
+      switchOrganization(null)
+      setSession({ state: 'signed_out', left: true })
+    }
+    return result
+  }, [switchOrganization])
 
   useEffect(() => {
     void reload()
   }, [reload])
 
-  return <SessionContext value={{ session, reload }}>{children}</SessionContext>
+  return <SessionContext value={{ session, reload, signOut, chosen, switchOrganization }}>{children}</SessionContext>
 }
 
 export function useSession(): SessionContextValue {
@@ -59,6 +92,13 @@ export function useUser(): User {
   const { session } = useSession()
   if (session.state !== 'signed_in') throw new Error('Page à placer sous RequireSession')
   return session.user
+}
+
+/** Organisation dont les pages montrent les données : la sienne, sauf choix d'un SUPER_ADMIN. */
+export function useOrganization(): Organization {
+  const { chosen } = useSession()
+  const { organization, organizations } = useUser()
+  return organizations?.find(({ id }) => id === chosen) ?? organization
 }
 
 function Waiting({ unavailable }: { unavailable: boolean }) {
@@ -89,7 +129,8 @@ export function RequireSession() {
   const location = useLocation()
   if (session.state === 'signed_in') return <Outlet />
   if (session.state === 'signed_out') {
-    return <Navigate to="/connexion" replace state={{ from: location }} />
+    // Après une déconnexion voulue, la page quittée n'est pas rouverte à la personne suivante.
+    return <Navigate to="/connexion" replace state={session.left ? null : { from: location }} />
   }
   return <Waiting unavailable={session.state === 'unavailable'} />
 }

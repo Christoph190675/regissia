@@ -41,9 +41,24 @@ L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en
 
 Chaque compte appartient à une ligne de la table `organization`, dont l'`id` sert de tenant. L'inscription crée toujours une nouvelle organisation : un nom déjà pris ne permet pas d'entrer dans celle qui existe. Le nom `Regissia` est réservé à un seul compte, le SUPER_ADMIN désigné par la commande ci-dessus. Une organisation sans compte est effacée.
 
-Un claim ne vaut que dans l'organisation du compte, sauf pour `SUPER_ADMIN`. Une organisation garde toujours au moins un `ADMIN`. Chaque nouvelle route doit filtrer ses données avec le `tenantId` renvoyé par `createAuthorize`.
+Un claim ne vaut que dans l'organisation du compte, sauf pour `SUPER_ADMIN`. Une organisation garde toujours au moins un `ADMIN`. Chaque nouvelle route doit filtrer ses données avec l'`organization.id` renvoyé par `createAuthorize`.
 
 Un compte avec le claim `CREATE` du rôle `ACCOUNT` peut ajouter quelqu'un à son organisation : la personne reçoit un lien valable 7 jours, choisit son mot de passe, et obtient un compte sans aucun droit. Un `ADMIN` les choisit ensuite. Les ajouts en attente sont dans la table `invitation`.
+
+Un `SUPER_ADMIN` choisit l'organisation affichée dans l'en-tête de l'application. Le frontend l'envoie dans l'en-tête HTTP `x-organization-id`, et le backend la refuse à tout autre compte.
+
+## Espaces de travail
+
+Les espaces sont dans la table `workspace` et partagés par toute l'organisation. Un espace sans `parent_id` est à la racine. L'arborescence compte 10 niveaux et 1 000 espaces au maximum, et deux espaces voisins ne peuvent pas porter le même nom.
+
+| Claim du rôle `WORKSPACE` | Effet |
+| --- | --- |
+| `READ` | Voir la page et l'arborescence |
+| `CREATE` | Créer un espace ou un espace enfant |
+| `WRITE` | Renommer et déplacer |
+| `DELETE` | Supprimer un espace et ce qu'il contient |
+
+`EXPORT` et `IMPORT` n'ont pas encore d'effet. Une action sans claim est cachée à l'écran et refusée par le backend.
 
 ## Rôles et claims
 

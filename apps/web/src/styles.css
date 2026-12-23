@@ -74,20 +74,89 @@ h1:focus {
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 4px 16px;
+  gap: 4px 6px;
   color: #fff;
   font-size: 16px;
 }
 
 .menu a {
-  padding: 10px 0;
+  padding: 9px 14px;
+  border-radius: 999px;
   color: #fff;
+  text-decoration: none;
+}
+
+.menu a:hover {
+  background: var(--plum-light);
+}
+
+/* Section où l'on se trouve, dans le même jaune que l'espace sélectionné. */
+.menu a[aria-current] {
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.signed-in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.user-name {
+  max-width: 180px;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.organization-select {
+  max-width: 260px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+/* Sur fond sombre, le contour habituel ne se voit pas assez. */
+.header :focus-visible {
+  outline-color: var(--yellow);
+}
+
+@media (max-width: 720px) {
+  .header {
+    flex-wrap: wrap;
+  }
+
+  .organization-select {
+    flex: 1 0 100%;
+    max-width: none;
+  }
 }
 
 @media (max-width: 420px) {
   .menu {
     font-size: 15px;
-    gap: 4px 10px;
+    gap: 4px 2px;
+  }
+
+  .menu a {
+    padding: 9px 10px;
   }
 
   .header .header-button {
@@ -201,6 +270,7 @@ form p {
   font-weight: 600;
 }
 
+.field select,
 .field input:not([type='checkbox']) {
   width: 100%;
   min-height: 52px;
@@ -290,7 +360,8 @@ a {
   border-top: 1px solid #e0d2db;
 }
 
-.section h2 {
+.section h2,
+.invite h2 {
   margin: 0 0 12px;
   font: 700 23px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
 }
@@ -364,7 +435,7 @@ a {
   overflow-wrap: anywhere;
 }
 
-.section h3 {
+.invite h3 {
   margin: 24px 0 8px;
   font-size: 18px;
 }
@@ -410,4 +481,500 @@ a {
 .rights dd {
   margin: 0;
   color: var(--ink-soft);
+}
+
+/* Espaces de travail : même tableau de bord que l'aperçu de la landing page. */
+.stage:has(.board, .card-full) {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  background: #fff;
+}
+
+.board {
+  display: grid;
+  flex: 1;
+  grid-template-columns: clamp(260px, 20vw, 320px) minmax(0, 1fr);
+}
+
+.board:has(.board-aside) {
+  grid-template-columns: clamp(260px, 20vw, 320px) minmax(0, 1fr) clamp(280px, 22vw, 340px);
+}
+
+.space-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+
+.space-title span {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.board-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 26px 16px;
+  background: var(--plum);
+  color: #fff;
+}
+
+.board-side h1 {
+  margin: 0;
+  padding: 0 12px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.board-side :focus-visible {
+  outline-color: #fff;
+}
+
+.board-side .organization {
+  margin-top: auto;
+  padding: 0 12px;
+  color: #e6c6da;
+  font-size: 14px;
+}
+
+.board-main {
+  min-width: 0;
+  padding: clamp(20px, 3vw, 32px);
+}
+
+.board-main h2 {
+  margin: 0;
+  font: 700 30px / 1.15 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.board-main h3 {
+  margin: 28px 0 12px;
+  font: 700 21px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+}
+
+.add-space {
+  min-height: 48px;
+  border: 2px solid #b98aa8;
+  border-radius: 12px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.add-space:hover,
+.space-toggle:hover,
+.space-link:not([aria-current]):hover {
+  background: var(--plum-light);
+}
+
+.spaces,
+.spaces ul,
+.cards,
+.path {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spaces ul {
+  margin-left: 12px;
+}
+
+.space {
+  display: flex;
+  align-items: stretch;
+  border-radius: 12px;
+}
+
+.space:has([aria-current]) {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.space-toggle {
+  flex: none;
+  width: 32px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.space:has([aria-current]) .space-toggle:hover {
+  background: #ffdf75;
+}
+
+.space:has([aria-current]) :focus-visible {
+  outline-color: var(--coral);
+}
+
+.space-link {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  /* Même alignement avec ou sans flèche. */
+  padding: 10px 12px 10px 36px;
+  border-radius: 12px;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.space-link[aria-current] {
+  font-weight: 700;
+}
+
+.space-toggle + .space-link {
+  padding-left: 4px;
+}
+
+.action-menu {
+  position: relative;
+  flex: none;
+  outline: none;
+}
+
+.action-toggle {
+  width: 44px;
+  height: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.action-toggle:hover,
+.action-toggle[aria-expanded='true'] {
+  background: rgb(255 255 255 / 18%);
+}
+
+.space:has([aria-current]) .action-toggle:hover,
+.space:has([aria-current]) .action-toggle[aria-expanded='true'] {
+  background: rgb(43 11 37 / 14%);
+}
+
+/* Fond blanc et ombre : le menu flotte, on ne le confond pas avec l'arborescence. */
+.action-items {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 240px;
+  padding: 6px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+}
+
+.action-items button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.action-items button:hover {
+  background: #f8eef4;
+}
+
+.action-items button:focus-visible {
+  outline-color: var(--coral);
+  outline-offset: -3px;
+}
+
+.action-items button[aria-disabled='true'] {
+  background: none;
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+.action-items .action-danger {
+  color: var(--red);
+}
+
+.soon {
+  padding: 1px 9px;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+
+.path li::after {
+  content: '/';
+  margin: 0 8px;
+  color: var(--ink-soft);
+}
+
+.space-form {
+  max-width: 520px;
+  margin-top: 20px;
+  padding: 20px;
+  border-radius: 18px;
+  background: #f8eef4;
+}
+
+.space-form h3 {
+  margin-top: 0;
+}
+
+.space-form form + .link-button {
+  margin-top: 12px;
+}
+
+/* Sous-espaces et agents se suivent dans la même grille, avec des cartes de même taille. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.card-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  min-height: 300px;
+  padding: 24px 18px 18px;
+  border-radius: 18px;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.card-item strong {
+  font: 700 21px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.agent-card {
+  background: #f8eef4;
+}
+
+.agent-card img {
+  width: 104px;
+  height: auto;
+  margin-bottom: 8px;
+}
+
+/* Un espace a la forme d'un dossier : un onglet, une feuille qui dépasse et une face avant. */
+.space-card {
+  position: relative;
+  height: calc(100% - 18px);
+  min-height: 282px;
+  margin-top: 18px;
+  padding-top: 44px;
+  border-radius: 0 18px 18px;
+  background: linear-gradient(var(--plum) 28px, transparent 28px), var(--plum-light);
+  color: #fff;
+  text-decoration: none;
+}
+
+.space-card::before {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 46%;
+  height: 18px;
+  border-radius: 14px 14px 0 0;
+  background: var(--plum);
+  content: '';
+}
+
+.space-card::after {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  left: 14px;
+  height: 16px;
+  border-radius: 6px 6px 0 0;
+  background: #fff;
+  content: '';
+}
+
+.space-card:hover {
+  background-color: #76265f;
+}
+
+.space-card strong {
+  margin: auto 0 0;
+  font-size: 24px;
+}
+
+.space-inside {
+  margin-bottom: auto;
+  color: #f3dcea;
+}
+
+.space-open {
+  width: 100%;
+  padding: 9px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.space-card:hover .space-open {
+  background: #fff;
+  color: var(--plum);
+}
+
+.empty {
+  margin: 24px 0 0;
+  color: var(--ink-soft);
+}
+
+.today {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid #e0d2db;
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+.board-aside {
+  padding: clamp(20px, 3vw, 32px);
+  border-left: 1px solid #e0d2db;
+}
+
+.board-aside h2 {
+  margin: 0 0 20px;
+  font: 700 24px / 1.3 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+}
+
+.board-aside p {
+  margin: 0;
+  padding: 18px;
+  border: 1px solid #d9ccd5;
+  border-radius: 18px;
+  font-size: 16px;
+}
+
+/* Sans assez de largeur, « À valider » passe sous le contenu. */
+@media (max-width: 1100px) {
+  .board,
+  .board:has(.board-aside) {
+    grid-template: auto 1fr / 280px minmax(0, 1fr);
+  }
+
+  .board-side {
+    grid-row: 1 / -1;
+  }
+
+  .board-aside {
+    border-top: 1px solid #e0d2db;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .board,
+  .board:has(.board-aside) {
+    grid-template: auto / minmax(0, 1fr);
+  }
+
+  .board-side {
+    grid-row: auto;
+  }
+}
+
+/* Comptes : la liste prend la place, l'ajout d'un compte reste à droite. */
+.card-full {
+  flex: 1;
+  max-width: none;
+  padding: clamp(20px, 3vw, 40px);
+  border-radius: 0;
+}
+
+.accounts {
+  display: grid;
+  gap: 32px clamp(32px, 4vw, 64px);
+  align-items: start;
+}
+
+.accounts > * {
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .accounts:has(.invite) {
+    grid-template-columns: 1fr minmax(320px, 380px);
+  }
+
+  .invite {
+    padding-left: clamp(24px, 3vw, 40px);
+    border-left: 1px solid #e0d2db;
+  }
+}
+
+@media (min-width: 560px) {
+  .search form {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    max-width: 720px;
+  }
+
+  .account form .button {
+    justify-self: start;
+    width: auto;
+  }
+}
+
+.search {
+  margin-bottom: 20px;
+}
+
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 20px 32px;
+}
+
+.role-grid > .claim {
+  grid-column: 1 / -1;
+}
+
+/* Le prénom n'est pas une section : un trait le sépare des liens. */
+@media (min-width: 721px) {
+  .signed-in {
+    margin-left: 10px;
+    padding-left: 20px;
+    border-left: 1px solid #b98aa8;
+  }
 }

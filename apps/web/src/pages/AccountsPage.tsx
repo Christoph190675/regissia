@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { failureText, INVALID_EMAIL, looksLikeEmail, send, UNAVAILABLE } from '../api.ts'
 import { ADMIN, claimLabel, inOrder } from '../claims.ts'
 import { Field } from '../components/Field.tsx'
 import { OrganizationLabel } from '../components/OrganizationLabel.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { SubmitForm } from '../components/SubmitForm.tsx'
-import { useSession, type Organization, type Role } from '../session.tsx'
+import { useListing } from '../listing.ts'
+import { useOrganization, useSession, type Organization, type Role } from '../session.tsx'
 
 type Grant = { name: string; claims: string[] }
 type Account = {
@@ -26,65 +27,54 @@ type Listing = {
 }
 
 export function AccountsPage() {
-  const { reload } = useSession()
-  const [listing, setListing] = useState<Listing>()
-  const [failed, setFailed] = useState(false)
+  const organization = useOrganization()
   const [search, setSearch] = useState('')
-
-  const load = useCallback(
-    async () => {
-      try {
-        const response = await fetch(`/api/accounts?${new URLSearchParams({ search })}`)
-        // Session fermée ou rôle retiré entre-temps : la page change d'elle-même.
-        if (response.status === 401 || response.status === 403) return await reload()
-        if (!response.ok) return setFailed(true)
-        setListing((await response.json()) as Listing)
-        setFailed(false)
-      } catch {
-        setFailed(true)
-      }
-    },
-    [reload, search],
-  )
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const {
+    data: listing,
+    failed,
+    load,
+  } = useListing<Listing>(`/api/accounts?${new URLSearchParams({ search })}`)
 
   return (
-    <PageCard title="Comptes utilisateurs">
-      <SubmitForm
-        submitLabel="Rechercher"
-        sendingLabel="Recherche…"
-        onSubmit={async (data) => {
-          const wanted = String(data.get('search')).trim()
-          // Changer la recherche relance le chargement. La même la relance ici.
-          if (wanted === search) await load()
-          else setSearch(wanted)
-          return undefined
-        }}
-      >
-        <Field label="Nom ou e-mail" name="search" type="search" maxLength={254} />
-      </SubmitForm>
-      <div className="section" aria-live="polite">
-        {failed && <p className="notice notice-error">{UNAVAILABLE}</p>}
-        {!failed && listing?.accounts.length === 0 && <p>Aucun compte trouvé.</p>}
-        {!failed &&
-          listing?.accounts.map((account) => (
-            <AccountDetails key={account.id} account={account} roles={listing.roles} onSaved={load} />
-          ))}
-        {!failed && listing?.more && (
-          <p className="hint">Seuls les 50 premiers comptes sont affichés. Précisez votre recherche.</p>
+    <PageCard title="Comptes utilisateurs" full>
+      <div className="accounts">
+        <div>
+          <div className="search">
+            <SubmitForm
+              submitLabel="Rechercher"
+              sendingLabel="Recherche…"
+              onSubmit={async (data) => {
+                const wanted = String(data.get('search')).trim()
+                // Changer la recherche relance le chargement. La même la relance ici.
+                if (wanted === search) await load()
+                else setSearch(wanted)
+                return undefined
+              }}
+            >
+              <Field label="Nom ou e-mail" name="search" type="search" maxLength={254} />
+            </SubmitForm>
+          </div>
+          <div aria-live="polite">
+            {failed && <p className="notice notice-error">{UNAVAILABLE}</p>}
+            {!failed && listing?.accounts.length === 0 && <p>Aucun compte trouvé.</p>}
+            {!failed &&
+              listing?.accounts.map((account) => (
+                <AccountDetails key={account.id} account={account} roles={listing.roles} onSaved={load} />
+              ))}
+            {!failed && listing?.more && (
+              <p className="hint">Seuls les 50 premiers comptes sont affichés. Précisez votre recherche.</p>
+            )}
+          </div>
+        </div>
+        {listing && (listing.canInvite || listing.invitations.length > 0) && (
+          <Invitations key={organization.id} listing={listing} onChange={load} />
         )}
       </div>
-      {listing && (listing.canInvite || listing.invitations.length > 0) && (
-        <Invitations listing={listing} onChange={load} />
-      )}
     </PageCard>
   )
 }
 
-function Invitations({ listing, onChange }: { listing: Listing; onChange: () => Promise<void> }) {
+function Invitations({ listing, onChange }: { listing: Listing; onChange: () => Promise<unknown> }) {
   const [error, setError] = useState<string>()
   const [failure, setFailure] = useState<string>()
 
@@ -111,7 +101,7 @@ function Invitations({ listing, onChange }: { listing: Listing; onChange: () => 
   }
 
   return (
-    <section className="section">
+    <section className="invite">
       <h2>Ajouter un compte</h2>
       {listing.canInvite && (
         <SubmitForm submitLabel="Envoyer le lien" sendingLabel="Envoi en cours…" onSubmit={invite}>
@@ -160,7 +150,7 @@ function Invitations({ listing, onChange }: { listing: Listing; onChange: () => 
   )
 }
 
-type AccountDetailsProps = { account: Account; roles: Role[]; onSaved: () => Promise<void> }
+type AccountDetailsProps = { account: Account; roles: Role[]; onSaved: () => Promise<unknown> }
 
 function AccountDetails({ account, roles, onSaved }: AccountDetailsProps) {
   const { reload } = useSession()
@@ -190,7 +180,7 @@ function AccountDetails({ account, roles, onSaved }: AccountDetailsProps) {
   }
 
   const fields = (
-    <>
+    <div className="role-grid">
       {roles
         .filter(({ name }) => name === ADMIN)
         .map(({ name, label }) => (
@@ -214,7 +204,7 @@ function AccountDetails({ account, roles, onSaved }: AccountDetailsProps) {
               onChange={(claims) => change(role.name, claims)}
             />
           ))}
-    </>
+    </div>
   )
 
   return (

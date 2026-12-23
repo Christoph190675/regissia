@@ -10,6 +10,7 @@ import { registerInvitationRoutes } from './invitation-routes.ts'
 import { loggerOptions, type LogStream } from './logger.ts'
 import type { SendEmail } from './mailer.ts'
 import { createAuthorize, registerRoleRoutes } from './role-routes.ts'
+import { registerWorkspaceRoutes } from './workspace-routes.ts'
 
 export type AppOptions = {
   pool: pg.Pool
@@ -41,6 +42,16 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   pool.on('error', onPoolError)
   app.addHook('onClose', async () => {
     pool.off('error', onPoolError)
+  })
+
+  // À déclarer avant les routes : un groupe de routes garde celui qui existe à sa création.
+  app.setErrorHandler<Error & { statusCode?: number }>((error, request, reply) => {
+    const statusCode = error.statusCode ?? 500
+    if (statusCode < 500) return reply.code(statusCode).send({ status: 'invalid_request' })
+
+    // Le détail reste dans le journal du serveur, jamais dans la réponse.
+    request.log.error(error, 'erreur interne')
+    return reply.code(500).send({ status: 'internal_error' })
   })
 
   await app.register(helmet, {
@@ -82,6 +93,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     })
     const authorize = createAuthorize(db, accountTools.currentUser)
     registerRoleRoutes(scope, { db, authorize })
+    registerWorkspaceRoutes(scope, { db, authorize })
     registerInvitationRoutes(scope, { db, config, authorize, ...accountTools })
   })
 
@@ -98,15 +110,6 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     // Le frontend gère lui-même ses adresses, y compris la page introuvable.
     if (options.webDirectory && isPage) return reply.sendFile('index.html')
     return reply.code(404).send({ status: 'not_found' })
-  })
-
-  app.setErrorHandler<Error & { statusCode?: number }>((error, request, reply) => {
-    const statusCode = error.statusCode ?? 500
-    if (statusCode < 500) return reply.code(statusCode).send({ status: 'invalid_request' })
-
-    // Le détail reste dans le journal du serveur, jamais dans la réponse.
-    request.log.error(error, 'erreur interne')
-    return reply.code(500).send({ status: 'internal_error' })
   })
 
   return app

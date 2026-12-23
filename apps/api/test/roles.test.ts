@@ -33,7 +33,7 @@ async function createAccount(name: string, ...roles: string[]) {
     await db.insert(schema.userRole).values(roles.map((role) => ({ userId: id, role }))).onConflictDoNothing()
   }
   const response = await post('sign-in', { email, password })
-  return { id, email, cookie: String(response.headers['set-cookie']).split(';')[0]! }
+  return { id, organizationId: row!.organizationId, email, cookie: String(response.headers['set-cookie']).split(';')[0]! }
 }
 /** Place un compte dans la même organisation qu'un autre. */
 async function joinTeam(member: { id: string }, leader: { id: string }) {
@@ -43,14 +43,18 @@ async function joinTeam(member: { id: string }, leader: { id: string }) {
     .set({ organizationId: row!.organizationId })
     .where(eq(schema.user.id, member.id))
 }
-const emailsSeen = async (cookie: string, search = '') =>
-  (await list(cookie, search)).json().accounts.map((row: { email: string }) => row.email)
+const emailsSeen = async (cookie: string, search = '', organizationId?: string) =>
+  (await list(cookie, search, organizationId)).json().accounts.map((row: { email: string }) => row.email)
 const rolesIn = async (id: string) =>
   (await db.select().from(schema.userRole).where(eq(schema.userRole.userId, id)))
     .map((row) => row.role)
     .sort()
-const list = (cookie: string, search = '') =>
-  app.inject({ url: `/api/accounts?search=${encodeURIComponent(search)}`, headers: headers(cookie) })
+/** `organizationId` : organisation choisie dans l'en-tête de l'application. */
+const list = (cookie: string, search = '', organizationId?: string) =>
+  app.inject({
+    url: `/api/accounts?search=${encodeURIComponent(search)}`,
+    headers: { ...headers(cookie), ...(organizationId && { 'x-organization-id': organizationId }) },
+  })
 /** « AGENT » donne le rôle avec tous ses claims, « AGENT:READ,WRITE » avec ceux-là seulement. */
 const grant = (text: string) => {
   const [name, claims] = text.split(':')
@@ -161,7 +165,8 @@ test('SUPER_ADMIN agit partout, sans jamais être montré ni attribuable', async
   const hugo = await createAccount('hugo')
   await joinTeam(hugo, root)
 
-  expect(await emailsSeen(root.cookie)).toEqual([root.email, hugo.email, lea.email])
+  expect(await emailsSeen(root.cookie)).toEqual([root.email, hugo.email])
+  expect(await emailsSeen(root.cookie, '', lea.organizationId)).toEqual([lea.email])
   const me = await app.inject({ url: '/api/account/me', headers: headers(root.cookie) })
   for (const answer of [await list(root.cookie), await list(hugo.cookie), me]) {
     expect(answer.statusCode).toBe(200)
@@ -174,6 +179,28 @@ test('SUPER_ADMIN agit partout, sans jamais être montré ni attribuable', async
   expect(await rolesIn(root.id)).toContain('SUPER_ADMIN')
   expect(await rolesIn(lea.id)).toEqual(CREATOR)
   expect((await setRoles(root.cookie, hugo.id, ['AGENT'])).statusCode).toBe(200)
+})
+
+test('seul un SUPER_ADMIN peut choisir une autre organisation', async () => {
+  const root = await createAccount('admin', 'SUPER_ADMIN')
+  const camille = await createAccount('camille')
+  const me = async (cookie: string) =>
+    (await app.inject({ url: '/api/account/me', headers: headers(cookie) })).json().user
+  expect(await me(camille.cookie)).not.toHaveProperty('organizations')
+  expect((await me(root.cookie)).organizations).toEqual(
+    expect.arrayContaining([
+      { id: camille.organizationId, name: 'Organisation camille' },
+      { id: root.organizationId, name: 'Organisation admin' },
+    ]),
+  )
+
+  expect((await list(camille.cookie, '', root.organizationId)).statusCode).toBe(403)
+  expect((await list(camille.cookie, '', camille.organizationId)).statusCode).toBe(200)
+  expect((await list('', '', root.organizationId)).statusCode).toBe(401)
+  const unknown = '00000000-0000-7000-8000-000000000000'
+  expect((await list(root.cookie, '', unknown)).statusCode).toBe(404)
+  expect((await list(root.cookie, '', 'pas-un-id')).statusCode).toBe(404)
+  expect((await list(camille.cookie, '', unknown)).statusCode).toBe(403)
 })
 
 test('une organisation garde toujours un ADMIN', async () => {
@@ -224,7 +251,7 @@ test('refuse un rôle, un compte ou un site inconnu', async () => {
 test('la recherche trouve un compte sans exposer de donnée sensible', async () => {
   const admin = await createAccount('camille', 'SUPER_ADMIN')
   const lea = await createAccount('lea')
-  const { accounts } = (await list(admin.cookie, 'LEA@')).json()
+  const { accounts } = (await list(admin.cookie, 'LEA@', lea.organizationId)).json()
   expect(accounts).toEqual([
     {
       id: lea.id,

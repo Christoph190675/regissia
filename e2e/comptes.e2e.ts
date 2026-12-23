@@ -85,6 +85,8 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
 
   await test.step('mot de passe oublié', async () => {
     await button(page, 'Se déconnecter').click()
+    await expect(page).toHaveURL('/connexion')
+    await expect(heading(page, 'Se connecter')).toBeVisible()
     await page.getByRole('link', { name: 'Mot de passe oublié' }).click()
     await expect(heading(page, 'Mot de passe oublié')).toBeFocused()
     await page.getByLabel('E-mail').fill(address)
@@ -96,6 +98,65 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     await page.getByLabel('E-mail').fill(address)
     await page.getByLabel('Mot de passe', { exact: true }).fill(newPassword)
     await button(page, 'Se connecter').click()
+  })
+
+  let organizationId = ''
+  await test.step('espaces de travail', async () => {
+    await page.getByRole('link', { name: 'Espaces de travail' }).click()
+    await expect(heading(page, 'Espaces de travail')).toBeFocused()
+    await expect(page.getByLabel('Organisation affichée')).toHaveCount(0)
+    organizationId = (await (await page.request.get('/api/workspaces')).json()).organization.id
+
+    const link = (name: string) => page.locator('.spaces').getByRole('link', { name, exact: true })
+    const choose = async (space: string, action: string) => {
+      await button(page, `Actions sur ${space}`).click()
+      await button(page, action).click()
+    }
+    await expect(page.getByRole('heading', { name: 'Aucun espace de travail' })).toBeVisible()
+    await expectAccessible(page)
+
+    await button(page, '+ Ajouter un espace').click()
+    await expect(page.getByLabel('Nom de l’espace')).toBeFocused()
+    await page.keyboard.type('Clients')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('L’espace « Clients » est créé.')).toBeVisible()
+    await expect(link('Clients')).toBeFocused()
+
+    await button(page, 'Actions sur Clients').click()
+    await expect(button(page, 'Créer un espace enfant')).toBeFocused()
+    await expect(button(page, 'Créer un agent')).toBeDisabled()
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
+    await expect(button(page, 'Actions sur Clients')).toBeFocused()
+    await expect(button(page, 'Créer un espace enfant')).toHaveCount(0)
+    await choose('Clients', 'Créer un espace enfant')
+    await page.getByLabel('Nom de l’espace').fill('Dupont')
+    await expectAccessible(page)
+    await button(page, 'Créer l’espace').click()
+    await expect(button(page, 'Actions sur Clients')).toBeFocused()
+    await expect(page.locator('.space-card')).toHaveText(/Dupont/)
+    await expectAccessible(page)
+
+    await link('Dupont').click()
+    await expect(page.getByRole('heading', { level: 2, name: 'Dupont' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Espaces parents' })).toBeVisible()
+    await choose('Dupont', 'Modifier')
+    await page.getByLabel('Nom de l’espace').fill('Durand')
+    await page.getByLabel('Emplacement').selectOption('Aucun espace parent')
+    await expectAccessible(page)
+    await button(page, 'Enregistrer').click()
+    await expect(page.getByText('L’espace « Durand » est modifié.')).toBeVisible()
+
+    // Le navigateur garde l'espace ouvert, même après un rechargement.
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 2, name: 'Durand' })).toBeVisible()
+    await choose('Durand', 'Supprimer')
+    await expect(page.getByText('Vous ne pourrez pas revenir en arrière')).toBeFocused()
+    await expectAccessible(page)
+    await button(page, 'Supprimer définitivement').click()
+    await expect(page.getByText('L’espace « Durand » est supprimé.')).toBeVisible()
+    await expect(link('Durand')).toHaveCount(0)
+    await expect(link('Clients')).toBeVisible()
   })
 
   await test.step('ajout d’un compte à son organisation', async () => {
@@ -163,6 +224,15 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     await expect(page.getByLabel('Administrateur')).toBeChecked()
     await expect(page.getByText(/super.?admin/i)).toHaveCount(0)
     await expect(page.locator('summary').getByText('Organisation : Regissia')).toBeVisible()
+    await expectAccessible(page)
+
+    // Le sélecteur ouvre l'ancienne organisation, et le choix résiste à un rechargement.
+    await page.getByLabel('Organisation affichée').selectOption(organizationId)
+    await expect(page.getByText('Aucun compte trouvé.')).toBeVisible()
+    await page.getByRole('link', { name: 'Espaces de travail' }).click()
+    await expect(page.getByText(`Id : ${organizationId}`)).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 2, name: 'Clients' })).toBeVisible()
     await expectAccessible(page)
   })
 
