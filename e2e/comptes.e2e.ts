@@ -32,6 +32,7 @@ const publicPages = [
   '/verifier-email',
   '/mot-de-passe-oublie',
   '/nouveau-mot-de-passe#token=essai',
+  '/invitation#token=essai',
   '/conditions',
   '/confidentialite',
   '/nulle-part',
@@ -47,7 +48,7 @@ test('les pages publiques sont accessibles', async ({ page }) => {
   }
 })
 
-test('un compte, de sa création à sa suppression', async ({ page }) => {
+test('un compte, de sa création à sa suppression', async ({ page, browser }) => {
   const address = `e2e-${randomUUID()}@example.com`
   const password = `phrase de passe ${randomUUID()}`
   const newPassword = `autre phrase ${randomUUID()}`
@@ -97,11 +98,45 @@ test('un compte, de sa création à sa suppression', async ({ page }) => {
     await button(page, 'Se connecter').click()
   })
 
+  await test.step('ajout d’un compte à son organisation', async () => {
+    const invited = `e2e-${randomUUID()}@example.com`
+    await page.getByRole('link', { name: 'Comptes' }).click()
+    await page.getByLabel('E-mail de la personne').fill(invited)
+    await button(page, 'Envoyer le lien').click()
+    await expect(page.getByText(`Un e-mail vient de partir vers ${invited}.`)).toBeVisible()
+    await expectAccessible(page)
+
+    const guest = await (await browser.newContext()).newPage()
+    await guest.goto(await linkFor(invited, 'Activez votre compte Regissia'))
+    await expect(guest.getByText('Fleurs de Camille')).toBeVisible()
+    await expectAccessible(guest)
+    await guest.getByLabel('Prénom').fill('Léa')
+    await guest.getByLabel('Mot de passe', { exact: true }).fill(password)
+    await guest.getByRole('checkbox').check()
+    await button(guest, 'Activer mon compte').click()
+    await guest.getByRole('link', { name: 'Se connecter' }).click()
+    await guest.getByLabel('E-mail').fill(invited)
+    await guest.getByLabel('Mot de passe', { exact: true }).fill(password)
+    await button(guest, 'Se connecter').click()
+    await expect(heading(guest, 'Bonjour Léa')).toBeVisible()
+    await expect(guest.getByRole('link', { name: 'Comptes' })).toHaveCount(0)
+    await guest.context().close()
+
+    await page.reload()
+    await expect(page.getByText(invited)).toBeVisible()
+  })
+
   await test.step('rôles, une fois SUPER_ADMIN', async () => {
     await expect(button(page, 'Se déconnecter')).toBeVisible()
-    expect(await (await page.request.get('/api/accounts')).json()).toMatchObject({ accounts: [{ email: address }] })
-    execSync(`npm run super-admin -- ${address}`, { cwd: '..' })
-    await page.reload()
+    expect(await (await page.request.get('/api/accounts')).json()).toMatchObject({ canInvite: true, invitations: [] })
+    try {
+      execSync(`npm run super-admin -- ${address}`, { cwd: '..', stdio: 'pipe' })
+    } catch (error) {
+      // Sur un PC, « regissia » est souvent déjà prise par votre compte : étape sautée.
+      if (!process.env.CI && String(error).includes('déjà son compte')) return
+      throw error
+    }
+    await page.goto('/')
     await page.getByRole('link', { name: 'Comptes' }).click()
     await expect(heading(page, 'Comptes utilisateurs')).toBeFocused()
     await page.getByLabel('Nom ou e-mail').fill(address)
@@ -109,7 +144,7 @@ test('un compte, de sa création à sa suppression', async ({ page }) => {
     await expect(page.locator('details')).toHaveCount(1)
     await page.locator('summary').click()
     await expect(page.getByLabel('Super administrateur')).toBeChecked()
-    await expect(page.locator('summary').getByText('regissia', { exact: true })).toBeVisible()
+    await expect(page.locator('summary').getByText('Organisation : regissia')).toBeVisible()
     await expectAccessible(page)
   })
 

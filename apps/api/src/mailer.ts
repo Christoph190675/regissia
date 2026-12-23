@@ -93,3 +93,24 @@ export function accountDeletedEmail(to: string): Email {
     note: 'Vous ne recevrez plus d’e-mail de notre part. Merci d’avoir essayé Regissia.',
   })
 }
+
+// Le nom de l'organisation n'apparaît pas non plus : il est choisi librement.
+export function invitationEmail(to: string, appUrl: string, token: string): Email {
+  return layout({
+    to,
+    subject: 'Activez votre compte Regissia',
+    intro: 'Une organisation vous a ajouté un compte sur Regissia. Ouvrez le lien pour voir laquelle et choisir votre mot de passe.',
+    link: { label: 'Activer mon compte', url: `${appUrl}/invitation#token=${token}` },
+    note: 'Ce lien est valable 7 jours et ne sert qu’une fois. Si vous n’attendiez pas ce message, ignorez-le : aucun compte ne sera créé.',
+  })
+}
+
+export function invitedExistingAccountEmail(to: string, appUrl: string): Email {
+  return layout({
+    to,
+    subject: 'Vous avez déjà un compte Regissia',
+    intro: 'Une organisation a voulu vous ajouter un compte avec cette adresse. Vous en avez déjà un, et un compte n’appartient qu’à une seule organisation.',
+    link: { label: 'Se connecter', url: `${appUrl}/connexion` },
+    note: 'Rien n’a changé sur votre compte. Pour rejoindre cette organisation, demandez-lui d’utiliser une autre adresse.',
+  })
+}

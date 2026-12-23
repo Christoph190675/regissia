@@ -25,8 +25,12 @@ export async function claimsOf(db: Pick<Database, 'selectDistinct'>, userId: str
   return rows.map((row) => row.permission)
 }
 
-export async function giveDefaultRoles(db: Database, userId: string): Promise<void> {
-  const defaults = await db.select({ name: role.name }).from(role).where(eq(role.isDefault, true))
+export async function giveDefaultRoles(
+  db: Pick<Database, 'select' | 'insert'>,
+  userId: string,
+  given: typeof role.isDefault | typeof role.isInvitedDefault = role.isDefault,
+): Promise<void> {
+  const defaults = await db.select({ name: role.name }).from(role).where(eq(given, true))
   if (defaults.length === 0) return
   await db.insert(userRole).values(defaults.map(({ name }) => ({ userId, role: name })))
 }

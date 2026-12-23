@@ -4,10 +4,12 @@ import { UNAVAILABLE } from './api.ts'
 import { PageCard } from './components/PageCard.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 
+export type Organization = { id: string; name: string }
+
 export type User = {
   name: string
   email: string
-  organization: string
+  organization: Organization
   /** Droits, écrits « FONCTIONNALITÉ:CLAIM », comme « ACCOUNT:READ ». */
   claims: string[]
 }

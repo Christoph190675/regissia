@@ -50,6 +50,13 @@
       "when": 1798055799095,
       "tag": "0006_tenants",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798056238807,
+      "tag": "0007_invitations",
+      "breakpoints": true
     }
   ]
 }

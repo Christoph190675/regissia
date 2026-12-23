@@ -9,6 +9,8 @@ export type ApiResult =
   | 'sign_in_blocked'
   | 'signed_out'
   | 'forbidden'
+  | 'already_member'
+  | 'account_exists'
   | 'not_found'
   | 'too_many_requests'
   | 'unavailable'
@@ -23,6 +25,8 @@ const known = new Set<string>([
   'sign_in_blocked',
   'signed_out',
   'forbidden',
+  'already_member',
+  'account_exists',
   'not_found',
   'too_many_requests',
 ])
@@ -31,12 +35,11 @@ export const postAccount = (action: string, body: object) =>
   send('POST', `/api/account/${action}`, body)
 
 /** Envoie une demande au backend. Ne lève jamais d'erreur : une panne donne « unavailable ». */
-export async function send(method: 'POST' | 'PUT', url: string, body: object): Promise<ApiResult> {
+export async function send(method: 'POST' | 'PUT' | 'DELETE', url: string, body?: object): Promise<ApiResult> {
   try {
     const response = await fetch(url, {
       method,
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+      ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     })
     if (response.ok) return 'ok'
     const { status } = (await response.json()) as { status?: string }

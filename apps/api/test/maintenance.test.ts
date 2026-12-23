@@ -23,7 +23,7 @@ beforeEach(async () => {
 afterAll(() => pool.end())
 
 test('le ménage efface ce qui a expiré et garde le reste', async () => {
-  const { id: userId } = await insertUser(db, 'c@example.com')
+  const { id: userId, organizationId } = await insertUser(db, 'c@example.com')
   await db.insert(schema.organization).values([
     // Identifiant uuidv7 daté de 2020, sans aucun compte.
     { id: '016f5e66-e800-7000-8000-000000000000', name: 'abandonnée' },
@@ -36,6 +36,10 @@ test('le ménage efface ce qui a expiré et garde le reste', async () => {
   await db.insert(verification).values([
     { identifier: 'ancien', value: userId, expiresAt: fromNow(-1_000) },
     { identifier: 'actuel', value: userId, expiresAt: fromNow(HOUR) },
+  ])
+  await db.insert(schema.invitation).values([
+    { organizationId, email: 'a@example.com', tokenHash: 'ancien', expiresAt: fromNow(-1_000) },
+    { organizationId, email: 'b@example.com', tokenHash: 'actuel', expiresAt: fromNow(HOUR) },
   ])
   await db.insert(securityEvent).values([
     { userId, type: 'ancien', createdAt: fromNow(-190 * DAY) },
@@ -63,8 +67,9 @@ test('le ménage efface ce qui a expiré et garde le reste', async () => {
     ...(await db.select({ name: signInAttempt.emailHash }).from(signInAttempt)),
     ...(await db.select({ name: emailQuota.emailHash }).from(emailQuota)),
     ...(await db.select({ name: rateLimit.key }).from(rateLimit)),
+    ...(await db.select({ name: schema.invitation.tokenHash }).from(schema.invitation)),
   ]
-  expect(remaining.map(({ name }) => name)).toEqual(Array(6).fill('actuel'))
+  expect(remaining.map(({ name }) => name)).toEqual(Array(7).fill('actuel'))
   expect(await db.$count(user)).toBe(1)
   const organizations = await db.select().from(schema.organization)
   expect(organizations.map(({ name }) => name).sort()).toEqual(['Fleurs', 'inscription en cours', 'regissia'])

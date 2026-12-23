@@ -4,6 +4,7 @@ import { AccountPage } from './pages/AccountPage.tsx'
 import { AccountsPage } from './pages/AccountsPage.tsx'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
+import { InvitationPage } from './pages/InvitationPage.tsx'
 import { LegalPage } from './pages/LegalPage.tsx'
 import { NewPasswordPage } from './pages/NewPasswordPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
@@ -29,6 +30,7 @@ export function App() {
             <Route path="inscription" element={<SignUpPage />} />
           </Route>
           <Route path="verifier-email" element={<VerifyEmailPage />} />
+          <Route path="invitation" element={<InvitationPage />} />
           <Route path="mot-de-passe-oublie" element={<ForgotPasswordPage />} />
           <Route path="nouveau-mot-de-passe" element={<NewPasswordPage />} />
           <Route path="conditions" element={<LegalPage title="Conditions d’utilisation" />} />

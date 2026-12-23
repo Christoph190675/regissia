@@ -353,3 +353,32 @@ a {
   margin: 2px 0 0;
   accent-color: var(--plum);
 }
+
+.organization {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.section h3 {
+  margin: 24px 0 8px;
+  font-size: 18px;
+}
+
+.invitations {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invitations li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.invitations .hint {
+  display: block;
+}

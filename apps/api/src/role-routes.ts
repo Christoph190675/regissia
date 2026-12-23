@@ -2,13 +2,14 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Database } from './database.ts'
 import { canAssign, changeRoles, claimsOf, listRoles, rolesOf, SUPER_ADMIN, type Permission } from './roles.ts'
-import { organizationOf } from './organizations.ts'
+import { listInvitations } from './invitations.ts'
+import { isReservedName, organizationOf } from './organizations.ts'
 import { organization, user, userRole } from './schema.ts'
 
 export type SignedIn = { id: string; name: string; email: string }
 export type CurrentUser = (request: FastifyRequest, reply: FastifyReply) => Promise<SignedIn | undefined>
 
-type Options = { db: Database; currentUser: CurrentUser }
+export type Authorize = ReturnType<typeof createAuthorize>
 
 const PAGE_SIZE = 50
 
@@ -38,7 +39,7 @@ const rolesSchema = {
  * `tenantId`, absent seulement pour un SUPER_ADMIN, qui voit toutes les organisations.
  * Sans résultat, la réponse de refus est déjà partie.
  */
-export function createAuthorize({ db, currentUser }: Options) {
+export function createAuthorize(db: Database, currentUser: CurrentUser) {
   return async (request: FastifyRequest, reply: FastifyReply, permission: Permission) => {
     const signedIn = await currentUser(request, reply)
     if (!signedIn) {
@@ -53,14 +54,21 @@ export function createAuthorize({ db, currentUser }: Options) {
     const roles = await rolesOf(db, signedIn.id)
     const tenant = await organizationOf(db, signedIn.id)
     if (!tenant) throw new Error('Compte sans organisation')
-    return { ...signedIn, claims, roles, tenantId: roles.includes(SUPER_ADMIN) ? undefined : tenant.id }
+    return {
+      ...signedIn,
+      claims,
+      roles,
+      organization: tenant,
+      tenantId: roles.includes(SUPER_ADMIN) ? undefined : tenant.id,
+    }
   }
 }
 
 /** Gestion des comptes des autres. « Mon compte » reste dans accounts.ts, ouvert à tous. */
-export function registerRoleRoutes(app: FastifyInstance, options: Options) {
-  const { db } = options
-  const authorize = createAuthorize(options)
+export function registerRoleRoutes(
+  app: FastifyInstance,
+  { db, authorize }: { db: Database; authorize: Authorize },
+) {
 
   app.get<{ Querystring: { search: string } }>(
     '/api/accounts',
@@ -71,7 +79,7 @@ export function registerRoleRoutes(app: FastifyInstance, options: Options) {
 
       const search = request.query.search.trim().toLowerCase()
       const found = await db
-        .select({ id: user.id, name: user.name, email: user.email, organization: organization.name })
+        .select({ id: user.id, name: user.name, email: user.email, organization })
         .from(user)
         .innerJoin(organization, eq(organization.id, user.organizationId))
         .where(
@@ -96,6 +104,11 @@ export function registerRoleRoutes(app: FastifyInstance, options: Options) {
       return {
         status: 'ok',
         more: found.length > PAGE_SIZE,
+        // « regissia » est réservée à un seul compte : on n'y ajoute personne.
+        canInvite:
+          actor.claims.includes('ACCOUNT:CREATE' satisfies Permission) &&
+          !isReservedName(actor.organization.name),
+        invitations: await listInvitations(db, actor.organization.id),
         roles: roles.map((details) => ({
           name: details.name,
           label: details.label,

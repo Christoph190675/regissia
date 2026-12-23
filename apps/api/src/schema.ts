@@ -168,8 +168,10 @@ export const role = pgTable('role', {
   label: text('label').notNull(),
   /** Vide pour SUPER_ADMIN, qui couvre toutes les fonctionnalités. */
   feature: text('feature'),
-  /** Donné automatiquement à chaque nouveau compte. */
+  /** Donné à un compte qui s'inscrit et crée son organisation. */
   isDefault: boolean('is_default').notNull().default(false),
+  /** Donné à un compte ajouté par une organisation existante. */
+  isInvitedDefault: boolean('is_invited_default').notNull().default(false),
 })
 
 export const roleClaim = pgTable(
@@ -194,4 +196,25 @@ export const userRole = pgTable(
       .references(() => role.name, { onDelete: 'cascade', onUpdate: 'cascade' }),
   },
   (table) => [primaryKey({ columns: [table.userId, table.role] }), index().on(table.role)],
+)
+
+/** Compte en attente : il n'est créé que lorsque la personne ouvre son lien. */
+export const invitation = pgTable(
+  'invitation',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    /** Empreinte du jeton. Le jeton lui-même n'est que dans l'e-mail. */
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: date('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique().on(table.organizationId, table.email),
+    index().on(table.expiresAt),
+    check('invitation_email_lowercase', sql`${table.email} = lower(${table.email})`),
+  ],
 )

@@ -72,7 +72,7 @@ test('un nouveau compte a les trois rôles, et rien de plus', async () => {
   expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'AGENT', 'WORKSPACE'])
   const me = await app.inject({ url: '/api/account/me', headers: headers(camille.cookie) })
   expect(me.json().user.claims).toEqual([...all('ACCOUNT'), ...all('AGENT'), ...all('WORKSPACE')])
-  expect(me.json().user.organization).toBe('Organisation camille')
+  expect(me.json().user.organization).toEqual({ id: expect.any(String), name: 'Organisation camille' })
   expect((await setRoles(camille.cookie, camille.id, ['SUPER_ADMIN'])).statusCode).toBe(403)
   expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'AGENT', 'WORKSPACE'])
 })
@@ -199,7 +199,7 @@ test('la recherche trouve un compte sans exposer de donnée sensible', async () 
       id: lea.id,
       name: 'lea',
       email: lea.email,
-      organization: 'Organisation lea',
+      organization: { id: expect.any(String), name: 'Organisation lea' },
       roles: expect.arrayContaining(['ACCOUNT', 'AGENT', 'WORKSPACE']),
       editable: true,
     },

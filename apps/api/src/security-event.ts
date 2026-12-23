@@ -10,6 +10,7 @@ export type SecurityEventType =
   | 'password_reset'
   | 'password_changed'
   | 'roles_changed'
+  | 'account_invited'
 
 type EventDetails = { ipAddress?: string | null; userAgent?: string | null; actorId?: string }
 

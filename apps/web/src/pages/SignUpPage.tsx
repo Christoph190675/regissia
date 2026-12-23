@@ -5,6 +5,7 @@ import { Field } from '../components/Field.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { PasswordField } from '../components/PasswordField.tsx'
 import { SubmitForm } from '../components/SubmitForm.tsx'
+import { TERMS_REQUIRED, TermsField } from '../components/TermsField.tsx'
 import { PASSWORD_HINT, PASSWORD_LEAKED, passwordProblem } from '../password.ts'
 
 type Errors = Partial<Record<'name' | 'organizationName' | 'email' | 'password' | 'acceptTerms', string>>
@@ -24,7 +25,7 @@ function validate(values: Values) {
   if (!looksLikeEmail(values.email)) errors.email = INVALID_EMAIL
   const problem = passwordProblem(values.password)
   if (problem) errors.password = problem
-  if (!values.acceptTerms) errors.acceptTerms = 'Acceptez les conditions pour créer un compte.'
+  if (!values.acceptTerms) errors.acceptTerms = TERMS_REQUIRED
   return errors
 }
 
@@ -85,28 +86,7 @@ export function SignUpPage() {
           hint={PASSWORD_HINT}
           error={errors.password}
         />
-        <div className="field">
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              name="acceptTerms"
-              aria-invalid={errors.acceptTerms ? true : undefined}
-              aria-describedby={errors.acceptTerms ? 'conditions-erreur' : undefined}
-            />
-            <span>
-              J’accepte les{' '}
-              <Link to="/conditions" target="_blank">
-                conditions d’utilisation (nouvel onglet)
-              </Link>
-              .
-            </span>
-          </label>
-          {errors.acceptTerms && (
-            <p id="conditions-erreur" className="error">
-              {errors.acceptTerms}
-            </p>
-          )}
-        </div>
+        <TermsField error={errors.acceptTerms} />
       </SubmitForm>
       <p className="after-form">
         Déjà un compte ? <Link to="/connexion">Se connecter</Link>

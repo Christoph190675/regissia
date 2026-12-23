@@ -17,13 +17,16 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
       if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
-      const user = { name: 'Camille', email: 'camille@example.com', organization: 'Fleurs', claims }
+      const user = { name: 'Camille', email: 'camille@example.com', organization: { id: 'org-1', name: 'Fleurs' }, claims }
       return Response.json({ status: 'ok', user })
     }
     if (url.startsWith('/api/accounts?')) return Response.json(listing)
     if (reply.code === 200 && url.endsWith('/sign-in')) signedIn = true
     if (reply.code === 200 && url.endsWith('/sign-out')) signedIn = false
-    calls.push({ url, body: JSON.parse(String(init.body)) })
+    if (url === '/api/account/open-invitation' && reply.code === 200) {
+      return Response.json({ status: 'ok', invitation: { email: 'lea@example.com', organization: 'Fleurs' } })
+    }
+    calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : init.method })
     return Response.json({ status: reply.status }, { status: reply.code })
   })
 })
@@ -34,13 +37,15 @@ afterEach(() => {
 
 const listing = {
   more: false,
+  canInvite: true,
+  invitations: [{ id: '9', email: 'hugo@example.com', expiresAt: '2027-01-05T12:00:00Z' }],
   roles: [
     { name: 'ACCOUNT', label: 'Comptes utilisateurs', claims: ['READ', 'WRITE'], assignable: true },
     { name: 'AGENT', label: 'Agents', claims: ['READ'], assignable: true },
     { name: 'SUPER_ADMIN', label: 'Super administrateur', claims: [], assignable: false },
   ],
   accounts: [
-    { id: '1', name: 'Léa', email: 'lea@example.com', organization: 'Fleurs', roles: ['AGENT', 'SUPER_ADMIN'], editable: true },
+    { id: '1', name: 'Léa', email: 'lea@example.com', organization: { id: 'org-1', name: 'Fleurs' }, roles: ['AGENT', 'SUPER_ADMIN'], editable: true },
   ],
 }
 
@@ -256,4 +261,51 @@ test('changer les rôles d’un compte garde ceux que l’on ne peut pas modifie
   expect(calls).toEqual([
     { url: '/api/accounts/1/roles', body: { roles: ['ACCOUNT', 'SUPER_ADMIN'] } },
   ])
+})
+
+test('ajouter un compte ne demande qu’un e-mail, et peut s’annuler', async () => {
+  signedIn = true
+  claims = ['ACCOUNT:READ', 'ACCOUNT:CREATE']
+  open('/comptes')
+  const field = await screen.findByLabelText('E-mail de la personne')
+  expect(screen.getByText(/Id : org-1/)).toBeDefined()
+  fireEvent.change(field, { target: { value: 'zoe' } })
+  click('Envoyer le lien')
+  expect(await screen.findByText(/adresse e-mail complète/)).toBeDefined()
+  expect(calls).toEqual([])
+
+  fireEvent.change(field, { target: { value: 'zoe@example.com' } })
+  click('Envoyer le lien')
+  expect(await screen.findByText('Un e-mail vient de partir vers zoe@example.com.')).toBeDefined()
+  click('Annuler l’ajout de hugo@example.com')
+  await waitFor(() =>
+    expect(calls).toEqual([
+      { url: '/api/invitations', body: { email: 'zoe@example.com' } },
+      { url: '/api/invitations/9', body: 'DELETE' },
+    ]),
+  )
+})
+
+test('la personne invitée voit l’organisation et active son compte', async () => {
+  open('/invitation#token=abc')
+  expect(await screen.findByText('Fleurs')).toBeDefined()
+  click('Activer mon compte')
+  expect(await screen.findByText('Indiquez votre prénom.')).toBeDefined()
+  fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: 'Léa' } })
+  fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'une phrase assez longue' } })
+  fireEvent.click(screen.getByRole('checkbox'))
+  click('Activer mon compte')
+  expect(await screen.findByRole('heading', { name: 'Votre compte est prêt' })).toBeDefined()
+  expect(calls).toEqual([
+    {
+      url: '/api/account/accept-invitation',
+      body: { token: 'abc', name: 'Léa', password: 'une phrase assez longue', acceptTerms: true },
+    },
+  ])
+})
+
+test('une invitation expirée explique quoi faire', async () => {
+  reply = { code: 400, status: 'invalid_link' }
+  open('/invitation#token=abc')
+  expect(await screen.findByRole('heading', { name: 'Ce lien n’est plus valable' })).toBeDefined()
 })

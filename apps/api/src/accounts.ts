@@ -23,16 +23,15 @@ export type AccountOptions = {
 
 const EMAILS_PER_HOUR = 5
 
-const email = { type: 'string', format: 'email', maxLength: 254 } as const
-
-const name = { type: 'string', maxLength: 80, pattern: '\\S' } as const
-const newPassword = {
+export const email = { type: 'string', format: 'email', maxLength: 254 } as const
+export const name = { type: 'string', maxLength: 80, pattern: '\\S' } as const
+export const newPassword = {
   type: 'string',
   minLength: PASSWORD_MIN_LENGTH,
   maxLength: PASSWORD_MAX_LENGTH,
 } as const
 const currentPassword = { type: 'string', minLength: 1, maxLength: PASSWORD_MAX_LENGTH } as const
-const token = { type: 'string', minLength: 1, maxLength: 2_000 } as const
+export const token = { type: 'string', minLength: 1, maxLength: 2_000 } as const
 
 const signUpSchema = {
   type: 'object',
@@ -83,8 +82,7 @@ const deleteSchema = {
 } as const
 
 // Seules les actions déclarées ici sont accessibles. Les autres adresses
-// de Better Auth ne sont pas exposées. Renvoie de quoi reconnaître la personne
-// connectée, pour les autres routes.
+// de Better Auth ne sont pas exposées. Renvoie les outils utiles aux autres routes.
 export function registerAccountRoutes(app: FastifyInstance, options: AccountOptions) {
   const { auth, db, config } = options
 
@@ -127,9 +125,9 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     return response
   }
 
-  /** Compte les demandes pour une adresse, qu'un compte existe ou non. */
-  async function takeEmailQuota(address: string): Promise<boolean> {
-    const emailHash = hashEmail(address, config.authSecret)
+  /** Compte les demandes d'e-mail par heure pour une adresse, qu'un compte existe ou non. */
+  async function takeEmailQuota(key: string, perHour = EMAILS_PER_HOUR): Promise<boolean> {
+    const emailHash = hashEmail(key, config.authSecret)
     const expired = sql`${emailQuota.windowStart} < now() - interval '1 hour'`
     const [row] = await db
       .insert(emailQuota)
@@ -142,7 +140,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
         },
       })
       .returning({ sent: emailQuota.sent })
-    return row!.sent <= EMAILS_PER_HOUR
+    return row!.sent <= perHour
   }
 
   function toReply(request: FastifyRequest, response: Response, failure: string) {
@@ -288,7 +286,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     const signedIn = await currentUser(request, reply)
     if (!signedIn) return reply.code(401).send({ status: 'signed_out' })
     const claims = await claimsOf(db, signedIn.id)
-    const organization = (await organizationOf(db, signedIn.id))?.name
+    const organization = await organizationOf(db, signedIn.id)
     return {
       status: 'ok',
       user: { name: signedIn.name, email: signedIn.email, organization, claims },
@@ -399,5 +397,5 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     },
   )
 
-  return { currentUser }
+  return { currentUser, isLeaked, takeEmailQuota, sendLater }
 }

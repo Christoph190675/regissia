@@ -2,6 +2,7 @@ import { and, lt, notExists, eq, sql } from 'drizzle-orm'
 import type { Database } from './database.ts'
 import {
   emailQuota,
+  invitation,
   organization,
   rateLimit,
   securityEvent,
@@ -19,6 +20,7 @@ export async function purgeExpired(db: Database): Promise<void> {
   const yesterday = sql`now() - interval '1 day'`
   await db.delete(session).where(lt(session.expiresAt, now))
   await db.delete(verification).where(lt(verification.expiresAt, now))
+  await db.delete(invitation).where(lt(invitation.expiresAt, now))
   await db.delete(securityEvent).where(lt(securityEvent.createdAt, sql`now() - interval '6 months'`))
   // Reste d'une inscription interrompue. L'âge est lu dans l'identifiant (uuidv7).
   await db.delete(organization).where(

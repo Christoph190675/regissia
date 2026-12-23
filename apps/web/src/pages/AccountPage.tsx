@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { failureText, postAccount, type ApiResult } from '../api.ts'
 import { Field } from '../components/Field.tsx'
+import { OrganizationLabel } from '../components/OrganizationLabel.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { PasswordField } from '../components/PasswordField.tsx'
 import { SubmitForm, type Notice } from '../components/SubmitForm.tsx'
@@ -15,8 +16,7 @@ export function AccountPage() {
     <PageCard title="Mon compte">
       <p className="address">
         {user.email}
-        <br />
-        Organisation : {user.organization}
+        <OrganizationLabel organization={user.organization} />
       </p>
       <NameSection name={user.name} />
       <PasswordSection />

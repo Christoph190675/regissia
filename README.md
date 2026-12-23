@@ -43,6 +43,8 @@ Chaque compte appartient à une ligne de la table `organization`, dont l'`id` se
 
 Un claim ne vaut que dans l'organisation du compte, sauf pour `SUPER_ADMIN`. Chaque nouvelle route doit filtrer ses données avec le `tenantId` renvoyé par `createAuthorize`.
 
+Un compte avec le claim `CREATE` du rôle `ACCOUNT` peut ajouter quelqu'un à son organisation : la personne reçoit un lien valable 7 jours, choisit son mot de passe, et obtient les rôles marqués `is_invited_default` dans la table `role`. Les ajouts en attente sont dans la table `invitation`.
+
 ## Rôles et claims
 
 Un rôle est un ensemble de claims (`READ`, `WRITE`, `CREATE`, `DELETE`, `EXPORT`, `IMPORT`) sur une fonctionnalité. Tout est en base de données :
