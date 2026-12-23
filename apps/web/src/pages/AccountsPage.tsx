@@ -6,13 +6,14 @@ import { PageCard } from '../components/PageCard.tsx'
 import { SubmitForm } from '../components/SubmitForm.tsx'
 import { useSession, type Organization } from '../session.tsx'
 
-type Role = { name: string; label: string; claims: string[]; assignable: boolean }
+type Role = { name: string; label: string; claims: string[] }
+type Grant = { name: string; claims: string[] }
 type Account = {
   id: string
   name: string
   email: string
   organization: Organization
-  roles: string[]
+  roles: Grant[]
   editable: boolean
 }
 type Invitation = { id: string; email: string; expiresAt: string }
@@ -24,19 +25,19 @@ type Listing = {
   invitations: Invitation[]
 }
 
-const claimLabels: Record<string, string> = {
-  READ: 'consulter',
-  WRITE: 'modifier',
-  CREATE: 'créer',
-  DELETE: 'supprimer',
-  EXPORT: 'exporter',
-  IMPORT: 'importer',
-}
+const ADMIN = 'ADMIN'
 
-function describe({ name, claims }: Role): string {
-  if (name === 'SUPER_ADMIN') return 'Tous les rôles et tous leurs droits'
-  return claims.map((claim) => claimLabels[claim] ?? claim).join(', ') || 'Aucun droit'
+const claimLabels: Record<string, string> = {
+  READ: 'Consulter',
+  WRITE: 'Modifier',
+  CREATE: 'Créer',
+  DELETE: 'Supprimer',
+  EXPORT: 'Exporter',
+  IMPORT: 'Importer',
 }
+const claimOrder = Object.keys(claimLabels)
+const inOrder = (claims: string[]) =>
+  [...claims].sort((a, b) => claimOrder.indexOf(a) - claimOrder.indexOf(b))
 
 export function AccountsPage() {
   const { reload } = useSession()
@@ -84,7 +85,7 @@ export function AccountsPage() {
         {!failed && listing?.accounts.length === 0 && <p>Aucun compte trouvé.</p>}
         {!failed &&
           listing?.accounts.map((account) => (
-            <AccountDetails key={account.id} account={account} roles={listing.roles} />
+            <AccountDetails key={account.id} account={account} roles={listing.roles} onSaved={load} />
           ))}
         {!failed && listing?.more && (
           <p className="hint">Seuls les 50 premiers comptes sont affichés. Précisez votre recherche.</p>
@@ -134,7 +135,7 @@ function Invitations({ listing, onChange }: { listing: Listing; onChange: () => 
             type="email"
             autoComplete="off"
             maxLength={254}
-            hint="Elle recevra un lien valable 7 jours pour activer son compte dans votre organisation. Une adresse qui a déjà un compte Regissia ne peut pas être ajoutée."
+            hint="Elle recevra un lien valable 7 jours pour activer son compte. Un administrateur lui donnera ensuite ses droits. Une adresse qui a déjà un compte Regissia ne peut pas être ajoutée."
             error={error}
           />
         </SubmitForm>
@@ -173,62 +174,124 @@ function Invitations({ listing, onChange }: { listing: Listing; onChange: () => 
   )
 }
 
-function AccountDetails({ account, roles }: { account: Account; roles: Role[] }) {
-  const { reload } = useSession()
+type AccountDetailsProps = { account: Account; roles: Role[]; onSaved: () => Promise<void> }
 
-  async function submit(data: FormData) {
-    // Une case verrouillée n'est pas envoyée par le formulaire : on garde sa valeur.
-    const wanted = roles.filter(({ name, assignable }) =>
-      assignable ? data.has(name) : account.roles.includes(name),
-    )
+function AccountDetails({ account, roles, onSaved }: AccountDetailsProps) {
+  const { reload } = useSession()
+  // Claims cochés pour chaque rôle. ADMIN n'en a pas : sa présence suffit.
+  const [granted, setGranted] = useState<Record<string, string[]>>(() =>
+    Object.fromEntries(account.roles.map(({ name, claims }) => [name, claims])),
+  )
+  const isAdmin = ADMIN in granted
+  const change = (name: string, claims: string[]) => setGranted({ ...granted, [name]: claims })
+
+  function toggleAdmin() {
+    const { [ADMIN]: removed, ...others } = granted
+    setGranted(removed ? others : { ...granted, [ADMIN]: [] })
+  }
+
+  async function submit() {
     const result = await send('PUT', `/api/accounts/${account.id}/roles`, {
-      roles: wanted.map(({ name }) => name),
+      roles: Object.entries(granted).map(([name, claims]) => ({ name, claims })),
     })
     if (result === 'signed_out') {
       await reload()
       return undefined
     }
     if (result !== 'ok') return { ok: false, text: failureText(result) }
-    return { ok: true, text: 'Les rôles sont enregistrés.' }
+    await onSaved()
+    return { ok: true, text: 'Les droits sont enregistrés.' }
   }
 
   const fields = (
-    <fieldset className="roles">
-      <legend>Rôles</legend>
-      {roles.map((role) => (
-        <label key={role.name} className="role">
-          <input
-            type="checkbox"
-            name={role.name}
-            defaultChecked={account.roles.includes(role.name)}
-            disabled={!account.editable || !role.assignable}
-          />
-          <span>
-            {role.label}
-            <span className="hint">{describe(role)}</span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
+    <>
+      {roles
+        .filter(({ name }) => name === ADMIN)
+        .map(({ name, label }) => (
+          <label key={name} className="claim">
+            <input type="checkbox" checked={isAdmin} disabled={!account.editable} onChange={toggleAdmin} />
+            <span>
+              {label}
+              <span className="hint">Tous les droits dans son organisation</span>
+            </span>
+          </label>
+        ))}
+      {!isAdmin &&
+        roles
+          .filter(({ name }) => name !== ADMIN)
+          .map((role) => (
+            <RoleClaims
+              key={role.name}
+              role={role}
+              granted={granted[role.name] ?? []}
+              editable={account.editable}
+              onChange={(claims) => change(role.name, claims)}
+            />
+          ))}
+    </>
   )
 
   return (
     <details className="account">
       <summary>
         {account.name}
+        {account.roles.length === 0 && <span className="badge">Sans droits</span>}
         <span className="hint">{account.email}</span>
         <OrganizationLabel organization={account.organization} />
       </summary>
       {account.editable ? (
-        <SubmitForm submitLabel="Enregistrer les rôles" sendingLabel="Enregistrement…" onSubmit={submit}>
+        <SubmitForm submitLabel="Enregistrer les droits" sendingLabel="Enregistrement…" onSubmit={submit}>
           {fields}
         </SubmitForm>
       ) : (
         <>
           {fields}
-          <p className="hint">Vous ne pouvez pas changer les rôles de ce compte.</p>
+          <p className="hint">Vous ne pouvez pas changer les droits de ce compte.</p>
         </>
       )}
     </details>
+  )
+}
+
+type RoleClaimsProps = {
+  role: Role
+  granted: string[]
+  editable: boolean
+  onChange: (claims: string[]) => void
+}
+
+function RoleClaims({ role, granted, editable, onChange }: RoleClaimsProps) {
+  const complete = role.claims.every((claim) => granted.includes(claim))
+  return (
+    <fieldset className="role">
+      <legend>{role.label}</legend>
+      <div className="claims">
+        {inOrder(role.claims).map((claim) => (
+          <label key={claim} className="claim">
+            <input
+              type="checkbox"
+              checked={granted.includes(claim)}
+              disabled={!editable}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked ? [...granted, claim] : granted.filter((other) => other !== claim),
+                )
+              }
+            />
+            {claimLabels[claim] ?? claim}
+          </label>
+        ))}
+      </div>
+      {editable && (
+        <button
+          type="button"
+          className="link-button"
+          aria-label={`${complete ? 'Tout décocher' : 'Tout cocher'} : ${role.label}`}
+          onClick={() => onChange(complete ? [] : role.claims)}
+        >
+          {complete ? 'Tout décocher' : 'Tout cocher'}
+        </button>
+      )}
+    </fieldset>
   )
 }

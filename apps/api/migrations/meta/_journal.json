@@ -57,6 +57,13 @@
       "when": 1798056238807,
       "tag": "0007_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798057280060,
+      "tag": "0008_claims-par-compte",
+      "breakpoints": true
     }
   ]
 }

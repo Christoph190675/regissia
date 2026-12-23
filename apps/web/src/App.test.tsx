@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
@@ -12,7 +12,7 @@ beforeEach(() => {
   calls = []
   reply = { code: 200, status: 'ok' }
   signedIn = false
-  claims = []
+  claims = ['AGENT:READ']
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
@@ -40,12 +40,19 @@ const listing = {
   canInvite: true,
   invitations: [{ id: '9', email: 'hugo@example.com', expiresAt: '2027-01-05T12:00:00Z' }],
   roles: [
-    { name: 'ACCOUNT', label: 'Comptes utilisateurs', claims: ['READ', 'WRITE'], assignable: true },
-    { name: 'AGENT', label: 'Agents', claims: ['READ'], assignable: true },
-    { name: 'SUPER_ADMIN', label: 'Super administrateur', claims: [], assignable: false },
+    { name: 'ADMIN', label: 'Administrateur', claims: [] },
+    { name: 'AGENT', label: 'Agents', claims: ['CREATE', 'READ'] },
+    { name: 'WORKSPACE', label: 'Espaces de travail', claims: ['CREATE', 'READ'] },
   ],
   accounts: [
-    { id: '1', name: 'Léa', email: 'lea@example.com', organization: { id: 'org-1', name: 'Fleurs' }, roles: ['AGENT', 'SUPER_ADMIN'], editable: true },
+    {
+      id: '1',
+      name: 'Léa',
+      email: 'lea@example.com',
+      organization: { id: 'org-1', name: 'Fleurs' },
+      roles: [{ name: 'AGENT', claims: ['CREATE', 'READ'] }],
+      editable: true,
+    },
   ],
 }
 
@@ -248,19 +255,31 @@ test('la page des comptes reste cachée sans le droit de les consulter', async (
   expect(screen.queryByRole('link', { name: 'Comptes' })).toBeNull()
 })
 
-test('changer les rôles d’un compte garde ceux que l’on ne peut pas modifier', async () => {
+test('un ADMIN choisit les claims un par un pour chaque rôle', async () => {
   signedIn = true
-  claims = ['ACCOUNT:READ', 'ACCOUNT:WRITE']
+  claims = ['ACCOUNT:READ']
   open('/')
   fireEvent.click(await screen.findByRole('link', { name: 'Comptes' }))
-  fireEvent.click(await screen.findByLabelText(/^Comptes utilisateurs/))
-  fireEvent.click(screen.getByLabelText(/^Agents/))
-  expect(screen.getByLabelText<HTMLInputElement>(/^Super administrateur/).disabled).toBe(true)
-  fireEvent.click(screen.getByText('Enregistrer les rôles'))
-  expect(await screen.findByText('Les rôles sont enregistrés.')).toBeDefined()
-  expect(calls).toEqual([
-    { url: '/api/accounts/1/roles', body: { roles: ['ACCOUNT', 'SUPER_ADMIN'] } },
-  ])
+  const agents = within(await screen.findByRole('group', { name: 'Agents', hidden: true }))
+  fireEvent.click(agents.getByLabelText('Créer'))
+  fireEvent.click(screen.getByLabelText('Tout cocher : Espaces de travail'))
+  fireEvent.click(screen.getByText('Enregistrer les droits'))
+  expect(await screen.findByText('Les droits sont enregistrés.')).toBeDefined()
+
+  // ADMIN a tout : les claims n'ont plus à être choisis, mais ne sont pas perdus.
+  fireEvent.click(screen.getByLabelText(/^Administrateur/))
+  expect(screen.queryByLabelText('Consulter')).toBeNull()
+  fireEvent.click(screen.getByText('Enregistrer les droits'))
+  const roles = [
+    { name: 'AGENT', claims: ['READ'] },
+    { name: 'WORKSPACE', claims: ['CREATE', 'READ'] },
+  ]
+  await waitFor(() =>
+    expect(calls).toEqual([
+      { url: '/api/accounts/1/roles', body: { roles } },
+      { url: '/api/accounts/1/roles', body: { roles: [...roles, { name: 'ADMIN', claims: [] }] } },
+    ]),
+  )
 })
 
 test('ajouter un compte ne demande qu’un e-mail, et peut s’annuler', async () => {
@@ -284,6 +303,13 @@ test('ajouter un compte ne demande qu’un e-mail, et peut s’annuler', async (
       { url: '/api/invitations/9', body: 'DELETE' },
     ]),
   )
+})
+
+test('un compte sans aucun droit apprend qu’il attend un administrateur', async () => {
+  signedIn = true
+  claims = []
+  open('/')
+  expect(await screen.findByText(/Un administrateur doit encore vous donner vos droits/)).toBeDefined()
 })
 
 test('la personne invitée voit l’organisation et active son compte', async () => {

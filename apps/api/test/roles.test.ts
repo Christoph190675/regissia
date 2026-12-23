@@ -12,6 +12,8 @@ const db = createDatabase(options.pool)
 const password = 'une phrase assez longue'
 const CLAIMS = ['CREATE', 'DELETE', 'EXPORT', 'IMPORT', 'READ', 'WRITE']
 const all = (feature: string) => CLAIMS.map((claim) => `${feature}:${claim}`)
+const EVERYTHING = [...all('ACCOUNT'), ...all('AGENT'), ...all('WORKSPACE')]
+const CREATOR = ['ACCOUNT', 'ADMIN', 'AGENT', 'WORKSPACE']
 let app: FastifyInstance
 
 let visitor = 0
@@ -41,8 +43,6 @@ async function joinTeam(member: { id: string }, leader: { id: string }) {
     .set({ organizationId: row!.organizationId })
     .where(eq(schema.user.id, member.id))
 }
-const removeRole = (id: string, role: string) =>
-  db.delete(schema.userRole).where(and(eq(schema.userRole.userId, id), eq(schema.userRole.role, role)))
 const emailsSeen = async (cookie: string, search = '') =>
   (await list(cookie, search)).json().accounts.map((row: { email: string }) => row.email)
 const rolesIn = async (id: string) =>
@@ -51,8 +51,18 @@ const rolesIn = async (id: string) =>
     .sort()
 const list = (cookie: string, search = '') =>
   app.inject({ url: `/api/accounts?search=${encodeURIComponent(search)}`, headers: headers(cookie) })
-const setRoles = (cookie: string, id: string, roles: unknown) =>
-  app.inject({ method: 'PUT', url: `/api/accounts/${id}/roles`, payload: { roles }, headers: headers(cookie) })
+/** « AGENT » donne le rôle avec tous ses claims, « AGENT:READ,WRITE » avec ceux-là seulement. */
+const grant = (text: string) => {
+  const [name, claims] = text.split(':')
+  return { name: name!, claims: claims?.split(',') ?? (name === 'ADMIN' ? [] : CLAIMS) }
+}
+const setRoles = (cookie: string, id: string, roles: string[]) =>
+  app.inject({
+    method: 'PUT',
+    url: `/api/accounts/${id}/roles`,
+    payload: { roles: roles.map(grant) },
+    headers: headers(cookie),
+  })
 
 beforeEach(async () => {
   for (const table of [schema.user, schema.securityEvent, schema.rateLimit, schema.emailQuota]) {
@@ -62,42 +72,17 @@ beforeEach(async () => {
   app = await buildApp({ ...options, config: { ...testConfig, trustedProxies: 1 } })
 })
 afterEach(async () => {
-  await db.delete(schema.role).where(eq(schema.role.name, 'ACCOUNT_READER'))
+  await db.delete(schema.role).where(eq(schema.role.name, 'ESSAI'))
   await app.close()
 })
 afterAll(() => options.pool.end())
 
-test('un nouveau compte a les trois rôles, et rien de plus', async () => {
+test('la personne qui crée une organisation en est ADMIN', async () => {
   const camille = await createAccount('camille')
-  expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'AGENT', 'WORKSPACE'])
+  expect(await rolesIn(camille.id)).toEqual(CREATOR)
   const me = await app.inject({ url: '/api/account/me', headers: headers(camille.cookie) })
-  expect(me.json().user.claims).toEqual([...all('ACCOUNT'), ...all('AGENT'), ...all('WORKSPACE')])
+  expect(me.json().user.claims).toEqual(EVERYTHING)
   expect(me.json().user.organization).toEqual({ id: expect.any(String), name: 'Organisation camille' })
-  expect((await setRoles(camille.cookie, camille.id, ['SUPER_ADMIN'])).statusCode).toBe(403)
-  expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'AGENT', 'WORKSPACE'])
-})
-
-test('une organisation ne voit ni ne modifie les comptes d’une autre', async () => {
-  const camille = await createAccount('camille')
-  const lea = await createAccount('lea')
-  const hugo = await createAccount('hugo')
-  await joinTeam(hugo, lea)
-
-  expect(await emailsSeen(camille.cookie)).toEqual([camille.email])
-  expect(await emailsSeen(camille.cookie, 'lea')).toEqual([])
-  expect((await setRoles(camille.cookie, lea.id, [])).statusCode).toBe(404)
-  expect(await rolesIn(lea.id)).toEqual(['ACCOUNT', 'AGENT', 'WORKSPACE'])
-
-  expect(await emailsSeen(lea.cookie)).toEqual([hugo.email, lea.email])
-  expect((await setRoles(lea.cookie, hugo.id, ['AGENT'])).statusCode).toBe(200)
-  expect(await rolesIn(hugo.id)).toEqual(['AGENT'])
-})
-
-test('SUPER_ADMIN voit et modifie les comptes de toutes les organisations', async () => {
-  const admin = await createAccount('admin', 'SUPER_ADMIN')
-  const lea = await createAccount('lea')
-  expect(await emailsSeen(admin.cookie)).toEqual([admin.email, lea.email])
-  expect((await setRoles(admin.cookie, lea.id, ['AGENT'])).statusCode).toBe(200)
 })
 
 test('refuse une personne non connectée', async () => {
@@ -106,78 +91,113 @@ test('refuse une personne non connectée', async () => {
   expect((await setRoles('', camille.id, [])).statusCode).toBe(401)
 })
 
-test('SUPER_ADMIN a les claims de tous les rôles, même ajoutés plus tard', async () => {
-  const camille = await createAccount('camille', 'SUPER_ADMIN')
-  await removeRole(camille.id, 'AGENT')
-  expect(await claimsOf(db, camille.id)).toEqual([...all('ACCOUNT'), ...all('AGENT'), ...all('WORKSPACE')])
-
-  await db.insert(schema.role).values({ name: 'ACCOUNT_READER', label: 'Essai', feature: 'FUTUR' })
-  await db.insert(schema.roleClaim).values({ role: 'ACCOUNT_READER', claim: 'READ' })
-  expect(await claimsOf(db, camille.id)).toContain('FUTUR:READ')
-})
-
-test('un rôle créé en base limite l’accès à ses claims', async () => {
-  await db.insert(schema.role).values({ name: 'ACCOUNT_READER', label: 'Lecture', feature: 'ACCOUNT' })
-  await db.insert(schema.roleClaim).values({ role: 'ACCOUNT_READER', claim: 'READ' })
-  const reader = await createAccount('camille', 'ACCOUNT_READER')
-  await removeRole(reader.id, 'ACCOUNT')
+test('ADMIN distribue les claims un par un, avec effet immédiat', async () => {
+  const camille = await createAccount('camille')
   const lea = await createAccount('lea')
-  await joinTeam(lea, reader)
+  await joinTeam(lea, camille)
 
-  const response = await list(reader.cookie)
-  expect(response.statusCode).toBe(200)
-  expect(response.json().accounts.every((row: { editable: boolean }) => !row.editable)).toBe(true)
-  expect((await setRoles(reader.cookie, lea.id, [])).statusCode).toBe(403)
-})
+  expect((await setRoles(camille.cookie, lea.id, ['AGENT:READ,WRITE', 'ACCOUNT:READ'])).statusCode).toBe(200)
+  expect(await claimsOf(db, lea.id)).toEqual(['ACCOUNT:READ', 'AGENT:READ', 'AGENT:WRITE'])
+  const seen = (await list(lea.cookie)).json()
+  expect(seen).toMatchObject({ canInvite: false })
+  expect(seen.accounts.every((row: { editable: boolean }) => !row.editable)).toBe(true)
 
-test('un rôle retiré cesse aussitôt d’agir', async () => {
-  const admin = await createAccount('camille', 'SUPER_ADMIN')
-  const lea = await createAccount('lea', 'ACCOUNT')
-  expect((await list(lea.cookie)).statusCode).toBe(200)
-  expect((await setRoles(admin.cookie, lea.id, ['AGENT'])).statusCode).toBe(200)
-  expect(await rolesIn(lea.id)).toEqual(['AGENT'])
+  // Un rôle sans claim n'est pas gardé.
+  const wanted = [grant('WORKSPACE:DELETE'), { name: 'AGENT', claims: [] }]
+  expect(await changeRoles(db, camille.id, lea.id, wanted)).toBe('ok')
+  expect(await rolesIn(lea.id)).toEqual(['WORKSPACE'])
   expect((await list(lea.cookie)).statusCode).toBe(403)
 
   const events = await db.select().from(schema.securityEvent).where(eq(schema.securityEvent.type, 'roles_changed'))
-  expect(events).toMatchObject([{ userId: lea.id, actorId: admin.id, ipAddress: null }])
+  expect(events[0]).toMatchObject({ userId: lea.id, actorId: camille.id, ipAddress: null })
 })
 
-test('ACCOUNT ne permet ni de créer ni de modifier un SUPER_ADMIN, ni de changer ses propres rôles', async () => {
-  const admin = await createAccount('admin', 'SUPER_ADMIN')
-  const manager = await createAccount('camille', 'ACCOUNT')
+test('ADMIN a tous les claims, même ajoutés plus tard, mais seulement dans son organisation', async () => {
+  const camille = await createAccount('camille')
   const lea = await createAccount('lea')
-  await joinTeam(manager, admin)
-  await joinTeam(lea, admin)
-  const before = await rolesIn(admin.id)
+  const hugo = await createAccount('hugo')
+  await joinTeam(hugo, lea)
+  await db.delete(schema.userRole).where(
+    and(eq(schema.userRole.userId, camille.id), ne(schema.userRole.role, 'ADMIN')),
+  )
+  await db.insert(schema.role).values({ name: 'ESSAI', label: 'Essai', feature: 'FUTUR' })
+  await db.insert(schema.roleClaim).values({ role: 'ESSAI', claim: 'READ' })
+  expect(await claimsOf(db, camille.id)).toEqual([...EVERYTHING.slice(0, 12), 'FUTUR:READ', ...EVERYTHING.slice(12)])
 
-  expect((await setRoles(manager.cookie, lea.id, ['SUPER_ADMIN'])).statusCode).toBe(403)
-  expect((await setRoles(manager.cookie, admin.id, [])).statusCode).toBe(403)
-  expect((await setRoles(manager.cookie, manager.id, ['SUPER_ADMIN'])).statusCode).toBe(403)
-  expect((await setRoles(admin.cookie, admin.id, [])).statusCode).toBe(403)
-  expect(await rolesIn(admin.id)).toEqual(before)
-  expect((await setRoles(manager.cookie, lea.id, ['ACCOUNT'])).statusCode).toBe(200)
+  expect(await emailsSeen(camille.cookie)).toEqual([camille.email])
+  expect(await emailsSeen(camille.cookie, 'lea')).toEqual([])
+  expect((await setRoles(camille.cookie, lea.id, [])).statusCode).toBe(404)
+  expect(await rolesIn(lea.id)).toEqual(CREATOR)
+  expect(await emailsSeen(lea.cookie)).toEqual([hugo.email, lea.email])
 })
 
-test('on ne donne pas un droit que l’on n’a pas', async () => {
-  const manager = await createAccount('camille', 'ACCOUNT')
+test('ACCOUNT, même complet, ne permet pas de distribuer des droits', async () => {
+  const camille = await createAccount('camille')
   const lea = await createAccount('lea')
-  await joinTeam(lea, manager)
-  await removeRole(manager.id, 'AGENT')
-  expect((await setRoles(manager.cookie, lea.id, ['ACCOUNT', 'WORKSPACE'])).statusCode).toBe(403)
-  expect(await rolesIn(lea.id)).toEqual(['ACCOUNT', 'AGENT', 'WORKSPACE'])
+  const hugo = await createAccount('hugo')
+  await joinTeam(lea, camille)
+  await joinTeam(hugo, camille)
+  await setRoles(camille.cookie, lea.id, ['ACCOUNT'])
+  expect((await list(lea.cookie)).statusCode).toBe(200)
+  expect((await setRoles(lea.cookie, hugo.id, ['ADMIN'])).statusCode).toBe(403)
+  expect((await setRoles(lea.cookie, lea.id, ['ADMIN'])).statusCode).toBe(403)
+  expect(await rolesIn(hugo.id)).toEqual(CREATOR)
 })
 
-test('deux SUPER_ADMIN ne peuvent pas se retirer ce rôle en même temps', async () => {
-  const one = await createAccount('camille', 'SUPER_ADMIN')
-  const two = await createAccount('lea', 'SUPER_ADMIN')
-  const results = await Promise.all([changeRoles(db, one.id, two.id, []), changeRoles(db, two.id, one.id, [])])
+test('SUPER_ADMIN agit partout, sans jamais être montré ni attribuable', async () => {
+  const root = await createAccount('admin', 'SUPER_ADMIN')
+  const lea = await createAccount('lea')
+  const hugo = await createAccount('hugo')
+  await joinTeam(hugo, root)
+
+  expect(await emailsSeen(root.cookie)).toEqual([root.email, hugo.email, lea.email])
+  const me = await app.inject({ url: '/api/account/me', headers: headers(root.cookie) })
+  for (const answer of [await list(root.cookie), await list(hugo.cookie), me]) {
+    expect(answer.statusCode).toBe(200)
+    expect(answer.body).not.toContain('SUPER_ADMIN')
+  }
+
+  // Ni un ADMIN de la même organisation, ni un SUPER_ADMIN ne peuvent le donner ou le retirer.
+  expect((await setRoles(hugo.cookie, root.id, [])).statusCode).toBe(403)
+  expect((await setRoles(root.cookie, lea.id, ['SUPER_ADMIN'])).statusCode).toBe(400)
+  expect(await rolesIn(root.id)).toContain('SUPER_ADMIN')
+  expect(await rolesIn(lea.id)).toEqual(CREATOR)
+  expect((await setRoles(root.cookie, hugo.id, ['AGENT'])).statusCode).toBe(200)
+})
+
+test('une organisation garde toujours un ADMIN', async () => {
+  const root = await createAccount('admin', 'SUPER_ADMIN')
+  const camille = await createAccount('camille')
+  const lea = await createAccount('lea')
+  await joinTeam(lea, camille)
+
+  // Deux ADMIN se retirent ce rôle en même temps : un seul y parvient.
+  const results = await Promise.all([
+    changeRoles(db, camille.id, lea.id, [grant('AGENT')]),
+    changeRoles(db, lea.id, camille.id, [grant('AGENT')]),
+  ])
   expect(results.sort()).toEqual(['forbidden', 'ok'])
+
+  const last = (await rolesIn(camille.id)).includes('ADMIN') ? camille : lea
+  expect((await setRoles(last.cookie, last.id, [])).statusCode).toBe(403)
+  const refused = await setRoles(root.cookie, last.id, ['AGENT'])
+  expect([refused.statusCode, refused.json()]).toEqual([409, { status: 'last_admin' }])
+  const remove = (cookie: string) =>
+    app.inject({ method: 'POST', url: '/api/account/delete', payload: { password }, headers: headers(cookie) })
+  expect((await remove(last.cookie)).json()).toEqual({ status: 'last_admin' })
+  expect(await makeSuperAdmin(db, last.email)).toBe('last_admin')
+
+  // L'autre membre peut partir, puis le dernier compte aussi.
+  expect((await remove((last === camille ? lea : camille).cookie)).statusCode).toBe(200)
+  expect((await remove(last.cookie)).statusCode).toBe(200)
 })
 
 test('refuse un rôle, un compte ou un site inconnu', async () => {
   const admin = await createAccount('camille', 'SUPER_ADMIN')
   const lea = await createAccount('lea')
   expect((await setRoles(admin.cookie, lea.id, ['INCONNU'])).statusCode).toBe(400)
+  expect((await setRoles(admin.cookie, lea.id, ['AGENT:INCONNU'])).statusCode).toBe(400)
+  expect((await setRoles(admin.cookie, lea.id, ['AGENT', 'AGENT:READ'])).statusCode).toBe(400)
   expect((await setRoles(admin.cookie, 'pas-un-id', [])).statusCode).toBe(400)
   expect((await setRoles(admin.cookie, '00000000-0000-7000-8000-000000000000', [])).statusCode).toBe(404)
   const foreign = await app.inject({
@@ -187,7 +207,7 @@ test('refuse un rôle, un compte ou un site inconnu', async () => {
     headers: { ...headers(admin.cookie), origin: 'https://ailleurs.example' },
   })
   expect(foreign.statusCode).toBe(403)
-  expect(await rolesIn(lea.id)).toEqual(['ACCOUNT', 'AGENT', 'WORKSPACE'])
+  expect(await rolesIn(lea.id)).toEqual(CREATOR)
 })
 
 test('la recherche trouve un compte sans exposer de donnée sensible', async () => {
@@ -200,7 +220,10 @@ test('la recherche trouve un compte sans exposer de donnée sensible', async () 
       name: 'lea',
       email: lea.email,
       organization: { id: expect.any(String), name: 'Organisation lea' },
-      roles: expect.arrayContaining(['ACCOUNT', 'AGENT', 'WORKSPACE']),
+      roles: expect.arrayContaining([
+        { name: 'ADMIN', claims: [] },
+        { name: 'AGENT', claims: expect.arrayContaining(CLAIMS) },
+      ]),
       editable: true,
     },
   ])
@@ -214,10 +237,10 @@ test('la commande place un seul compte confirmé dans « regissia »', async () 
   expect(await makeSuperAdmin(db, 'lea@example.com')).toBe('not_found')
   expect(await makeSuperAdmin(db, ' Camille@example.com ')).toBe('ok')
   expect(await makeSuperAdmin(db, 'camille@example.com')).toBe('ok')
-  expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'AGENT', 'SUPER_ADMIN', 'WORKSPACE'])
+  expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'ADMIN', 'AGENT', 'SUPER_ADMIN', 'WORKSPACE'])
   expect((await db.select().from(schema.organization)).map(({ name }) => name).sort()).toEqual(['Fleurs', 'regissia'])
 
   const hugo = await createAccount('hugo')
   expect(await makeSuperAdmin(db, hugo.email)).toBe('tenant_taken')
-  expect(await rolesIn(hugo.id)).toEqual(['ACCOUNT', 'AGENT', 'WORKSPACE'])
+  expect(await rolesIn(hugo.id)).toEqual(CREATOR)
 })

@@ -326,31 +326,36 @@ a {
   margin-bottom: 24px;
 }
 
-.roles {
-  display: grid;
-  gap: 12px;
+.role {
   margin: 0;
-  padding: 8px 0;
+  padding: 0;
   border: 0;
 }
 
-.roles legend {
+.role legend {
   padding: 0;
   font-weight: 600;
 }
 
-.role {
+.claims {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 0 12px;
+}
+
+.claim {
   display: flex;
   gap: 12px;
   align-items: flex-start;
   min-height: 44px;
+  padding-top: 8px;
 }
 
-.role input {
+.claim input {
   flex: none;
   width: 24px;
   height: 24px;
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   accent-color: var(--plum);
 }
 
@@ -381,4 +386,13 @@ a {
 
 .invitations .hint {
   display: block;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--yellow);
+  font-size: 15px;
 }

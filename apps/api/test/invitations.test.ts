@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeEach, expect, test } from 'vitest'
 import { buildApp } from '../src/app.ts'
 import { createDatabase } from '../src/database.ts'
 import type { Email } from '../src/mailer.ts'
-import { makeSuperAdmin } from '../src/roles.ts'
+import { claimsOf, makeSuperAdmin } from '../src/roles.ts'
 import * as schema from '../src/schema.ts'
 import { testConfig, testOptions } from './helpers.ts'
 
@@ -52,7 +52,7 @@ beforeEach(async () => {
 afterEach(() => app.close())
 afterAll(() => options.pool.end())
 
-test('ajoute un compte à son organisation avec WORKSPACE et AGENT', async () => {
+test('ajoute un compte à son organisation, sans aucun droit', async () => {
   expect((await invite(camille.cookie, 'Lea@Example.com')).statusCode).toBe(200)
   expect(outbox).toMatchObject([{ to: invited, subject: 'Activez votre compte Regissia' }])
   expect(outbox[0]!.text).not.toContain('Fleurs')
@@ -66,8 +66,7 @@ test('ajoute un compte à son organisation avec WORKSPACE et AGENT', async () =>
   expect((await accept(lastToken())).statusCode).toBe(200)
   const lea = (await find(invited))!
   expect(lea).toMatchObject({ name: 'Léa', emailVerified: true, organizationId: camille.organizationId })
-  const roles = await db.select().from(schema.userRole).where(eq(schema.userRole.userId, lea.id))
-  expect(roles.map(({ role }) => role).sort()).toEqual(['AGENT', 'WORKSPACE'])
+  expect(await claimsOf(db, lea.id)).toEqual([])
 
   // Le compte fonctionne avec Better Auth, mais ne gère pas les autres comptes.
   const cookie = await signIn(invited)
@@ -77,7 +76,11 @@ test('ajoute un compte à son organisation avec WORKSPACE et AGENT', async () =>
 
   const after = await listing(camille.cookie)
   expect(after.invitations).toEqual([])
-  expect(after.accounts.map((row: { email: string }) => row.email)).toEqual([camille.email, invited])
+  // Sans droits, donc en tête : l'ADMIN voit tout de suite qui attend.
+  expect(after.accounts).toMatchObject([
+    { email: invited, roles: [], editable: true },
+    { email: camille.email, editable: false },
+  ])
 })
 
 test('le lien ne sert qu’une fois, même ouvert deux fois en même temps', async () => {

@@ -9,6 +9,7 @@ export type ApiResult =
   | 'sign_in_blocked'
   | 'signed_out'
   | 'forbidden'
+  | 'last_admin'
   | 'already_member'
   | 'account_exists'
   | 'not_found'
@@ -25,6 +26,7 @@ const known = new Set<string>([
   'sign_in_blocked',
   'signed_out',
   'forbidden',
+  'last_admin',
   'already_member',
   'account_exists',
   'not_found',
@@ -61,6 +63,8 @@ export function failureText(result: ApiResult): string {
       return 'Trop d’essais. Réessayez dans 15 minutes.'
     case 'forbidden':
       return 'Vous n’avez pas le droit de faire cette action.'
+    case 'last_admin':
+      return 'Une organisation doit garder au moins un administrateur. Nommez-en d’abord un autre.'
     case 'not_found':
       return 'Ce compte n’existe plus.'
     case 'invalid_request':

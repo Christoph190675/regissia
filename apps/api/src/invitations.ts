@@ -3,8 +3,7 @@ import { and, eq, gt, sql } from 'drizzle-orm'
 import { TERMS_VERSION } from './auth.ts'
 import type { Database } from './database.ts'
 import { hashPassword } from './password.ts'
-import { giveDefaultRoles } from './roles.ts'
-import { account, invitation, organization, role, user } from './schema.ts'
+import { account, invitation, organization, user } from './schema.ts'
 import { recordEvent } from './security-event.ts'
 
 const LIFETIME = 7 * 24 * 3_600_000
@@ -56,7 +55,8 @@ export type AcceptResult = 'ok' | 'invalid_link' | 'account_exists'
 
 /**
  * Crée le compte dans l'organisation qui invite. Le lien reçu prouve que l'adresse
- * appartient à cette personne : elle est donc confirmée d'emblée.
+ * appartient à cette personne : elle est donc confirmée d'emblée. Le compte n'a aucun
+ * droit : c'est à un ADMIN de les choisir ensuite.
  */
 export async function acceptInvitation(
   db: Database,
@@ -91,7 +91,6 @@ export async function acceptInvitation(
     await tx
       .insert(account)
       .values({ userId: created.id, providerId: 'credential', accountId: created.id, password })
-    await giveDefaultRoles(tx, created.id, role.isInvitedDefault)
     await recordEvent(tx, created.id, 'sign_up', visitor)
     return 'ok'
   })

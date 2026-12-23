@@ -7,7 +7,7 @@ import type { Database } from './database.ts'
 import { accountDeletedEmail, passwordChangedEmail, type SendEmail } from './mailer.ts'
 import { isReservedName, organizationOf } from './organizations.ts'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.ts'
-import { claimsOf } from './roles.ts'
+import { claimsOf, isLastAdmin } from './roles.ts'
 import { emailQuota, user } from './schema.ts'
 import { recordEvent, type SecurityEventType } from './security-event.ts'
 import { clearAttempts, countAttempt, hashEmail } from './sign-in-limit.ts'
@@ -389,6 +389,10 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     '/api/account/delete',
     { schema: { body: deleteSchema } },
     async (request, reply) => {
+      const owner = await currentUser(request, reply)
+      if (owner && (await isLastAdmin(db, owner.id))) {
+        return reply.code(409).send({ status: 'last_admin' })
+      }
       const body = { password: request.body.password }
       return confirmWithPassword(request, reply, '/delete-user', body, async (signedIn) => {
         await clearAttempts(db, hashEmail(signedIn.email, config.authSecret))

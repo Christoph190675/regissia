@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   pgTable,
@@ -166,14 +167,13 @@ export const role = pgTable('role', {
   name: text('name').primaryKey(),
   /** Nom affiché dans l'application. */
   label: text('label').notNull(),
-  /** Vide pour SUPER_ADMIN, qui couvre toutes les fonctionnalités. */
+  /** Vide pour ADMIN et SUPER_ADMIN, qui couvrent toutes les fonctionnalités. */
   feature: text('feature'),
-  /** Donné à un compte qui s'inscrit et crée son organisation. */
+  /** Donné à un compte qui s'inscrit et crée son organisation, pas à un compte ajouté par e-mail. */
   isDefault: boolean('is_default').notNull().default(false),
-  /** Donné à un compte ajouté par une organisation existante. */
-  isInvitedDefault: boolean('is_invited_default').notNull().default(false),
 })
 
+/** Claims que l'on peut choisir pour un rôle. */
 export const roleClaim = pgTable(
   'role_claim',
   {
@@ -196,6 +196,26 @@ export const userRole = pgTable(
       .references(() => role.name, { onDelete: 'cascade', onUpdate: 'cascade' }),
   },
   (table) => [primaryKey({ columns: [table.userId, table.role] }), index().on(table.role)],
+)
+
+/** Claims accordés à un compte pour chacun de ses rôles. ADMIN et SUPER_ADMIN n'en ont pas besoin. */
+export const userRoleClaim = pgTable(
+  'user_role_claim',
+  {
+    userId: uuid('user_id').notNull(),
+    role: text('role').notNull(),
+    claim: text('claim').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.role, table.claim] }),
+    foreignKey({ columns: [table.userId, table.role], foreignColumns: [userRole.userId, userRole.role] })
+      .onDelete('cascade')
+      .onUpdate('cascade'),
+    foreignKey({ columns: [table.role, table.claim], foreignColumns: [roleClaim.role, roleClaim.claim] })
+      .onDelete('cascade')
+      .onUpdate('cascade'),
+    index().on(table.role, table.claim),
+  ],
 )
 
 /** Compte en attente : il n'est créé que lorsque la personne ouvre son lien. */

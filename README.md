@@ -41,9 +41,9 @@ L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en
 
 Chaque compte appartient à une ligne de la table `organization`, dont l'`id` sert de tenant. L'inscription crée toujours une nouvelle organisation : un nom déjà pris ne permet pas d'entrer dans celle qui existe. Le nom `regissia` est réservé à un seul compte, le SUPER_ADMIN désigné par la commande ci-dessus. Une organisation sans compte est effacée.
 
-Un claim ne vaut que dans l'organisation du compte, sauf pour `SUPER_ADMIN`. Chaque nouvelle route doit filtrer ses données avec le `tenantId` renvoyé par `createAuthorize`.
+Un claim ne vaut que dans l'organisation du compte, sauf pour `SUPER_ADMIN`. Une organisation garde toujours au moins un `ADMIN`. Chaque nouvelle route doit filtrer ses données avec le `tenantId` renvoyé par `createAuthorize`.
 
-Un compte avec le claim `CREATE` du rôle `ACCOUNT` peut ajouter quelqu'un à son organisation : la personne reçoit un lien valable 7 jours, choisit son mot de passe, et obtient les rôles marqués `is_invited_default` dans la table `role`. Les ajouts en attente sont dans la table `invitation`.
+Un compte avec le claim `CREATE` du rôle `ACCOUNT` peut ajouter quelqu'un à son organisation : la personne reçoit un lien valable 7 jours, choisit son mot de passe, et obtient un compte sans aucun droit. Un `ADMIN` les choisit ensuite. Les ajouts en attente sont dans la table `invitation`.
 
 ## Rôles et claims
 
@@ -53,10 +53,15 @@ Un rôle est un ensemble de claims (`READ`, `WRITE`, `CREATE`, `DELETE`, `EXPORT
 | --- | --- |
 | `claim` | Les claims |
 | `role` | Les rôles, leur fonctionnalité, et s'ils sont donnés aux nouveaux comptes |
-| `role_claim` | Les claims de chaque rôle |
+| `role_claim` | Les claims possibles pour chaque rôle |
 | `user_role` | Les rôles de chaque compte |
+| `user_role_claim` | Les claims accordés à chaque compte, pour chacun de ses rôles |
 
-Une modification agit dès la demande suivante. `SUPER_ADMIN` a toujours les claims de tous les rôles. Une nouvelle fonctionnalité doit aussi être vérifiée dans le code, avec `createAuthorize` (`apps/api/src/role-routes.ts`).
+- `WORKSPACE`, `AGENT` et `ACCOUNT` : les claims se choisissent un par un pour chaque compte.
+- `ADMIN` : tous les claims, dans sa seule organisation. Il est donné à la personne qui crée l'organisation, et lui seul distribue les droits, sur la page « Comptes ».
+- `SUPER_ADMIN` : tous les claims, dans toutes les organisations. L'application ne le montre jamais et ne permet pas de l'attribuer. Il se donne avec `npm run super-admin`.
+
+Une modification agit dès la demande suivante. Un claim ajouté à un rôle dans `role_claim` devient sélectionnable, sans être donné aux comptes existants. Une nouvelle fonctionnalité doit aussi être vérifiée dans le code, avec `createAuthorize` (`apps/api/src/role-routes.ts`).
 
 ## Secrets
 

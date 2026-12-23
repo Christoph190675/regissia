@@ -1,10 +1,19 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, exists, inArray, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Database } from './database.ts'
-import { canAssign, changeRoles, claimsOf, listRoles, rolesOf, SUPER_ADMIN, type Permission } from './roles.ts'
 import { listInvitations } from './invitations.ts'
 import { isReservedName, organizationOf } from './organizations.ts'
-import { organization, user, userRole } from './schema.ts'
+import {
+  ADMIN,
+  changeRoles,
+  claimsOf,
+  listRoles,
+  rolesOf,
+  SUPER_ADMIN,
+  type Grant,
+  type Permission,
+} from './roles.ts'
+import { organization, user, userRole, userRoleClaim } from './schema.ts'
 
 export type SignedIn = { id: string; name: string; email: string }
 export type CurrentUser = (request: FastifyRequest, reply: FastifyReply) => Promise<SignedIn | undefined>
@@ -28,7 +37,18 @@ const rolesSchema = {
   type: 'object',
   required: ['roles'],
   properties: {
-    roles: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 100 } },
+    roles: {
+      type: 'array',
+      maxItems: 100,
+      items: {
+        type: 'object',
+        required: ['name', 'claims'],
+        properties: {
+          name: { type: 'string', maxLength: 100 },
+          claims: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 100 } },
+        },
+      },
+    },
   },
 } as const
 
@@ -69,7 +89,6 @@ export function registerRoleRoutes(
   app: FastifyInstance,
   { db, authorize }: { db: Database; authorize: Authorize },
 ) {
-
   app.get<{ Querystring: { search: string } }>(
     '/api/accounts',
     { schema: { querystring: listSchema } },
@@ -90,16 +109,15 @@ export function registerRoleRoutes(
               : undefined,
           ),
         )
-        .orderBy(user.email)
+        // Les comptes sans aucun droit d'abord : ils attendent souvent qu'un ADMIN s'en occupe.
+        .orderBy(exists(db.select().from(userRole).where(eq(userRole.userId, user.id))), user.email)
         .limit(PAGE_SIZE + 1)
       const page = found.slice(0, PAGE_SIZE)
 
-      const assigned = await db
-        .select()
-        .from(userRole)
-        .where(inArray(userRole.userId, page.map(({ id }) => id)))
-      const canWrite = actor.claims.includes('ACCOUNT:WRITE' satisfies Permission)
-      const roles = await listRoles(db)
+      const ids = page.map(({ id }) => id)
+      const assigned = await db.select().from(userRole).where(inArray(userRole.userId, ids))
+      const granted = await db.select().from(userRoleClaim).where(inArray(userRoleClaim.userId, ids))
+      const distributes = actor.roles.includes(ADMIN) || actor.roles.includes(SUPER_ADMIN)
 
       return {
         status: 'ok',
@@ -109,37 +127,39 @@ export function registerRoleRoutes(
           actor.claims.includes('ACCOUNT:CREATE' satisfies Permission) &&
           !isReservedName(actor.organization.name),
         invitations: await listInvitations(db, actor.organization.id),
-        roles: roles.map((details) => ({
-          name: details.name,
-          label: details.label,
-          claims: details.claims,
-          assignable: canWrite && canAssign(details, actor.roles, actor.claims),
-        })),
+        roles: (await listRoles(db)).map(({ name, label, claims }) => ({ name, label, claims })),
         accounts: page.map((account) => {
           const names = assigned.filter(({ userId }) => userId === account.id).map((row) => row.role)
           return {
             ...account,
-            roles: names,
-            editable:
-              canWrite &&
-              account.id !== actor.id &&
-              (!names.includes(SUPER_ADMIN) || actor.roles.includes(SUPER_ADMIN)),
+            // SUPER_ADMIN n'est jamais montré, même à celui qui l'a.
+            roles: names
+              .filter((name) => name !== SUPER_ADMIN)
+              .map((name) => ({
+                name,
+                claims: granted
+                  .filter((row) => row.userId === account.id && row.role === name)
+                  .map((row) => row.claim),
+              })),
+            editable: distributes && account.id !== actor.id && !names.includes(SUPER_ADMIN),
           }
         }),
       }
     },
   )
 
-  app.put<{ Params: { id: string }; Body: { roles: string[] } }>(
+  app.put<{ Params: { id: string }; Body: { roles: Grant[] } }>(
     '/api/accounts/:id/roles',
     { schema: { params: idSchema, body: rolesSchema } },
     async (request, reply) => {
+      // Le rôle ADMIN est vérifié par changeRoles, dans la même transaction.
       const actor = await authorize(request, reply, 'ACCOUNT:WRITE')
       if (!actor) return reply
 
       const result = await changeRoles(db, actor.id, request.params.id, request.body.roles)
       if (result === 'forbidden') return reply.code(403).send({ status: 'forbidden' })
       if (result === 'not_found') return reply.code(404).send({ status: 'not_found' })
+      if (result === 'last_admin') return reply.code(409).send({ status: 'last_admin' })
       if (result === 'unknown_role') return reply.code(400).send({ status: 'invalid_request' })
       return { status: 'ok' }
     },
