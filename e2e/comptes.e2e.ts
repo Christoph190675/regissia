@@ -106,6 +106,10 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     organizationId = (await (await page.request.get('/api/workspaces')).json()).organization.id
 
     const link = (name: string) => page.locator('.spaces').getByRole('link', { name, exact: true })
+    const choose = async (space: string, action: string) => {
+      await button(page, `Actions sur ${space}`).click()
+      await button(page, action).click()
+    }
     await expect(page.getByRole('heading', { name: 'Aucun espace de travail' })).toBeVisible()
     await expectAccessible(page)
 
@@ -116,19 +120,25 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     await expect(page.getByText('L’espace « Clients » est créé.')).toBeVisible()
     await expect(link('Clients')).toBeFocused()
 
-    await button(page, 'Créer un espace enfant').click()
+    await button(page, 'Actions sur Clients').click()
+    await expect(button(page, 'Créer un espace enfant')).toBeFocused()
+    await expect(button(page, 'Créer un agent')).toBeDisabled()
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
+    await expect(button(page, 'Actions sur Clients')).toBeFocused()
+    await expect(button(page, 'Créer un espace enfant')).toHaveCount(0)
+    await choose('Clients', 'Créer un espace enfant')
     await page.getByLabel('Nom de l’espace').fill('Dupont')
     await expectAccessible(page)
     await button(page, 'Créer l’espace').click()
-    await expect(button(page, 'Créer un espace enfant')).toBeFocused()
+    await expect(button(page, 'Actions sur Clients')).toBeFocused()
     await expect(page.locator('.space-card')).toHaveText(/Dupont/)
-    await expect(button(page, 'Créer un agent')).toBeDisabled()
     await expectAccessible(page)
 
     await link('Dupont').click()
     await expect(page.getByRole('heading', { level: 2, name: 'Dupont' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Espaces parents' })).toBeVisible()
-    await button(page, 'Modifier').click()
+    await choose('Dupont', 'Modifier')
     await page.getByLabel('Nom de l’espace').fill('Durand')
     await page.getByLabel('Emplacement').selectOption('Aucun espace parent')
     await expectAccessible(page)
@@ -138,7 +148,7 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     // Le navigateur garde l'espace ouvert, même après un rechargement.
     await page.reload()
     await expect(page.getByRole('heading', { level: 2, name: 'Durand' })).toBeVisible()
-    await button(page, 'Supprimer').click()
+    await choose('Durand', 'Supprimer')
     await expect(page.getByText('Vous ne pourrez pas revenir en arrière')).toBeFocused()
     await expectAccessible(page)
     await button(page, 'Supprimer définitivement').click()

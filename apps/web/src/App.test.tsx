@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
@@ -390,7 +390,7 @@ test('READ seul montre l’arborescence et le contenu, sans aucune action', asyn
   // Le premier espace est ouvert, et ce qu'il contient est affiché à droite.
   expect(await screen.findByRole('heading', { level: 2, name: 'Clients' })).toBeDefined()
   expect(spaceNames()).toEqual(['Clients', 'Dupont', 'Dossier 2', 'Dossier 10'])
-  expect(screen.queryByRole('group', { name: /Actions sur/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Actions sur/ })).toBeNull()
   expect(screen.queryByRole('button', { name: '+ Ajouter un espace' })).toBeNull()
 
   fireEvent.click(screen.getByRole('link', { name: /^Dupont ?Aucun sous-espace/ }))
@@ -409,7 +409,8 @@ test.each([
   signedIn = true
   claims = ['WORKSPACE:READ', claim]
   open('/espaces')
-  const submenu = within(await screen.findByRole('group', { name: 'Actions sur Clients' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions sur Clients' }))
+  const submenu = within(screen.getByRole('group', { name: 'Actions sur Clients' }))
   expect(submenu.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(expected)
   expect(screen.queryByRole('button', { name: '+ Ajouter un espace' }) !== null).toBe(claim === 'WORKSPACE:CREATE')
 })
@@ -428,10 +429,15 @@ test('créer, modifier et supprimer un espace', async () => {
   expect(await screen.findByRole('heading', { level: 2, name: 'Projets' })).toBeDefined()
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Projets'))
 
+  const choose = (space: string, action: string) => {
+    click(`Actions sur ${space}`)
+    click(action)
+  }
   // Un espace ne peut aller ni en lui-même, ni dans ce qu'il contient.
-  fireEvent.click(screen.getByRole('link', { name: 'Clients' }))
-  click('Modifier')
-  const places = within(screen.getByLabelText('Emplacement')).getAllByRole('option')
+  // L'action choisie sur un autre espace l'affiche aussi.
+  choose('Clients', 'Modifier')
+  expect(await screen.findByRole('heading', { level: 2, name: 'Clients' })).toBeDefined()
+  const places = within(await screen.findByLabelText('Emplacement')).getAllByRole('option')
   expect(places.map(({ textContent }) => textContent)).toEqual([
     'Aucun espace parent',
     'Dossier 2',
@@ -440,26 +446,24 @@ test('créer, modifier et supprimer un espace', async () => {
   ])
   // Sans changement, rien n'est envoyé.
   click('Enregistrer')
-  await waitFor(() => expect(document.activeElement?.textContent).toBe('Modifier'))
-  click('Modifier')
+  await waitFor(() => expect(document.activeElement?.id).toBe('menu-w1'))
+  choose('Clients', 'Modifier')
   fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Prospects' } })
   click('Enregistrer')
   expect(await screen.findByText('L’espace « Prospects » est modifié.')).toBeDefined()
 
-  fireEvent.click(document.getElementById('espace-w2')!)
-  click('Modifier')
-  fireEvent.change(screen.getByLabelText('Emplacement'), { target: { value: '' } })
+  choose('Dupont', 'Modifier')
+  fireEvent.change(await screen.findByLabelText('Emplacement'), { target: { value: '' } })
   click('Enregistrer')
   expect(await screen.findByText('L’espace « Dupont » est modifié.')).toBeDefined()
 
-  fireEvent.click(screen.getAllByRole('link', { name: 'Clients' })[0]!)
-  click('Créer un espace enfant')
-  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Durand' } })
+  choose('Clients', 'Créer un espace enfant')
+  fireEvent.change(await screen.findByLabelText('Nom de l’espace'), { target: { value: 'Durand' } })
   click('Créer l’espace')
   expect(await screen.findByText('L’espace « Durand » est créé.')).toBeDefined()
 
-  click('Supprimer')
-  expect(screen.getByText(/et son sous-espace/)).toBeDefined()
+  choose('Clients', 'Supprimer')
+  expect(await screen.findByText(/et son sous-espace/)).toBeDefined()
   workspaces = workspaces.filter(({ id }) => id !== 'w1' && id !== 'w2')
   click('Supprimer définitivement')
   expect(await screen.findByText('L’espace « Clients » est supprimé.')).toBeDefined()
@@ -471,6 +475,22 @@ test('créer, modifier et supprimer un espace', async () => {
     { url: '/api/workspaces', body: { name: 'Durand', parentId: 'w1' } },
     { url: '/api/workspaces/w1?withChildren=true', body: 'DELETE' },
   ])
+})
+
+test('le menu d’actions se ferme avec Échap ou en le quittant', async () => {
+  signedIn = true
+  claims = allWorkspaceClaims
+  open('/espaces')
+  const toggle = await screen.findByRole('button', { name: 'Actions sur Dupont' })
+  fireEvent.click(toggle)
+  expect(document.activeElement?.textContent).toBe('Créer un espace enfant')
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull()
+  expect(document.activeElement).toBe(toggle)
+
+  fireEvent.click(toggle)
+  act(() => screen.getByRole('link', { name: 'Clients' }).focus())
+  expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull()
 })
 
 test('un nom déjà pris est expliqué sans fermer le formulaire', async () => {

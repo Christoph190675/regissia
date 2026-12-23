@@ -598,38 +598,84 @@ a {
   padding-left: 4px;
 }
 
-.submenu {
-  margin: 6px 0 10px 12px;
-  padding-left: 8px;
-  border-left: 2px solid var(--yellow);
+.action-menu {
+  position: relative;
+  flex: none;
+  outline: none;
 }
 
-.submenu button {
+.action-toggle {
+  width: 44px;
+  height: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.action-toggle:hover,
+.action-toggle[aria-expanded='true'] {
+  background: rgb(255 255 255 / 18%);
+}
+
+.space:has([aria-current]) .action-toggle:hover,
+.space:has([aria-current]) .action-toggle[aria-expanded='true'] {
+  background: rgb(43 11 37 / 14%);
+}
+
+/* Fond blanc et ombre : le menu flotte, on ne le confond pas avec l'arborescence. */
+.action-items {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 240px;
+  padding: 6px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+}
+
+.action-items button {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  gap: 0 8px;
+  gap: 8px;
   width: 100%;
   min-height: 44px;
   padding: 6px 12px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   background: none;
-  color: #fff;
+  color: inherit;
   font: inherit;
   font-size: 16px;
   text-align: left;
   cursor: pointer;
 }
 
-.submenu button:hover:enabled,
-.submenu button[aria-expanded='true'] {
-  background: var(--plum-light);
+.action-items button:hover {
+  background: #f8eef4;
 }
 
-.submenu button:disabled {
-  color: #e6c6da;
+.action-items button:focus-visible {
+  outline-color: var(--coral);
+  outline-offset: -3px;
+}
+
+.action-items button[aria-disabled='true'] {
+  background: none;
+  color: var(--ink-soft);
   cursor: default;
+}
+
+.action-items .action-danger {
+  color: var(--red);
 }
 
 .soon {

@@ -58,10 +58,12 @@ function Board({ side, aside, children }: BoardProps) {
   )
 }
 
-/** « add » crée un espace à la racine, les autres agissent sur l'espace sélectionné. */
-type Action = 'add' | 'create' | 'edit' | 'delete'
+type Action = 'create' | 'edit' | 'delete'
+/** Formulaire ouvert : une action sur un espace, ou l'ajout d'un espace à la racine. */
+type Opened = 'add' | { action: Action; id: string }
 
-const actionId = (action: Action) => `action-${action}`
+const ADD_BUTTON = 'ajouter-espace'
+const menuId = (id: string) => `menu-${id}`
 const linkId = (id: string) => `espace-${id}`
 const address = (id: string) => `/espaces/${id}`
 
@@ -70,7 +72,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   const { claims } = useUser()
   const navigate = useNavigate()
   const { id: wanted } = useParams()
-  const [opened, setOpened] = useState<Action>()
+  const [opened, setOpened] = useState<Opened>()
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const [notice, setNotice] = useState<Notice>()
   const focusNext = useRef<string>(undefined)
@@ -87,15 +89,15 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
     if (!focusNext.current) return
     const target =
       document.getElementById(focusNext.current) ??
-      document.getElementById(actionId('add')) ??
+      document.getElementById(ADD_BUTTON) ??
       document.querySelector<HTMLElement>('h1')
     target?.focus()
     focusNext.current = undefined
   })
 
-  function open(action: Action | undefined) {
+  function open(next: Opened | undefined) {
     setNotice(undefined)
-    setOpened(action)
+    setOpened(next)
   }
 
   function close(focus: string) {
@@ -113,6 +115,12 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   function unfold(id: string | null) {
     const shown = pathTo(tree, id).map((space) => space.id)
     setClosed((current) => new Set([...current].filter((other) => !shown.includes(other))))
+  }
+
+  /** Une action choisie dans l'arborescence affiche aussi l'espace concerné. */
+  async function act(space: Space, action: Action) {
+    if (space.id !== selected?.id) await navigate(address(space.id))
+    open({ action, id: space.id })
   }
 
   function linkTo(space: Space) {
@@ -148,7 +156,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
     const isNew = (row: Workspace) => row.parentId === null && row.name === name.normalize('NFC')
     const created = parentId ? undefined : next?.workspaces.find(isNew)
     if (created) await navigate(address(created.id))
-    return finish(result, `L’espace « ${name} » est créé.`, created ? linkId(created.id) : actionId('create'))
+    return finish(result, `L’espace « ${name} » est créé.`, created ? linkId(created.id) : parentId ? menuId(parentId) : ADD_BUTTON)
   }
 
   async function edit(space: Space, name: string, parentId: string | null) {
@@ -157,13 +165,13 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
       ...(name !== space.name && { name }),
       ...(parentId !== space.parentId && { parentId }),
     }
-    if (Object.keys(change).length === 0) return void close(actionId('edit'))
+    if (Object.keys(change).length === 0) return void close(menuId(space.id))
     const result = await send('PATCH', `/api/workspaces/${space.id}`, change)
     const refused = await refusal(result)
     if (refused) return refused
     await load()
     if (result === 'ok') unfold(parentId)
-    return finish(result, `L’espace « ${name} » est modifié.`, actionId('edit'))
+    return finish(result, `L’espace « ${name} » est modifié.`, menuId(space.id))
   }
 
   async function remove(space: Space) {
@@ -172,7 +180,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
     const refused = await refusal(result)
     if (refused) return refused
     await load()
-    if (result !== 'ok') return finish(result, '', actionId('delete'))
+    if (result !== 'ok') return finish(result, '', menuId(space.id))
     await navigate(space.parentId ? address(space.parentId) : '/espaces', { replace: true })
     return finish(result, `L’espace « ${space.name} » est supprimé.`, linkId(space.parentId ?? ''))
   }
@@ -203,16 +211,19 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
             >
               {space.name}
             </Link>
+            <ActionMenu space={space} onChoose={(action) => void act(space, action)} />
           </div>
-          {current && <Submenu space={space} opened={opened} onOpen={open} />}
           {space.children.length > 0 && expanded && <ul>{renderSpaces(space.children)}</ul>}
         </li>
       )
     })
 
+  // Un formulaire ne concerne que l'espace affiché : ailleurs (bouton « précédent »), il se ferme.
+  const form = typeof opened === 'object' ? opened.id === selected?.id && opened.action : opened
+
   function renderForm() {
-    const cancel = () => opened && close(actionId(opened))
-    if (opened === 'add') {
+    const cancel = () => close(form === 'add' ? ADD_BUTTON : menuId(selected?.id ?? ''))
+    if (form === 'add') {
       return (
         <SpaceForm
           title="Nouvel espace de travail"
@@ -223,7 +234,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
       )
     }
     if (!selected) return undefined
-    if (opened === 'create') {
+    if (form === 'create') {
       return (
         <SpaceForm
           title={`Nouvel espace dans « ${selected.name} »`}
@@ -233,7 +244,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
         />
       )
     }
-    if (opened === 'edit') {
+    if (form === 'edit') {
       return (
         <SpaceForm
           title={`Modifier « ${selected.name} »`}
@@ -245,7 +256,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
         />
       )
     }
-    return opened && <DeleteForm space={selected} onSubmit={() => remove(selected)} onCancel={cancel} />
+    return <DeleteForm space={selected} onSubmit={() => remove(selected)} onCancel={cancel} />
   }
 
   const side = (
@@ -254,7 +265,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
       {claims.includes('WORKSPACE:CREATE') && (
         <button
           type="button"
-          id={actionId('add')}
+          id={ADD_BUTTON}
           className="add-space"
           aria-expanded={opened === 'add'}
           onClick={() => open(opened === 'add' ? undefined : 'add')}
@@ -271,7 +282,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
       <div role="status">
         {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
       </div>
-      {selected && opened !== 'add' && (
+      {selected && form !== 'add' && (
         <>
           {path.length > 1 && (
             <nav aria-label="Espaces parents">
@@ -291,13 +302,13 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
         </>
       )}
       {/* La clé vide le formulaire quand on change d'action ou d'espace. */}
-      {opened && (
-        <div className="space-form" key={`${opened} ${selected?.id}`}>
+      {form && (
+        <div className="space-form" key={`${form} ${selected?.id}`}>
           {renderForm()}
         </div>
       )}
-      {selected && opened !== 'add' && <Content space={selected} linkTo={linkTo} />}
-      {!selected && !opened && (
+      {selected && form !== 'add' && <Content space={selected} linkTo={linkTo} />}
+      {!selected && !form && (
         <>
           <h2>Aucun espace de travail</h2>
           <p>
@@ -311,34 +322,73 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   )
 }
 
-type SubmenuProps = { space: Space; opened: Action | undefined; onOpen: (action?: Action) => void }
+type ActionMenuProps = { space: Space; onChoose: (action: Action) => void }
 
-/** Actions sur l'espace sélectionné. Une action sans claim n'est pas montrée. */
-function Submenu({ space, opened, onOpen }: SubmenuProps) {
+/** Icône à droite d'un espace et son menu. Une action sans claim n'est pas montrée. */
+function ActionMenu({ space, onChoose }: ActionMenuProps) {
   const { claims } = useUser()
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const items = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (open) items.current?.querySelector('button')?.focus()
+  }, [open])
+
+  const useful = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE', 'WORKSPACE:DELETE', 'AGENT:CREATE']
+  if (!useful.some((claim) => claims.includes(claim))) return null
+
   const item = (claim: string, action: Action, label: string) =>
     claims.includes(claim) && (
       <button
         type="button"
-        id={actionId(action)}
-        aria-expanded={opened === action}
-        onClick={() => onOpen(opened === action ? undefined : action)}
+        className={action === 'delete' ? 'action-danger' : undefined}
+        onClick={() => {
+          setOpen(false)
+          onChoose(action)
+        }}
       >
         {label}
       </button>
     )
-  const useful = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE', 'WORKSPACE:DELETE', 'AGENT:CREATE']
-  if (!useful.some((claim) => claims.includes(claim))) return null
+
   return (
-    <div className="submenu" role="group" aria-label={`Actions sur ${space.name}`}>
-      {item('WORKSPACE:CREATE', 'create', 'Créer un espace enfant')}
-      {claims.includes('AGENT:CREATE') && (
-        <button type="button" disabled>
-          Créer un agent <span className="soon">Bientôt</span>
-        </button>
+    <div
+      className="action-menu"
+      // Peut recevoir le focus : dans Safari, un clic n'en donne pas aux boutons.
+      tabIndex={-1}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return
+        setOpen(false)
+        button.current?.focus()
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        id={menuId(space.id)}
+        className="action-toggle"
+        aria-expanded={open}
+        aria-label={`Actions sur ${space.name}`}
+        onClick={() => setOpen(!open)}
+      >
+        ⋯
+      </button>
+      {open && (
+        <div ref={items} className="action-items" role="group" aria-label={`Actions sur ${space.name}`}>
+          {item('WORKSPACE:CREATE', 'create', 'Créer un espace enfant')}
+          {claims.includes('AGENT:CREATE') && (
+            <button type="button" aria-disabled="true">
+              Créer un agent <span className="soon">Bientôt</span>
+            </button>
+          )}
+          {item('WORKSPACE:WRITE', 'edit', 'Modifier')}
+          {item('WORKSPACE:DELETE', 'delete', 'Supprimer')}
+        </div>
       )}
-      {item('WORKSPACE:WRITE', 'edit', 'Modifier')}
-      {item('WORKSPACE:DELETE', 'delete', 'Supprimer')}
     </div>
   )
 }
