@@ -451,13 +451,29 @@ a {
 }
 
 .board {
-  display: flex;
+  display: grid;
   flex: 1;
+  grid-template-columns: clamp(260px, 20vw, 320px) minmax(0, 1fr);
+}
+
+.board:has(.board-aside) {
+  grid-template-columns: clamp(260px, 20vw, 320px) minmax(0, 1fr) clamp(280px, 22vw, 340px);
+}
+
+.space-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+
+.space-title span {
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .board-side {
-  flex: none;
-  width: clamp(280px, 24vw, 360px);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -485,7 +501,6 @@ a {
 }
 
 .board-main {
-  flex: 1;
   min-width: 0;
   padding: clamp(20px, 3vw, 32px);
 }
@@ -520,7 +535,7 @@ a {
 
 .spaces,
 .spaces ul,
-.space-cards,
+.cards,
 .path {
   margin: 0;
   padding: 0;
@@ -653,58 +668,161 @@ a {
   margin-top: 12px;
 }
 
-.space-cards {
+/* Sous-espaces et agents se suivent dans la même grille, avec des cartes de même taille. */
+.cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 18px;
+  margin-top: 24px;
 }
 
-.space-card {
-  display: block;
+.card-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   height: 100%;
-  padding: 18px;
+  min-height: 300px;
+  padding: 24px 18px 18px;
   border-radius: 18px;
-  background: #f8eef4;
-  font-weight: 700;
-  text-decoration: none;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.card-item strong {
+  font: 700 21px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
   overflow-wrap: anywhere;
 }
 
-.space-card:hover {
-  background: #f3dcea;
+.agent-card {
+  background: #f8eef4;
 }
 
-.space-card .hint {
-  display: block;
-  font-weight: 400;
-}
-
-.no-agents {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 18px;
-  border: 2px dashed #d9ccd5;
-  border-radius: 18px;
-}
-
-.no-agents p {
-  margin: 0;
-}
-
-.no-agents img {
-  flex: none;
-  width: 72px;
+.agent-card img {
+  width: 104px;
   height: auto;
+  margin-bottom: 8px;
 }
 
-@media (max-width: 720px) {
-  .board {
-    flex-direction: column;
+/* Un espace a la forme d'un dossier : un onglet, une feuille qui dépasse et une face avant. */
+.space-card {
+  position: relative;
+  height: calc(100% - 18px);
+  min-height: 282px;
+  margin-top: 18px;
+  padding-top: 44px;
+  border-radius: 0 18px 18px;
+  background: linear-gradient(var(--plum) 28px, transparent 28px), var(--plum-light);
+  color: #fff;
+  text-decoration: none;
+}
+
+.space-card::before {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 46%;
+  height: 18px;
+  border-radius: 14px 14px 0 0;
+  background: var(--plum);
+  content: '';
+}
+
+.space-card::after {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  left: 14px;
+  height: 16px;
+  border-radius: 6px 6px 0 0;
+  background: #fff;
+  content: '';
+}
+
+.space-card:hover {
+  background-color: #76265f;
+}
+
+.space-card strong {
+  margin: auto 0 0;
+  font-size: 24px;
+}
+
+.space-inside {
+  margin-bottom: auto;
+  color: #f3dcea;
+}
+
+.space-open {
+  width: 100%;
+  padding: 9px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.space-card:hover .space-open {
+  background: #fff;
+  color: var(--plum);
+}
+
+.empty {
+  margin: 24px 0 0;
+  color: var(--ink-soft);
+}
+
+.today {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid #e0d2db;
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+.board-aside {
+  padding: clamp(20px, 3vw, 32px);
+  border-left: 1px solid #e0d2db;
+}
+
+.board-aside h2 {
+  margin: 0 0 20px;
+  font: 700 24px / 1.3 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+}
+
+.board-aside p {
+  margin: 0;
+  padding: 18px;
+  border: 1px solid #d9ccd5;
+  border-radius: 18px;
+  font-size: 16px;
+}
+
+/* Sans assez de largeur, « À valider » passe sous le contenu. */
+@media (max-width: 1100px) {
+  .board,
+  .board:has(.board-aside) {
+    grid-template: auto 1fr / 280px minmax(0, 1fr);
   }
 
   .board-side {
-    width: 100%;
+    grid-row: 1 / -1;
+  }
+
+  .board-aside {
+    border-top: 1px solid #e0d2db;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .board,
+  .board:has(.board-aside) {
+    grid-template: auto / minmax(0, 1fr);
+  }
+
+  .board-side {
+    grid-row: auto;
   }
 }
 

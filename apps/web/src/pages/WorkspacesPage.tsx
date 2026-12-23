@@ -41,7 +41,9 @@ export function WorkspacesPage() {
   return <Dashboard key={organization.id} title={title} workspaces={data.workspaces} load={load} />
 }
 
-function Board({ side, children }: { side: ReactNode; children: ReactNode }) {
+type BoardProps = { side: ReactNode; aside?: ReactNode; children: ReactNode }
+
+function Board({ side, aside, children }: BoardProps) {
   return (
     <div className="board">
       <section className="board-side" aria-label="Liste des espaces">
@@ -51,6 +53,7 @@ function Board({ side, children }: { side: ReactNode; children: ReactNode }) {
       <section className="board-main" aria-label="Contenu de l’espace">
         {children}
       </section>
+      {aside}
     </div>
   )
 }
@@ -77,6 +80,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   // Sans choix, ou si l'espace demandé n'existe plus, le premier est affiché.
   const path = found.length > 0 ? found : tree.slice(0, 1)
   const selected = path.at(-1)
+  const seesAgents = claims.includes('AGENT:READ')
 
   // Le formulaire disparaît une fois l'action faite : le clavier reprend là où elle a commencé.
   useEffect(() => {
@@ -263,7 +267,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   )
 
   return (
-    <Board side={side}>
+    <Board side={side} aside={selected && seesAgents && <ToValidate />}>
       <div role="status">
         {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
       </div>
@@ -280,7 +284,10 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
               </ol>
             </nav>
           )}
-          <h2>{selected.name}</h2>
+          <div className="space-title">
+            <h2>{selected.name}</h2>
+            {seesAgents && <span>Aucun agent en scène</span>}
+          </div>
         </>
       )}
       {/* La clé vide le formulaire quand on change d'action ou d'espace. */}
@@ -338,37 +345,55 @@ function Submenu({ space, opened, onOpen }: SubmenuProps) {
 
 type ContentProps = { space: Space; linkTo: (space: Space) => { to: string; onClick: () => void } }
 
+/**
+ * Sous-espaces et agents partagent la même grille : un dossier pour un espace,
+ * un personnage pour un agent. Les agents n'existent pas encore :
+ * leurs zones disent ce qui y apparaîtra, sans donnée inventée.
+ */
 function Content({ space, linkTo }: ContentProps) {
-  const { claims } = useUser()
+  const seesAgents = useUser().claims.includes('AGENT:READ')
   return (
     <>
-      <h3>Sous-espaces</h3>
-      {space.children.length === 0 && <p className="hint">Aucun sous-espace pour l’instant.</p>}
-      <ul className="space-cards">
+      {!seesAgents && space.children.length === 0 && <p className="empty">Aucun sous-espace pour l’instant.</p>}
+      <ul className="cards">
         {space.children.map((child) => {
           const inside = countInside(child)
           return (
             <li key={child.id}>
-              <Link {...linkTo(child)} className="space-card">
-                {child.name}
-                <span className="hint">
+              <Link {...linkTo(child)} className="card-item space-card">
+                <strong>{child.name}</strong>
+                <span className="space-inside">
                   {inside === 0 ? 'Aucun sous-espace' : `${inside} sous-espace${inside > 1 ? 's' : ''}`}
                 </span>
+                <span className="space-open">Ouvrir</span>
               </Link>
             </li>
           )
         })}
-      </ul>
-      {claims.includes('AGENT:READ') && (
-        <>
-          <h3>Agents</h3>
-          <div className="no-agents">
+        {seesAgents && (
+          <li className="card-item agent-card">
             <img src={agentMail} alt="" />
-            <p>Les agents de cet espace apparaîtront ici. Leur création arrive bientôt.</p>
-          </div>
+            <strong>Votre premier agent</strong>
+            <span>Il s’installera ici. La création d’agents arrive bientôt.</span>
+          </li>
+        )}
+      </ul>
+      {seesAgents && (
+        <>
+          <h3>Aujourd’hui</h3>
+          <p className="today">Rien pour l’instant. Vous verrez ici ce que font vos agents, heure par heure.</p>
         </>
       )}
     </>
+  )
+}
+
+function ToValidate() {
+  return (
+    <section className="board-aside" aria-labelledby="a-valider">
+      <h2 id="a-valider">À valider</h2>
+      <p>Rien à valider. Quand un agent aura besoin de votre accord, sa demande s’affichera ici.</p>
+    </section>
   )
 }
 

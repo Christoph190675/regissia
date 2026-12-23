@@ -392,7 +392,6 @@ test('READ seul montre l’arborescence et le contenu, sans aucune action', asyn
   expect(spaceNames()).toEqual(['Clients', 'Dupont', 'Dossier 2', 'Dossier 10'])
   expect(screen.queryByRole('group', { name: /Actions sur/ })).toBeNull()
   expect(screen.queryByRole('button', { name: '+ Ajouter un espace' })).toBeNull()
-  expect(screen.queryByRole('heading', { name: 'Agents' })).toBeNull()
 
   fireEvent.click(screen.getByRole('link', { name: /^Dupont ?Aucun sous-espace/ }))
   expect(await screen.findByRole('heading', { level: 2, name: 'Dupont' })).toBeDefined()
@@ -515,4 +514,19 @@ test('changer d’organisation change les espaces, et le choix s’efface à la 
   click('Se déconnecter')
   await screen.findByRole('heading', { name: 'Se connecter' })
   expect(sessionStorage).toHaveLength(0)
+})
+
+test('les zones des agents n’apparaissent qu’avec le droit de les consulter', async () => {
+  signedIn = true
+  claims = ['WORKSPACE:READ', 'AGENT:READ']
+  open('/espaces')
+  expect(await screen.findByRole('heading', { name: 'À valider' })).toBeDefined()
+  expect(screen.getByText('Aucun agent en scène')).toBeDefined()
+  expect(screen.getByRole('heading', { name: 'Aujourd’hui' })).toBeDefined()
+  cleanup()
+
+  claims = ['WORKSPACE:READ']
+  open('/espaces')
+  expect(await screen.findByRole('link', { name: /^Dupont ?Aucun sous-espace/ })).toBeDefined()
+  expect(screen.queryByText(/agent|À valider|Aujourd’hui/)).toBeNull()
 })
