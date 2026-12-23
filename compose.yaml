@@ -3,16 +3,16 @@ services:
   postgres:
     image: postgres:18
     environment:
-      POSTGRES_USER: regissia
-      POSTGRES_PASSWORD: regissia
-      POSTGRES_DB: regissia
+      # Valeurs lues dans le fichier .env, à la racine du projet.
+      POSTGRES_USER: ${POSTGRES_USER:?absent du fichier .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?absent du fichier .env}
+      POSTGRES_DB: ${POSTGRES_DB:?absent du fichier .env}
     ports:
-      # Port 5433 pour ne pas gêner un PostgreSQL déjà installé sur le PC.
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${POSTGRES_PORT:?absent du fichier .env}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U regissia -d regissia"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 2s
       timeout: 3s
       retries: 30

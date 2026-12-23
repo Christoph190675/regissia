@@ -11,53 +11,49 @@ export type Config = {
   trustedProxies: number
 }
 
-// Valeurs publiques, sans danger car limitées au développement local.
-const LOCAL = {
-  DATABASE_URL: 'postgres://regissia:regissia@127.0.0.1:5433/regissia',
-  APP_URL: 'http://localhost:5173',
-  AUTH_SECRET: 'cle-locale-publique-interdite-en-production',
-  SMTP_URL: 'smtp://127.0.0.1:1025',
-  MAIL_FROM: 'Regissia <bonjour@regissia.test>',
-}
-
 export function readConfig(env: NodeJS.ProcessEnv): Config {
   const production = env.NODE_ENV === 'production'
 
-  // En production, on refuse de démarrer avec les réglages de développement.
-  function read(name: keyof typeof LOCAL): string {
+  // Aucune valeur n'est écrite ici : en local, elles viennent du fichier .env.
+  function read(name: string): string {
     const value = env[name]
     if (value) return value
-    if (production) throw new Error(`${name} est obligatoire en production.`)
-    return LOCAL[name]
+    throw new Error(`${name} est absent. En local, copiez .env.example en .env et complétez-le.`)
   }
 
-  function readInteger(name: string, fallback: number, min: number, max: number): number {
-    const value = Number(env[name] || fallback)
+  function readInteger(name: string, min: number, max: number): number {
+    const value = Number(read(name))
     if (!Number.isInteger(value) || value < min || value > max) {
       throw new Error(`${name} doit être un nombre entre ${min} et ${max}.`)
     }
     return value
   }
 
-  const databaseUrl = read('DATABASE_URL')
+  const databaseUrl = new URL('postgres://localhost')
+  databaseUrl.hostname = read('POSTGRES_HOST')
+  databaseUrl.port = String(readInteger('POSTGRES_PORT', 1, 65535))
+  databaseUrl.username = encodeURIComponent(read('POSTGRES_USER'))
+  databaseUrl.password = encodeURIComponent(read('POSTGRES_PASSWORD'))
+  databaseUrl.pathname = `/${encodeURIComponent(read('POSTGRES_DB'))}`
+
   const appUrl = new URL(read('APP_URL'))
   const authSecret = read('AUTH_SECRET')
 
   if (production && appUrl.protocol !== 'https:') {
     throw new Error('APP_URL doit commencer par https:// en production.')
   }
-  if (production && (authSecret.length < 32 || authSecret === LOCAL.AUTH_SECRET)) {
+  if (authSecret.length < 32) {
     throw new Error('AUTH_SECRET doit être une clé aléatoire d’au moins 32 caractères.')
   }
 
   return {
     production,
-    port: readInteger('PORT', 3000, 1, 65535),
-    databaseUrl,
+    port: readInteger('PORT', 1, 65535),
+    databaseUrl: databaseUrl.href,
     appUrl: appUrl.origin,
     authSecret,
     smtpUrl: read('SMTP_URL'),
     mailFrom: read('MAIL_FROM'),
-    trustedProxies: readInteger('TRUSTED_PROXIES', 0, 0, 10),
+    trustedProxies: readInteger('TRUSTED_PROXIES', 0, 10),
   }
 }

@@ -15,6 +15,8 @@ Créer, configurer et piloter des agents IA en répondant à quelques questions.
 
 À installer une seule fois : [Node.js 26](https://nodejs.org) et [Docker Desktop](https://www.docker.com/products/docker-desktop/), qui doit être démarré.
 
+Copiez ensuite `.env.example` sous le nom `.env` et complétez les lignes vides : identifiants de la base et clé secrète.
+
 ```
 npm install
 npm run dev
@@ -34,4 +36,4 @@ L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en
 
 ## Secrets
 
-Ce dépôt est public. Les mots de passe et clés vont dans un fichier `.env`, ignoré par Git. `.env.example` liste les réglages possibles.
+Ce dépôt est public. Les identifiants de la base et les clés sont uniquement dans le fichier `.env`, ignoré par Git. L'application refuse de démarrer si une valeur manque.

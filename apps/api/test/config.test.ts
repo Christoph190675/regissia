@@ -1,35 +1,47 @@
 import { expect, test } from 'vitest'
 import { readConfig } from '../src/config.ts'
 
-const production = {
+const complete = {
   NODE_ENV: 'production',
-  DATABASE_URL: 'postgres://base/regissia',
+  PORT: '3000',
+  POSTGRES_HOST: 'base.example.com',
+  POSTGRES_PORT: '5432',
+  POSTGRES_USER: 'regissia',
+  POSTGRES_PASSWORD: 'p@ss/mot:clé?',
+  POSTGRES_DB: 'regissia',
   APP_URL: 'https://app.example.com/',
   AUTH_SECRET: 'une-cle-aleatoire-suffisamment-longue',
   SMTP_URL: 'smtps://envoi.example.com',
   MAIL_FROM: 'Regissia <bonjour@example.com>',
+  TRUSTED_PROXIES: '1',
 }
 
-test('utilise les services locaux en développement', () => {
-  expect(readConfig({})).toMatchObject({ production: false, port: 3000, trustedProxies: 0 })
+test('lit une configuration complète', () => {
+  const config = readConfig(complete)
+  expect(config).toMatchObject({
+    production: true,
+    port: 3000,
+    appUrl: 'https://app.example.com',
+    trustedProxies: 1,
+  })
+  const database = new URL(config.databaseUrl)
+  expect(database.host).toBe('base.example.com:5432')
+  expect(decodeURIComponent(database.password)).toBe(complete.POSTGRES_PASSWORD)
 })
 
-test('accepte une configuration de production complète', () => {
-  expect(readConfig(production)).toMatchObject({ appUrl: 'https://app.example.com' })
-})
-
-test.each(['DATABASE_URL', 'APP_URL', 'AUTH_SECRET', 'SMTP_URL', 'MAIL_FROM'])(
-  'refuse de démarrer en production sans %s',
+test.each(Object.keys(complete).filter((name) => name !== 'NODE_ENV'))(
+  'refuse de démarrer sans %s, même en développement',
   (name) => {
-    expect(() => readConfig({ ...production, [name]: undefined })).toThrow(name)
+    const env = { ...complete, NODE_ENV: 'development', [name]: undefined }
+    expect(() => readConfig(env)).toThrow(name)
   },
 )
 
-test('refuse une adresse non chiffrée ou une clé trop courte en production', () => {
-  expect(() => readConfig({ ...production, APP_URL: 'http://app.example.com' })).toThrow('APP_URL')
-  expect(() => readConfig({ ...production, AUTH_SECRET: 'courte' })).toThrow('AUTH_SECRET')
+test('refuse une adresse non chiffrée en production, et une clé trop courte', () => {
+  expect(() => readConfig({ ...complete, APP_URL: 'http://app.example.com' })).toThrow('APP_URL')
+  expect(() => readConfig({ ...complete, AUTH_SECRET: 'courte' })).toThrow('AUTH_SECRET')
 })
 
 test('refuse un port invalide', () => {
-  expect(() => readConfig({ PORT: 'abc' })).toThrow('PORT')
+  expect(() => readConfig({ ...complete, PORT: 'abc' })).toThrow('PORT')
 })
