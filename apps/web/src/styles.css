@@ -319,7 +319,8 @@ a {
   border-top: 1px solid #e0d2db;
 }
 
-.section h2 {
+.section h2,
+.invite h2 {
   margin: 0 0 12px;
   font: 700 23px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
 }
@@ -393,7 +394,7 @@ a {
   overflow-wrap: anywhere;
 }
 
-.section h3 {
+.invite h3 {
   margin: 24px 0 8px;
   font-size: 18px;
 }
@@ -442,26 +443,21 @@ a {
 }
 
 /* Espaces de travail : même tableau de bord que l'aperçu de la landing page. */
-.stage:has(.board) {
+.stage:has(.board, .card-full) {
+  align-items: stretch;
   justify-content: flex-start;
-  padding-top: 32px;
-  background: #f8dfeb;
+  padding: 0;
+  background: #fff;
 }
 
 .board {
   display: flex;
-  flex-wrap: wrap;
-  width: 100%;
-  max-width: 1200px;
-  min-height: 560px;
-  border-radius: 24px;
-  overflow: hidden;
-  background: #fff;
-  box-shadow: 0 30px 70px rgb(43 11 37 / 24%);
+  flex: 1;
 }
 
 .board-side {
-  flex: 1 1 280px;
+  flex: none;
+  width: clamp(280px, 24vw, 360px);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -489,7 +485,7 @@ a {
 }
 
 .board-main {
-  flex: 999 1 430px;
+  flex: 1;
   min-width: 0;
   padding: clamp(20px, 3vw, 32px);
 }
@@ -700,4 +696,70 @@ a {
   flex: none;
   width: 72px;
   height: auto;
+}
+
+@media (max-width: 720px) {
+  .board {
+    flex-direction: column;
+  }
+
+  .board-side {
+    width: 100%;
+  }
+}
+
+/* Comptes : la liste prend la place, l'ajout d'un compte reste à droite. */
+.card-full {
+  flex: 1;
+  max-width: none;
+  padding: clamp(20px, 3vw, 40px);
+  border-radius: 0;
+}
+
+.accounts {
+  display: grid;
+  gap: 32px clamp(32px, 4vw, 64px);
+  align-items: start;
+}
+
+.accounts > * {
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .accounts:has(.invite) {
+    grid-template-columns: 1fr minmax(320px, 380px);
+  }
+
+  .invite {
+    padding-left: clamp(24px, 3vw, 40px);
+    border-left: 1px solid #e0d2db;
+  }
+}
+
+@media (min-width: 560px) {
+  .search form {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    max-width: 720px;
+  }
+
+  .account form .button {
+    justify-self: start;
+    width: auto;
+  }
+}
+
+.search {
+  margin-bottom: 20px;
+}
+
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 20px 32px;
+}
+
+.role-grid > .claim {
+  grid-column: 1 / -1;
 }

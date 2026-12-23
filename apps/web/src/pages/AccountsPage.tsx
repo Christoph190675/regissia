@@ -36,34 +36,40 @@ export function AccountsPage() {
   } = useListing<Listing>(`/api/accounts?${new URLSearchParams({ search })}`)
 
   return (
-    <PageCard title="Comptes utilisateurs">
-      <SubmitForm
-        submitLabel="Rechercher"
-        sendingLabel="Recherche…"
-        onSubmit={async (data) => {
-          const wanted = String(data.get('search')).trim()
-          // Changer la recherche relance le chargement. La même la relance ici.
-          if (wanted === search) await load()
-          else setSearch(wanted)
-          return undefined
-        }}
-      >
-        <Field label="Nom ou e-mail" name="search" type="search" maxLength={254} />
-      </SubmitForm>
-      <div className="section" aria-live="polite">
-        {failed && <p className="notice notice-error">{UNAVAILABLE}</p>}
-        {!failed && listing?.accounts.length === 0 && <p>Aucun compte trouvé.</p>}
-        {!failed &&
-          listing?.accounts.map((account) => (
-            <AccountDetails key={account.id} account={account} roles={listing.roles} onSaved={load} />
-          ))}
-        {!failed && listing?.more && (
-          <p className="hint">Seuls les 50 premiers comptes sont affichés. Précisez votre recherche.</p>
+    <PageCard title="Comptes utilisateurs" full>
+      <div className="accounts">
+        <div>
+          <div className="search">
+            <SubmitForm
+              submitLabel="Rechercher"
+              sendingLabel="Recherche…"
+              onSubmit={async (data) => {
+                const wanted = String(data.get('search')).trim()
+                // Changer la recherche relance le chargement. La même la relance ici.
+                if (wanted === search) await load()
+                else setSearch(wanted)
+                return undefined
+              }}
+            >
+              <Field label="Nom ou e-mail" name="search" type="search" maxLength={254} />
+            </SubmitForm>
+          </div>
+          <div aria-live="polite">
+            {failed && <p className="notice notice-error">{UNAVAILABLE}</p>}
+            {!failed && listing?.accounts.length === 0 && <p>Aucun compte trouvé.</p>}
+            {!failed &&
+              listing?.accounts.map((account) => (
+                <AccountDetails key={account.id} account={account} roles={listing.roles} onSaved={load} />
+              ))}
+            {!failed && listing?.more && (
+              <p className="hint">Seuls les 50 premiers comptes sont affichés. Précisez votre recherche.</p>
+            )}
+          </div>
+        </div>
+        {listing && (listing.canInvite || listing.invitations.length > 0) && (
+          <Invitations key={organization.id} listing={listing} onChange={load} />
         )}
       </div>
-      {listing && (listing.canInvite || listing.invitations.length > 0) && (
-        <Invitations key={organization.id} listing={listing} onChange={load} />
-      )}
     </PageCard>
   )
 }
@@ -95,7 +101,7 @@ function Invitations({ listing, onChange }: { listing: Listing; onChange: () => 
   }
 
   return (
-    <section className="section">
+    <section className="invite">
       <h2>Ajouter un compte</h2>
       {listing.canInvite && (
         <SubmitForm submitLabel="Envoyer le lien" sendingLabel="Envoi en cours…" onSubmit={invite}>
@@ -174,7 +180,7 @@ function AccountDetails({ account, roles, onSaved }: AccountDetailsProps) {
   }
 
   const fields = (
-    <>
+    <div className="role-grid">
       {roles
         .filter(({ name }) => name === ADMIN)
         .map(({ name, label }) => (
@@ -198,7 +204,7 @@ function AccountDetails({ account, roles, onSaved }: AccountDetailsProps) {
               onChange={(claims) => change(role.name, claims)}
             />
           ))}
-    </>
+    </div>
   )
 
   return (

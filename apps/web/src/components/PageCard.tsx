@@ -9,6 +9,8 @@ const images = { mail: agentMail, invoices: agentInvoices, social: agentSocial }
 type PageCardProps = {
   title: string
   agents?: (keyof typeof images)[]
+  /** Occupe toute la fenêtre sous l'en-tête. */
+  full?: boolean
   children: ReactNode
 }
 
@@ -33,7 +35,7 @@ export function usePageHeading(title: string) {
   return heading
 }
 
-export function PageCard({ title, agents = [], children }: PageCardProps) {
+export function PageCard({ title, agents = [], full = false, children }: PageCardProps) {
   const heading = usePageHeading(title)
   return (
     <>
@@ -44,7 +46,7 @@ export function PageCard({ title, agents = [], children }: PageCardProps) {
           ))}
         </div>
       )}
-      <section className="card">
+      <section className={full ? 'card card-full' : 'card'}>
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>
