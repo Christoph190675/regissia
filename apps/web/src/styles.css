@@ -40,6 +40,11 @@ p {
   outline-offset: 3px;
 }
 
+/* Le titre reçoit le focus pour les lecteurs d'écran, sans être un bouton. */
+h1:focus {
+  outline: none;
+}
+
 #root {
   min-height: 100dvh;
   display: flex;

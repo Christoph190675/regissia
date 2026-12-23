@@ -15,5 +15,6 @@ export function testOptions(outbox: Email[] = []) {
       outbox.push(email)
     },
     isPasswordLeaked: async () => false,
+    minimumDuration: 0,
   } satisfies AppOptions
 }

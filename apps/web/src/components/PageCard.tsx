@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import agentInvoices from '../assets/agent-factures.svg'
 import agentMail from '../assets/agent-mail.svg'
 import agentSocial from '../assets/agent-social.svg'
@@ -12,9 +13,21 @@ type PageCardProps = {
 }
 
 export function PageCard({ title, agents = [], children }: PageCardProps) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const shownTitle = useRef(title)
+  // « default » : première page ouverte. Le navigateur l'annonce déjà lui-même.
+  const cameFromLink = useLocation().key !== 'default'
+
+  // Sans rechargement, un lecteur d'écran ne sait pas que la page a changé :
+  // on le place sur le nouveau titre.
   useEffect(() => {
     document.title = `${title} | Regissia`
-  }, [title])
+    if (cameFromLink || shownTitle.current !== title) {
+      window.scrollTo(0, 0)
+      heading.current?.focus({ preventScroll: true })
+    }
+    shownTitle.current = title
+  }, [title, cameFromLink])
 
   return (
     <>
@@ -26,7 +39,9 @@ export function PageCard({ title, agents = [], children }: PageCardProps) {
         </div>
       )}
       <section className="card">
-        <h1>{title}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {title}
+        </h1>
         {children}
       </section>
     </>

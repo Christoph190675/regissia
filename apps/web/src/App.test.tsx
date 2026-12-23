@@ -11,6 +11,7 @@ beforeEach(() => {
   calls = []
   reply = { code: 200, status: 'ok' }
   signedIn = false
+  vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
       if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
@@ -196,4 +197,13 @@ test('supprimer le compte demande une confirmation et le mot de passe', async ()
   click('Supprimer définitivement')
   expect(await screen.findByText('Indiquez votre mot de passe pour confirmer.')).toBeDefined()
   expect(calls).toEqual([])
+})
+
+test('changer de page place le lecteur d’écran sur le nouveau titre', async () => {
+  open('/connexion')
+  const first = await screen.findByRole('heading', { level: 1 })
+  expect(document.activeElement).not.toBe(first)
+  fireEvent.click(screen.getByRole('link', { name: 'Créer un compte' }))
+  const next = await screen.findByRole('heading', { level: 1, name: 'Créer un compte' })
+  await waitFor(() => expect(document.activeElement).toBe(next))
 })

@@ -68,3 +68,12 @@ test('sert le frontend sur ses adresses, mais pas sur celles de l’API', async 
   expect(missing.statusCode).toBe(404)
   expect(missing.json()).toEqual({ status: 'not_found' })
 })
+
+test('refuse une demande trop volumineuse', async () => {
+  const response = await (await start()).inject({
+    method: 'POST',
+    url: '/api/account/sign-in',
+    payload: { email: 'camille@example.com', password: 'x'.repeat(40_000) },
+  })
+  expect(response.statusCode).toBe(413)
+})

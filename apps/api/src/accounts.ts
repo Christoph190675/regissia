@@ -16,6 +16,7 @@ export type AccountOptions = {
   config: Pick<Config, 'appUrl' | 'authSecret'>
   sendEmail: SendEmail
   isPasswordLeaked: (password: string) => Promise<boolean>
+  minimumDuration: number
 }
 
 const EMAILS_PER_HOUR = 5
@@ -116,6 +117,12 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
       .catch((error: unknown) => request.log.error(error, 'e-mail non envoyé'))
   }
 
+  /** Durée minimale identique, pour ne pas trahir l'existence d'un compte. */
+  async function evenly(work: Promise<Response>): Promise<Response> {
+    const [response] = await Promise.all([work, wait(options.minimumDuration)])
+    return response
+  }
+
   /** Compte les demandes pour une adresse, qu'un compte existe ou non. */
   async function takeEmailQuota(address: string): Promise<boolean> {
     const emailHash = hashEmail(address, config.authSecret)
@@ -187,13 +194,15 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
       // Une inscription jamais confirmée est remplacée. Son ancien lien ne marche
       // plus, donc personne ne peut faire confirmer un compte dont il a choisi
       // le mot de passe à la place du propriétaire de l'adresse.
-      await db.delete(user).where(and(eq(user.email, address), eq(user.emailVerified, false)))
-
-      const response = await callAuth(request, '/sign-up/email', {
-        name: request.body.name.trim(),
-        email: address,
-        password,
-      })
+      const replaceUnverified = async () => {
+        await db.delete(user).where(and(eq(user.email, address), eq(user.emailVerified, false)))
+        return callAuth(request, '/sign-up/email', {
+          name: request.body.name.trim(),
+          email: address,
+          password,
+        })
+      }
+      const response = await evenly(replaceUnverified())
       const { code, body } = toReply(request, response, 'invalid_request')
       return reply.code(code).send(body)
     },
@@ -207,7 +216,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
       if (!(await takeEmailQuota(address))) {
         return reply.code(429).send({ status: 'too_many_requests' })
       }
-      const response = await callAuth(request, '/send-verification-email', { email: address })
+      const response = await evenly(callAuth(request, '/send-verification-email', { email: address }))
       const { code, body } = toReply(request, response, 'invalid_request')
       return reply.code(code).send(body)
     },
@@ -280,11 +289,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
       if (!(await takeEmailQuota(address))) {
         return reply.code(429).send({ status: 'too_many_requests' })
       }
-      // Durée minimale identique, pour ne pas trahir l'existence d'un compte.
-      const [response] = await Promise.all([
-        callAuth(request, '/request-password-reset', { email: address }),
-        wait(500),
-      ])
+      const response = await evenly(callAuth(request, '/request-password-reset', { email: address }))
       const { code, body } = toReply(request, response, 'invalid_request')
       return reply.code(code).send(body)
     },

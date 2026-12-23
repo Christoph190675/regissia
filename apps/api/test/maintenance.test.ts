@@ -1,0 +1,65 @@
+import { afterAll, beforeEach, expect, test } from 'vitest'
+import { createDatabase, createPool } from '../src/database.ts'
+import { purgeExpired } from '../src/maintenance.ts'
+import * as schema from '../src/schema.ts'
+import { testDatabaseUrl } from './test-database.ts'
+
+const pool = createPool(testDatabaseUrl)
+const db = createDatabase(pool)
+const { user, session, verification, securityEvent, signInAttempt, emailQuota, rateLimit } = schema
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const fromNow = (duration: number) => new Date(Date.now() + duration)
+
+beforeEach(async () => {
+  for (const table of [user, verification, securityEvent, signInAttempt, emailQuota, rateLimit]) {
+    await db.delete(table)
+  }
+})
+afterAll(() => pool.end())
+
+test('le ménage efface ce qui a expiré et garde le reste', async () => {
+  const [owner] = await db
+    .insert(user)
+    .values({ name: 'Camille', email: 'c@example.com', termsVersion: '1', termsAcceptedAt: new Date() })
+    .returning()
+  const userId = owner!.id
+  await db.insert(session).values([
+    { userId, token: 'ancien', expiresAt: fromNow(-1_000) },
+    { userId, token: 'actuel', expiresAt: fromNow(HOUR) },
+  ])
+  await db.insert(verification).values([
+    { identifier: 'ancien', value: userId, expiresAt: fromNow(-1_000) },
+    { identifier: 'actuel', value: userId, expiresAt: fromNow(HOUR) },
+  ])
+  await db.insert(securityEvent).values([
+    { userId, type: 'ancien', createdAt: fromNow(-190 * DAY) },
+    { userId, type: 'actuel', createdAt: fromNow(-170 * DAY) },
+  ])
+  await db.insert(signInAttempt).values([
+    { emailHash: 'ancien', windowStart: fromNow(-2 * DAY) },
+    { emailHash: 'actuel', windowStart: fromNow(-HOUR), blockedUntil: fromNow(HOUR) },
+  ])
+  await db.insert(emailQuota).values([
+    { emailHash: 'ancien', sent: 5, windowStart: fromNow(-2 * DAY) },
+    { emailHash: 'actuel', sent: 5, windowStart: new Date() },
+  ])
+  await db.insert(rateLimit).values([
+    { key: 'ancien', count: 1, lastRequest: Date.now() - 2 * DAY },
+    { key: 'actuel', count: 1, lastRequest: Date.now() },
+  ])
+
+  await purgeExpired(db)
+
+  const remaining = [
+    ...(await db.select({ name: session.token }).from(session)),
+    ...(await db.select({ name: verification.identifier }).from(verification)),
+    ...(await db.select({ name: securityEvent.type }).from(securityEvent)),
+    ...(await db.select({ name: signInAttempt.emailHash }).from(signInAttempt)),
+    ...(await db.select({ name: emailQuota.emailHash }).from(emailQuota)),
+    ...(await db.select({ name: rateLimit.key }).from(rateLimit)),
+  ]
+  expect(remaining.map(({ name }) => name)).toEqual(Array(6).fill('actuel'))
+  expect(await db.$count(user)).toBe(1)
+})

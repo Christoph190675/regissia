@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "e2e"
   ],
   "engines": {
     "node": ">=24.15"
@@ -15,7 +16,8 @@
     "migrate": "npm run migrate -w apps/api",
     "migration:create": "npm run migration:create -w apps/api",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test --workspaces",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "npm run e2e -w e2e",
     "build": "npm run build -w apps/web",
     "start": "npm run start -w apps/api"
   },

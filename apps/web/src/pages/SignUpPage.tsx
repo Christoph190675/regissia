@@ -74,7 +74,7 @@ export function SignUpPage() {
             <span>
               J’accepte les{' '}
               <Link to="/conditions" target="_blank">
-                conditions d’utilisation
+                conditions d’utilisation (nouvel onglet)
               </Link>
               .
             </span>
@@ -92,7 +92,7 @@ export function SignUpPage() {
       <p className="hint">
         Vos données servent à gérer votre compte.{' '}
         <Link to="/confidentialite" target="_blank">
-          En savoir plus
+          En savoir plus (nouvel onglet)
         </Link>
       </p>
     </PageCard>

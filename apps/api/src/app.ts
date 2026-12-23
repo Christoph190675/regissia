@@ -6,6 +6,7 @@ import { registerAccountRoutes } from './accounts.ts'
 import { createAuth } from './auth.ts'
 import type { Config } from './config.ts'
 import { createDatabase } from './database.ts'
+import { loggerOptions, type LogStream } from './logger.ts'
 import type { SendEmail } from './mailer.ts'
 
 export type AppOptions = {
@@ -13,15 +14,22 @@ export type AppOptions = {
   config: Config
   sendEmail: SendEmail
   isPasswordLeaked: (password: string) => Promise<boolean>
-  logger?: boolean
+  /** Journal du serveur : absent par défaut, ou écrit dans le flux donné. */
+  logger?: boolean | LogStream
+  /** Durée minimale des réponses qui dépendent de l'existence d'un compte. */
+  minimumDuration?: number
   /** Dossier du frontend compilé. Absent en développement, où Vite sert les pages. */
   webDirectory?: string
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { config, pool } = options
+  const { logger } = options
   const app = Fastify({
-    logger: options.logger ?? false,
+    logger: logger ? loggerOptions(logger === true ? undefined : logger) : false,
+    // Les formulaires tiennent largement dans cette taille.
+    bodyLimit: 32 * 1_024,
+    requestTimeout: 30_000,
     // Sans serveur intermédiaire déclaré, X-Forwarded-For est ignoré car falsifiable.
     trustProxy: (_address, hop) => hop < config.trustedProxies,
   })
@@ -68,6 +76,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       config,
       sendEmail: options.sendEmail,
       isPasswordLeaked: options.isPasswordLeaked,
+      minimumDuration: options.minimumDuration ?? 500,
     })
   })
 
@@ -91,7 +100,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (statusCode < 500) return reply.code(statusCode).send({ status: 'invalid_request' })
 
     // Le détail reste dans le journal du serveur, jamais dans la réponse.
-    request.log.error(error)
+    request.log.error(error, 'erreur interne')
     return reply.code(500).send({ status: 'internal_error' })
   })
 

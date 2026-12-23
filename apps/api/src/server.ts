@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { buildApp } from './app.ts'
 import { readConfig } from './config.ts'
-import { createPool } from './database.ts'
+import { createDatabase, createPool } from './database.ts'
 import { createSmtpMailer } from './mailer.ts'
+import { startDailyPurge } from './maintenance.ts'
 import { isPasswordLeaked } from './password.ts'
 
 const config = readConfig(process.env)
@@ -23,8 +24,13 @@ const app = await buildApp({
   ...(config.production ? { webDirectory } : {}),
 })
 
+const stopPurge = startDailyPurge(createDatabase(pool), (error) =>
+  app.log.error(error, 'ménage quotidien interrompu'),
+)
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {
+    stopPurge()
     await app.close()
     await pool.end()
     process.exit(0)

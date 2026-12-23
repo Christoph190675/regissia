@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import type { Config } from './config.ts'
 import type { Database } from './database.ts'
+import { withoutQueryValues } from './logger.ts'
 import {
   existingAccountEmail,
   passwordChangedEmail,
@@ -48,9 +49,8 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
     database: drizzleAdapter(db, { provider: 'pg', schema, transaction: true }),
     telemetry: { enabled: false },
     logger: {
-      // Les messages peuvent contenir un e-mail : seules les erreurs sont gardées.
       level: 'error',
-      log: (_level, message) => log.error(message),
+      log: (_level, message) => log.error(withoutQueryValues(message)),
     },
     advanced: {
       database: { generateId: 'uuid' },
@@ -61,6 +61,8 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
       enabled: true,
       storage: 'database',
       customRules: {
+        // Lue à chaque page : elle ne permet de rien deviner.
+        '/get-session': false,
         '/sign-up/email': { window: 600, max: 10 },
         '/send-verification-email': { window: 600, max: 10 },
         '/verify-email': { window: 60, max: 20 },

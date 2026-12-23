@@ -9,6 +9,7 @@ Créer, configurer et piloter des agents IA en répondant à quelques questions.
 | `landing/` | Page de présentation publique |
 | `apps/web/` | Frontend de l'application : React et Vite |
 | `apps/api/` | Backend : Node.js, TypeScript et Fastify |
+| `e2e/` | Parcours complets rejoués dans de vrais navigateurs |
 | `compose.yaml` | Base PostgreSQL et boîte e-mail de test pour le développement local |
 
 ## Lancer l'application sur son PC
@@ -29,6 +30,7 @@ L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en
 | Commande | Effet |
 | --- | --- |
 | `npm test` | Lance les tests (la base doit tourner : `npm run base`) |
+| `npm run e2e` | Rejoue les parcours dans trois navigateurs (la première fois : `npx playwright install`) |
 | `npm run typecheck` | Vérifie la cohérence du code TypeScript |
 | `npm run migrate` | Met à jour les tables de la base (déjà inclus dans `npm run dev`) |
 | `npm run migration:create` | Prépare une migration après une modification de `apps/api/src/schema.ts` |
