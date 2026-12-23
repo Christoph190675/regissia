@@ -1,0 +1,21 @@
+# Base de données pour le développement local uniquement.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: regissia
+      POSTGRES_PASSWORD: regissia
+      POSTGRES_DB: regissia
+    ports:
+      # Port 5433 pour ne pas gêner un PostgreSQL déjà installé sur le PC.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U regissia -d regissia"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

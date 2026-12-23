@@ -1,0 +1,25 @@
+{
+  "name": "regissia",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24.15"
+  },
+  "scripts": {
+    "dev": "npm run base && concurrently --kill-others --names api,web \"npm:dev -w apps/api\" \"npm:dev -w apps/web\"",
+    "base": "docker compose up -d --wait",
+    "base:stop": "docker compose down",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces",
+    "build": "npm run build -w apps/web",
+    "start": "npm run start -w apps/api"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
