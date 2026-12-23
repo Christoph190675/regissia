@@ -14,6 +14,7 @@ import {
   type SendEmail,
 } from './mailer.ts'
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './password.ts'
+import { giveDefaultRoles } from './roles.ts'
 import * as schema from './schema.ts'
 import { recordEvent } from './security-event.ts'
 import { clearAttempts, hashEmail } from './sign-in-limit.ts'
@@ -93,7 +94,10 @@ export function createAuth({ db, config, sendEmail, log }: AuthOptions) {
           before: async (user) => ({
             data: { ...user, termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() },
           }),
-          after: async (user, context) => recordEvent(db, user.id, 'sign_up', visitor(context?.headers)),
+          after: async (user, context) => {
+            await giveDefaultRoles(db, user.id)
+            await recordEvent(db, user.id, 'sign_up', visitor(context?.headers))
+          },
         },
       },
     },

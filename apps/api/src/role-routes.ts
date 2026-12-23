@@ -1,0 +1,125 @@
+import { inArray, sql } from 'drizzle-orm'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { Database } from './database.ts'
+import { canAssign, changeRoles, claimsOf, listRoles, rolesOf, SUPER_ADMIN, type Permission } from './roles.ts'
+import { user, userRole } from './schema.ts'
+
+export type SignedIn = { id: string; name: string; email: string }
+export type CurrentUser = (request: FastifyRequest, reply: FastifyReply) => Promise<SignedIn | undefined>
+
+type Options = { db: Database; currentUser: CurrentUser }
+
+const PAGE_SIZE = 50
+
+const listSchema = {
+  type: 'object',
+  properties: { search: { type: 'string', maxLength: 254, default: '' } },
+} as const
+
+const idSchema = {
+  type: 'object',
+  required: ['id'],
+  properties: { id: { type: 'string', format: 'uuid' } },
+} as const
+
+const rolesSchema = {
+  type: 'object',
+  required: ['roles'],
+  properties: {
+    roles: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 100 } },
+  },
+} as const
+
+/**
+ * Contrôle d'un droit, à appeler au début de chaque route protégée. Les droits
+ * sont relus en base à chaque demande : un rôle retiré cesse aussitôt d'agir.
+ * Sans résultat, la réponse de refus est déjà partie.
+ */
+export function createAuthorize({ db, currentUser }: Options) {
+  return async (request: FastifyRequest, reply: FastifyReply, permission: Permission) => {
+    const signedIn = await currentUser(request, reply)
+    if (!signedIn) {
+      await reply.code(401).send({ status: 'signed_out' })
+      return undefined
+    }
+    const claims = await claimsOf(db, signedIn.id)
+    if (!claims.includes(permission)) {
+      await reply.code(403).send({ status: 'forbidden' })
+      return undefined
+    }
+    return { ...signedIn, claims }
+  }
+}
+
+/** Gestion des comptes des autres. « Mon compte » reste dans accounts.ts, ouvert à tous. */
+export function registerRoleRoutes(app: FastifyInstance, options: Options) {
+  const { db } = options
+  const authorize = createAuthorize(options)
+
+  app.get<{ Querystring: { search: string } }>(
+    '/api/accounts',
+    { schema: { querystring: listSchema } },
+    async (request, reply) => {
+      const actor = await authorize(request, reply, 'ACCOUNT:READ')
+      if (!actor) return reply
+
+      const search = request.query.search.trim().toLowerCase()
+      const found = await db
+        .select({ id: user.id, name: user.name, email: user.email })
+        .from(user)
+        .where(
+          search
+            ? sql`strpos(${user.email}, ${search}) > 0 or strpos(lower(${user.name}), ${search}) > 0`
+            : undefined,
+        )
+        .orderBy(user.email)
+        .limit(PAGE_SIZE + 1)
+      const page = found.slice(0, PAGE_SIZE)
+
+      const assigned = await db
+        .select()
+        .from(userRole)
+        .where(inArray(userRole.userId, page.map(({ id }) => id)))
+      const actorRoles = await rolesOf(db, actor.id)
+      const canWrite = actor.claims.includes('ACCOUNT:WRITE' satisfies Permission)
+      const roles = await listRoles(db)
+
+      return {
+        status: 'ok',
+        more: found.length > PAGE_SIZE,
+        roles: roles.map((details) => ({
+          name: details.name,
+          label: details.label,
+          claims: details.claims,
+          assignable: canWrite && canAssign(details, actorRoles, actor.claims),
+        })),
+        accounts: page.map((account) => {
+          const names = assigned.filter(({ userId }) => userId === account.id).map((row) => row.role)
+          return {
+            ...account,
+            roles: names,
+            editable:
+              canWrite &&
+              account.id !== actor.id &&
+              (!names.includes(SUPER_ADMIN) || actorRoles.includes(SUPER_ADMIN)),
+          }
+        }),
+      }
+    },
+  )
+
+  app.put<{ Params: { id: string }; Body: { roles: string[] } }>(
+    '/api/accounts/:id/roles',
+    { schema: { params: idSchema, body: rolesSchema } },
+    async (request, reply) => {
+      const actor = await authorize(request, reply, 'ACCOUNT:WRITE')
+      if (!actor) return reply
+
+      const result = await changeRoles(db, actor.id, request.params.id, request.body.roles)
+      if (result === 'forbidden') return reply.code(403).send({ status: 'forbidden' })
+      if (result === 'not_found') return reply.code(404).send({ status: 'not_found' })
+      if (result === 'unknown_role') return reply.code(400).send({ status: 'invalid_request' })
+      return { status: 'ok' }
+    },
+  )
+}

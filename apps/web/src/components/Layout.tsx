@@ -14,6 +14,7 @@ export function Layout() {
         </Link>
         {session.state === 'signed_in' && (
           <nav className="menu" aria-label="Compte">
+            {session.user.claims.includes('ACCOUNT:READ') && <Link to="/comptes">Comptes</Link>}
             <Link to="/compte">Mon compte</Link>
             <SignOutButton />
           </nav>

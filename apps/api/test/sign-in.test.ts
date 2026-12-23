@@ -71,7 +71,7 @@ test('connecte avec le bon mot de passe et un cookie protégé', async () => {
   expect(cookie).not.toContain('Domain')
 
   const account = await me(cookie.split(';')[0])
-  expect(account.json()).toEqual({ status: 'ok', user: { name: 'Camille', email } })
+  expect(account.json()).toMatchObject({ status: 'ok', user: { name: 'Camille', email } })
   expect(account.headers['cache-control']).toBe('no-store')
   expect(await eventTypes()).toEqual(['sign_up', 'email_verified', 'sign_in'])
 })

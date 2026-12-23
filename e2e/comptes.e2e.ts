@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
@@ -93,6 +94,21 @@ test('un compte, de sa création à sa suppression', async ({ page }) => {
     await page.getByLabel('E-mail').fill(address)
     await page.getByLabel('Mot de passe', { exact: true }).fill(newPassword)
     await button(page, 'Se connecter').click()
+  })
+
+  await test.step('rôles, une fois SUPER_ADMIN', async () => {
+    await expect(button(page, 'Se déconnecter')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Comptes' })).toHaveCount(0)
+    execSync(`npm run super-admin -- ${address}`, { cwd: '..' })
+    await page.reload()
+    await page.getByRole('link', { name: 'Comptes' }).click()
+    await expect(heading(page, 'Comptes utilisateurs')).toBeFocused()
+    await page.getByLabel('Nom ou e-mail').fill(address)
+    await button(page, 'Rechercher').click()
+    await expect(page.locator('details')).toHaveCount(1)
+    await page.locator('summary').click()
+    await expect(page.getByLabel('Super administrateur')).toBeChecked()
+    await expectAccessible(page)
   })
 
   await test.step('suppression du compte', async () => {

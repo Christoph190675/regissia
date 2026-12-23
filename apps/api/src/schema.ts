@@ -6,6 +6,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -13,7 +14,7 @@ import {
 } from 'drizzle-orm/pg-core'
 
 // user, session, account, verification et rate_limit suivent le modèle de Better Auth.
-// security_event, sign_in_attempt et email_quota sont propres à Regissia.
+// Les autres tables sont propres à Regissia.
 
 const id = () => uuid('id').primaryKey().default(sql`uuidv7()`)
 const date = (name: string) => timestamp(name, { withTimezone: true })
@@ -112,9 +113,15 @@ export const securityEvent = pgTable(
     type: text('type').notNull(),
     ipAddress: text('ip_address'),
     userAgent: text('user_agent'),
+    /** Personne à l'origine de l'action, si ce n'est pas le titulaire du compte. */
+    actorId: uuid('actor_id').references(() => user.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
-  (table) => [index().on(table.userId), index().on(table.createdAt)],
+  (table) => [
+    index().on(table.userId),
+    index().on(table.actorId),
+    index().on(table.createdAt),
+  ],
 )
 
 /** Échecs de connexion par compte. L'e-mail n'y figure que sous forme d'empreinte. */
@@ -131,3 +138,41 @@ export const emailQuota = pgTable('email_quota', {
   sent: integer('sent').notNull(),
   windowStart: date('window_start').notNull(),
 })
+
+/** Droit d'effectuer un type d'action : READ, WRITE, CREATE, DELETE, EXPORT ou IMPORT. */
+export const claim = pgTable('claim', { name: text('name').primaryKey() })
+
+/** Ensemble de claims sur une fonctionnalité de l'application. */
+export const role = pgTable('role', {
+  name: text('name').primaryKey(),
+  /** Nom affiché dans l'application. */
+  label: text('label').notNull(),
+  /** Vide pour SUPER_ADMIN, qui couvre toutes les fonctionnalités. */
+  feature: text('feature'),
+  /** Donné automatiquement à chaque nouveau compte. */
+  isDefault: boolean('is_default').notNull().default(false),
+})
+
+export const roleClaim = pgTable(
+  'role_claim',
+  {
+    role: text('role')
+      .notNull()
+      .references(() => role.name, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    claim: text('claim')
+      .notNull()
+      .references(() => claim.name, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  },
+  (table) => [primaryKey({ columns: [table.role, table.claim] })],
+)
+
+export const userRole = pgTable(
+  'user_role',
+  {
+    userId: ownerId(),
+    role: text('role')
+      .notNull()
+      .references(() => role.name, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.role] }), index().on(table.role)],
+)

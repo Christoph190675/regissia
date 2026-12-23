@@ -34,7 +34,21 @@ L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en
 | `npm run typecheck` | Vérifie la cohérence du code TypeScript |
 | `npm run migrate` | Met à jour les tables de la base (déjà inclus dans `npm run dev`) |
 | `npm run migration:create` | Prépare une migration après une modification de `apps/api/src/schema.ts` |
+| `npm run super-admin -- adresse@exemple.fr` | Donne le rôle SUPER_ADMIN à un compte déjà confirmé |
 | `npm run build` | Compile le frontend pour la mise en ligne |
+
+## Rôles et claims
+
+Un rôle est un ensemble de claims (`READ`, `WRITE`, `CREATE`, `DELETE`, `EXPORT`, `IMPORT`) sur une fonctionnalité. Tout est en base de données :
+
+| Table | Contenu |
+| --- | --- |
+| `claim` | Les claims |
+| `role` | Les rôles, leur fonctionnalité, et s'ils sont donnés aux nouveaux comptes |
+| `role_claim` | Les claims de chaque rôle |
+| `user_role` | Les rôles de chaque compte |
+
+Une modification agit dès la demande suivante. `SUPER_ADMIN` a toujours les claims de tous les rôles. Une nouvelle fonctionnalité doit aussi être vérifiée dans le code, avec `createAuthorize` (`apps/api/src/role-routes.ts`).
 
 ## Secrets
 

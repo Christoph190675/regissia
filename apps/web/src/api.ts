@@ -7,6 +7,8 @@ export type ApiResult =
   | 'email_not_verified'
   | 'sign_in_blocked'
   | 'signed_out'
+  | 'forbidden'
+  | 'not_found'
   | 'too_many_requests'
   | 'unavailable'
 
@@ -18,14 +20,19 @@ const known = new Set<string>([
   'email_not_verified',
   'sign_in_blocked',
   'signed_out',
+  'forbidden',
+  'not_found',
   'too_many_requests',
 ])
 
+export const postAccount = (action: string, body: object) =>
+  send('POST', `/api/account/${action}`, body)
+
 /** Envoie une demande au backend. Ne lève jamais d'erreur : une panne donne « unavailable ». */
-export async function postAccount(action: string, body: object): Promise<ApiResult> {
+export async function send(method: 'POST' | 'PUT', url: string, body: object): Promise<ApiResult> {
   try {
-    const response = await fetch(`/api/account/${action}`, {
-      method: 'POST',
+    const response = await fetch(url, {
+      method,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
@@ -47,6 +54,10 @@ export function failureText(result: ApiResult): string {
       return 'Trop de demandes en peu de temps. Réessayez un peu plus tard.'
     case 'sign_in_blocked':
       return 'Trop d’essais. Réessayez dans 15 minutes.'
+    case 'forbidden':
+      return 'Vous n’avez pas le droit de faire cette action.'
+    case 'not_found':
+      return 'Ce compte n’existe plus.'
     case 'invalid_request':
       return 'Une information n’a pas été acceptée. Vérifiez votre saisie.'
     default:

@@ -41,13 +41,14 @@ test('le journal ne contient ni e-mail, ni mot de passe, ni jeton', async () => 
   const signedIn = await post('account/sign-in', { email, password })
   expect(signedIn.statusCode).toBe(200)
   expect((await post('panne')).statusCode).toBe(500)
+  await app.inject({ url: `/api/accounts?${new URLSearchParams({ search: email })}` })
   await app.close()
 
   expect(journal).toContain('e-mail non envoyé')
   expect(journal).toContain('erreur interne')
   expect(journal).toContain('23514')
   const cookie = /=([^;]+)/.exec(String(signedIn.headers['set-cookie']))![1]!
-  for (const secret of [email, 'CAMILLE@', password, token, cookie, 'Prénom secret']) {
+  for (const secret of [email, encodeURIComponent(email), 'CAMILLE@', password, token, cookie, 'Prénom secret']) {
     expect(journal).not.toContain(secret)
   }
 })

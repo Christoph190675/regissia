@@ -1,4 +1,4 @@
-import type { FastifyServerOptions } from 'fastify'
+import type { FastifyRequest, FastifyServerOptions } from 'fastify'
 
 export type LogStream = { write: (line: string) => void }
 
@@ -26,6 +26,12 @@ function describeError(error: Error & { code?: unknown }): object {
 export function loggerOptions(stream?: LogStream): FastifyServerOptions['logger'] {
   return {
     serializers: {
+      // Sans ce qui suit « ? » : une recherche contient un nom ou un e-mail.
+      req: (request: FastifyRequest) => ({
+        method: request.method,
+        url: request.url.split('?')[0],
+        remoteAddress: request.ip,
+      }),
       err: (error: unknown) =>
         error instanceof Error ? describeError(error) : { message: 'erreur inconnue' },
     },

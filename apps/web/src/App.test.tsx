@@ -6,17 +6,21 @@ import { App } from './App.tsx'
 let calls: { url: string; body: unknown }[]
 let reply: { code: number; status: string }
 let signedIn: boolean
+let claims: string[]
 
 beforeEach(() => {
   calls = []
   reply = { code: 200, status: 'ok' }
   signedIn = false
+  claims = []
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
       if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
-      return Response.json({ status: 'ok', user: { name: 'Camille', email: 'camille@example.com' } })
+      const user = { name: 'Camille', email: 'camille@example.com', claims }
+      return Response.json({ status: 'ok', user })
     }
+    if (url.startsWith('/api/accounts?')) return Response.json(listing)
     if (reply.code === 200 && url.endsWith('/sign-in')) signedIn = true
     if (reply.code === 200 && url.endsWith('/sign-out')) signedIn = false
     calls.push({ url, body: JSON.parse(String(init.body)) })
@@ -27,6 +31,18 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+const listing = {
+  more: false,
+  roles: [
+    { name: 'ACCOUNT', label: 'Comptes utilisateurs', claims: ['READ', 'WRITE'], assignable: true },
+    { name: 'AGENT', label: 'Agents', claims: ['READ'], assignable: true },
+    { name: 'SUPER_ADMIN', label: 'Super administrateur', claims: [], assignable: false },
+  ],
+  accounts: [
+    { id: '1', name: 'Léa', email: 'lea@example.com', roles: ['AGENT', 'SUPER_ADMIN'], editable: true },
+  ],
+}
 
 function open(path: string) {
   render(
@@ -206,4 +222,26 @@ test('changer de page place le lecteur d’écran sur le nouveau titre', async (
   fireEvent.click(screen.getByRole('link', { name: 'Créer un compte' }))
   const next = await screen.findByRole('heading', { level: 1, name: 'Créer un compte' })
   await waitFor(() => expect(document.activeElement).toBe(next))
+})
+
+test('la page des comptes reste cachée sans le droit de les consulter', async () => {
+  signedIn = true
+  open('/comptes')
+  expect(await screen.findByRole('link', { name: 'Revenir à l’accueil' })).toBeDefined()
+  expect(screen.queryByRole('link', { name: 'Comptes' })).toBeNull()
+})
+
+test('changer les rôles d’un compte garde ceux que l’on ne peut pas modifier', async () => {
+  signedIn = true
+  claims = ['ACCOUNT:READ', 'ACCOUNT:WRITE']
+  open('/')
+  fireEvent.click(await screen.findByRole('link', { name: 'Comptes' }))
+  fireEvent.click(await screen.findByLabelText(/^Comptes utilisateurs/))
+  fireEvent.click(screen.getByLabelText(/^Agents/))
+  expect(screen.getByLabelText<HTMLInputElement>(/^Super administrateur/).disabled).toBe(true)
+  fireEvent.click(screen.getByText('Enregistrer les rôles'))
+  expect(await screen.findByText('Les rôles sont enregistrés.')).toBeDefined()
+  expect(calls).toEqual([
+    { url: '/api/accounts/1/roles', body: { roles: ['ACCOUNT', 'SUPER_ADMIN'] } },
+  ])
 })

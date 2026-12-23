@@ -304,3 +304,52 @@ a {
   background: var(--red);
   color: #fff;
 }
+
+.account {
+  border-bottom: 1px solid #e0d2db;
+}
+
+.account summary {
+  min-height: 44px;
+  padding: 12px 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.account .hint {
+  display: block;
+  font-weight: 400;
+}
+
+.account > :last-child:not(summary) {
+  margin-bottom: 24px;
+}
+
+.roles {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+}
+
+.roles legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.role {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+}
+
+.role input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0;
+  accent-color: var(--plum);
+}
