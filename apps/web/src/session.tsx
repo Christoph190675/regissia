@@ -2,8 +2,21 @@ import { createContext, use, useCallback, useEffect, useState, type ReactNode } 
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { UNAVAILABLE } from './api.ts'
 import { PageCard } from './components/PageCard.tsx'
+import { NotFoundPage } from './pages/NotFoundPage.tsx'
 
-export type User = { name: string; email: string }
+export type Organization = { id: string; name: string }
+
+export type Role = { name: string; label: string; claims: string[] }
+
+export type User = {
+  name: string
+  email: string
+  organization: Organization
+  /** Rôles et claims à montrer. Les contrôles se font avec `claims`. */
+  roles: Role[]
+  /** Droits, écrits « FONCTIONNALITÉ:CLAIM », comme « ACCOUNT:READ ». */
+  claims: string[]
+}
 
 type Session =
   | { state: 'loading' | 'signed_out' | 'unavailable' }
@@ -79,6 +92,11 @@ export function RequireSession() {
     return <Navigate to="/connexion" replace state={{ from: location }} />
   }
   return <Waiting unavailable={session.state === 'unavailable'} />
+}
+
+/** Pages réservées à un droit, à placer sous RequireSession. */
+export function RequireClaim({ claim }: { claim: string }) {
+  return useUser().claims.includes(claim) ? <Outlet /> : <NotFoundPage />
 }
 
 /** Pages inutiles une fois connecté : on revient à la page demandée au départ. */

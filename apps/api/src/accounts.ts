@@ -5,7 +5,9 @@ import { CLIENT_IP_HEADER, type Auth } from './auth.ts'
 import type { Config } from './config.ts'
 import type { Database } from './database.ts'
 import { accountDeletedEmail, passwordChangedEmail, type SendEmail } from './mailer.ts'
+import { isReservedName, organizationOf } from './organizations.ts'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.ts'
+import { claimsOf, isLastAdmin, rightsOf } from './roles.ts'
 import { emailQuota, user } from './schema.ts'
 import { recordEvent, type SecurityEventType } from './security-event.ts'
 import { clearAttempts, countAttempt, hashEmail } from './sign-in-limit.ts'
@@ -21,29 +23,29 @@ export type AccountOptions = {
 
 const EMAILS_PER_HOUR = 5
 
-const email = { type: 'string', format: 'email', maxLength: 254 } as const
-
-const name = { type: 'string', maxLength: 80, pattern: '\\S' } as const
-const newPassword = {
+export const email = { type: 'string', format: 'email', maxLength: 254 } as const
+export const name = { type: 'string', maxLength: 80, pattern: '\\S' } as const
+export const newPassword = {
   type: 'string',
   minLength: PASSWORD_MIN_LENGTH,
   maxLength: PASSWORD_MAX_LENGTH,
 } as const
 const currentPassword = { type: 'string', minLength: 1, maxLength: PASSWORD_MAX_LENGTH } as const
-const token = { type: 'string', minLength: 1, maxLength: 2_000 } as const
+export const token = { type: 'string', minLength: 1, maxLength: 2_000 } as const
 
 const signUpSchema = {
   type: 'object',
-  required: ['name', 'email', 'password', 'acceptTerms'],
+  required: ['name', 'organizationName', 'email', 'password', 'acceptTerms'],
   properties: {
     name,
+    organizationName: { type: 'string', maxLength: 100, pattern: '\\S' },
     email,
     password: newPassword,
     acceptTerms: { const: true },
   },
 } as const
 
-type SignUpBody = { name: string; email: string; password: string }
+type SignUpBody = { name: string; organizationName: string; email: string; password: string }
 
 const emailSchema = { type: 'object', required: ['email'], properties: { email } } as const
 
@@ -80,7 +82,7 @@ const deleteSchema = {
 } as const
 
 // Seules les actions déclarées ici sont accessibles. Les autres adresses
-// de Better Auth ne sont pas exposées.
+// de Better Auth ne sont pas exposées. Renvoie les outils utiles aux autres routes.
 export function registerAccountRoutes(app: FastifyInstance, options: AccountOptions) {
   const { auth, db, config } = options
 
@@ -123,9 +125,9 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     return response
   }
 
-  /** Compte les demandes pour une adresse, qu'un compte existe ou non. */
-  async function takeEmailQuota(address: string): Promise<boolean> {
-    const emailHash = hashEmail(address, config.authSecret)
+  /** Compte les demandes d'e-mail par heure pour une adresse, qu'un compte existe ou non. */
+  async function takeEmailQuota(key: string, perHour = EMAILS_PER_HOUR): Promise<boolean> {
+    const emailHash = hashEmail(key, config.authSecret)
     const expired = sql`${emailQuota.windowStart} < now() - interval '1 hour'`
     const [row] = await db
       .insert(emailQuota)
@@ -138,7 +140,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
         },
       })
       .returning({ sent: emailQuota.sent })
-    return row!.sent <= EMAILS_PER_HOUR
+    return row!.sent <= perHour
   }
 
   function toReply(request: FastifyRequest, response: Response, failure: string) {
@@ -183,7 +185,11 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     async (request, reply) => {
       const { password } = request.body
       const address = request.body.email.toLowerCase()
+      const organizationName = request.body.organizationName.trim()
 
+      if (isReservedName(organizationName)) {
+        return reply.code(422).send({ status: 'organization_reserved' })
+      }
       if (await isLeaked(request, password)) {
         return reply.code(422).send({ status: 'password_leaked' })
       }
@@ -198,6 +204,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
         await db.delete(user).where(and(eq(user.email, address), eq(user.emailVerified, false)))
         return callAuth(request, '/sign-up/email', {
           name: request.body.name.trim(),
+          organizationName,
           email: address,
           password,
         })
@@ -278,7 +285,13 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
   app.get('/api/account/me', async (request, reply) => {
     const signedIn = await currentUser(request, reply)
     if (!signedIn) return reply.code(401).send({ status: 'signed_out' })
-    return { status: 'ok', user: { name: signedIn.name, email: signedIn.email } }
+    const claims = await claimsOf(db, signedIn.id)
+    const organization = await organizationOf(db, signedIn.id)
+    const roles = await rightsOf(db, signedIn.id, claims)
+    return {
+      status: 'ok',
+      user: { name: signedIn.name, email: signedIn.email, organization, roles, claims },
+    }
   })
 
   app.post<{ Body: { email: string } }>(
@@ -377,6 +390,10 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
     '/api/account/delete',
     { schema: { body: deleteSchema } },
     async (request, reply) => {
+      const owner = await currentUser(request, reply)
+      if (owner && (await isLastAdmin(db, owner.id))) {
+        return reply.code(409).send({ status: 'last_admin' })
+      }
       const body = { password: request.body.password }
       return confirmWithPassword(request, reply, '/delete-user', body, async (signedIn) => {
         await clearAttempts(db, hashEmail(signedIn.email, config.authSecret))
@@ -384,4 +401,6 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
       })
     },
   )
+
+  return { currentUser, isLeaked, takeEmailQuota, sendLater }
 }

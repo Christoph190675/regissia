@@ -6,8 +6,10 @@ import { registerAccountRoutes } from './accounts.ts'
 import { createAuth } from './auth.ts'
 import type { Config } from './config.ts'
 import { createDatabase } from './database.ts'
+import { registerInvitationRoutes } from './invitation-routes.ts'
 import { loggerOptions, type LogStream } from './logger.ts'
 import type { SendEmail } from './mailer.ts'
+import { createAuthorize, registerRoleRoutes } from './role-routes.ts'
 
 export type AppOptions = {
   pool: pg.Pool
@@ -70,7 +72,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const db = createDatabase(pool)
   await app.register(async (scope) => {
-    registerAccountRoutes(scope, {
+    const accountTools = registerAccountRoutes(scope, {
       auth: createAuth({ db, config, sendEmail: options.sendEmail, log: app.log }),
       db,
       config,
@@ -78,6 +80,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       isPasswordLeaked: options.isPasswordLeaked,
       minimumDuration: options.minimumDuration ?? 500,
     })
+    const authorize = createAuthorize(db, accountTools.currentUser)
+    registerRoleRoutes(scope, { db, authorize })
+    registerInvitationRoutes(scope, { db, config, authorize, ...accountTools })
   })
 
   if (options.webDirectory) {

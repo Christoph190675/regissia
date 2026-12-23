@@ -15,6 +15,7 @@
     "base:stop": "docker compose down",
     "migrate": "npm run migrate -w apps/api",
     "migration:create": "npm run migration:create -w apps/api",
+    "super-admin": "npm run super-admin -w apps/api --",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces --if-present",
     "e2e": "npm run e2e -w e2e --",

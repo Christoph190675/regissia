@@ -9,15 +9,17 @@ export type SecurityEventType =
   | 'sign_out'
   | 'password_reset'
   | 'password_changed'
+  | 'roles_changed'
+  | 'account_invited'
 
-type Visitor = { ipAddress: string | null; userAgent: string | null }
+type EventDetails = { ipAddress?: string | null; userAgent?: string | null; actorId?: string }
 
 /** Ajoute une ligne au journal de sécurité. N'y mettre ni mot de passe, ni jeton. */
 export async function recordEvent(
-  db: Database,
+  db: Pick<Database, 'insert'>,
   userId: string,
   type: SecurityEventType,
-  visitor: Visitor,
+  details: EventDetails,
 ): Promise<void> {
-  await db.insert(securityEvent).values({ userId, type, ...visitor })
+  await db.insert(securityEvent).values({ userId, type, ...details })
 }

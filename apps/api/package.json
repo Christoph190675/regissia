@@ -8,6 +8,7 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
+    "super-admin": "node --env-file-if-exists=../../.env src/super-admin.ts",
     "migration:create": "drizzle-kit generate"
   },
   "dependencies": {

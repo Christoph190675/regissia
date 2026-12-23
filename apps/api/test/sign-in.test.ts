@@ -42,7 +42,7 @@ const me = (cookie = '') =>
   app.inject({ url: '/api/account/me', headers: cookie ? { cookie } : {} })
 
 async function signUp(address = email, confirm = true) {
-  await post('sign-up', { name: 'Camille', email: address, password, acceptTerms: true })
+  await post('sign-up', { name: 'Camille', organizationName: 'Fleurs', email: address, password, acceptTerms: true })
   const token = /#token=(\S+)/.exec(outbox.at(-1)!.text)![1]
   if (confirm) await post('verify-email', { token })
 }
@@ -71,7 +71,7 @@ test('connecte avec le bon mot de passe et un cookie protégé', async () => {
   expect(cookie).not.toContain('Domain')
 
   const account = await me(cookie.split(';')[0])
-  expect(account.json()).toEqual({ status: 'ok', user: { name: 'Camille', email } })
+  expect(account.json()).toMatchObject({ status: 'ok', user: { name: 'Camille', email } })
   expect(account.headers['cache-control']).toBe('no-store')
   expect(await eventTypes()).toEqual(['sign_up', 'email_verified', 'sign_in'])
 })

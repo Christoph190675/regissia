@@ -3,17 +3,20 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 
 // user, session, account, verification et rate_limit suivent le modèle de Better Auth.
-// security_event, sign_in_attempt et email_quota sont propres à Regissia.
+// Les autres tables sont propres à Regissia.
 
 const id = () => uuid('id').primaryKey().default(sql`uuidv7()`)
 const date = (name: string) => timestamp(name, { withTimezone: true })
@@ -24,10 +27,25 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date())
 
+/** Organisation : son id sert de tenant et cloisonne les comptes. */
+export const organization = pgTable(
+  'organization',
+  { id: id(), name: text('name').notNull() },
+  // Deux clients peuvent porter le même nom, mais « Regissia » est à nous.
+  (table) => [
+    uniqueIndex('organization_regissia_unique')
+      .on(sql`lower(${table.name})`)
+      .where(sql`lower(${table.name}) = 'regissia'`),
+  ],
+)
+
 export const user = pgTable(
   'user',
   {
     id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id),
     name: text('name').notNull(),
     email: text('email').notNull().unique(),
     emailVerified: boolean('email_verified').notNull().default(false),
@@ -38,7 +56,10 @@ export const user = pgTable(
     updatedAt: updatedAt(),
   },
   // Empêche deux comptes qui ne diffèrent que par une majuscule.
-  (table) => [check('user_email_lowercase', sql`${table.email} = lower(${table.email})`)],
+  (table) => [
+    check('user_email_lowercase', sql`${table.email} = lower(${table.email})`),
+    index().on(table.organizationId),
+  ],
 )
 
 const ownerId = () =>
@@ -112,9 +133,15 @@ export const securityEvent = pgTable(
     type: text('type').notNull(),
     ipAddress: text('ip_address'),
     userAgent: text('user_agent'),
+    /** Personne à l'origine de l'action, si ce n'est pas le titulaire du compte. */
+    actorId: uuid('actor_id').references(() => user.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
-  (table) => [index().on(table.userId), index().on(table.createdAt)],
+  (table) => [
+    index().on(table.userId),
+    index().on(table.actorId),
+    index().on(table.createdAt),
+  ],
 )
 
 /** Échecs de connexion par compte. L'e-mail n'y figure que sous forme d'empreinte. */
@@ -131,3 +158,83 @@ export const emailQuota = pgTable('email_quota', {
   sent: integer('sent').notNull(),
   windowStart: date('window_start').notNull(),
 })
+
+/** Droit d'effectuer un type d'action : READ, WRITE, CREATE, DELETE, EXPORT ou IMPORT. */
+export const claim = pgTable('claim', { name: text('name').primaryKey() })
+
+/** Ensemble de claims sur une fonctionnalité de l'application. */
+export const role = pgTable('role', {
+  name: text('name').primaryKey(),
+  /** Nom affiché dans l'application. */
+  label: text('label').notNull(),
+  /** Vide pour ADMIN et SUPER_ADMIN, qui couvrent toutes les fonctionnalités. */
+  feature: text('feature'),
+  /** Donné à un compte qui s'inscrit et crée son organisation, pas à un compte ajouté par e-mail. */
+  isDefault: boolean('is_default').notNull().default(false),
+})
+
+/** Claims que l'on peut choisir pour un rôle. */
+export const roleClaim = pgTable(
+  'role_claim',
+  {
+    role: text('role')
+      .notNull()
+      .references(() => role.name, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    claim: text('claim')
+      .notNull()
+      .references(() => claim.name, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  },
+  (table) => [primaryKey({ columns: [table.role, table.claim] })],
+)
+
+export const userRole = pgTable(
+  'user_role',
+  {
+    userId: ownerId(),
+    role: text('role')
+      .notNull()
+      .references(() => role.name, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.role] }), index().on(table.role)],
+)
+
+/** Claims accordés à un compte pour chacun de ses rôles. ADMIN et SUPER_ADMIN n'en ont pas besoin. */
+export const userRoleClaim = pgTable(
+  'user_role_claim',
+  {
+    userId: uuid('user_id').notNull(),
+    role: text('role').notNull(),
+    claim: text('claim').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.role, table.claim] }),
+    foreignKey({ columns: [table.userId, table.role], foreignColumns: [userRole.userId, userRole.role] })
+      .onDelete('cascade')
+      .onUpdate('cascade'),
+    foreignKey({ columns: [table.role, table.claim], foreignColumns: [roleClaim.role, roleClaim.claim] })
+      .onDelete('cascade')
+      .onUpdate('cascade'),
+    index().on(table.role, table.claim),
+  ],
+)
+
+/** Compte en attente : il n'est créé que lorsque la personne ouvre son lien. */
+export const invitation = pgTable(
+  'invitation',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    /** Empreinte du jeton. Le jeton lui-même n'est que dans l'e-mail. */
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: date('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique().on(table.organizationId, table.email),
+    index().on(table.expiresAt),
+    check('invitation_email_lowercase', sql`${table.email} = lower(${table.email})`),
+  ],
+)

@@ -304,3 +304,110 @@ a {
   background: var(--red);
   color: #fff;
 }
+
+.account {
+  border-bottom: 1px solid #e0d2db;
+}
+
+.account summary {
+  min-height: 44px;
+  padding: 12px 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.account .hint {
+  display: block;
+  font-weight: 400;
+}
+
+.account > :last-child:not(summary) {
+  margin-bottom: 24px;
+}
+
+.role {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.role legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.claims {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 0 12px;
+}
+
+.claim {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding-top: 8px;
+}
+
+.claim input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 1px 0 0;
+  accent-color: var(--plum);
+}
+
+.organization {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.section h3 {
+  margin: 24px 0 8px;
+  font-size: 18px;
+}
+
+.invitations {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invitations li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.invitations .hint {
+  display: block;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--yellow);
+  font-size: 15px;
+}
+
+.rights {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.rights dt {
+  font-weight: 600;
+}
+
+.rights dd {
+  margin: 0;
+  color: var(--ink-soft);
+}

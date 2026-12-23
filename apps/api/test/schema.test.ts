@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeEach, expect, test } from 'vitest'
 import { applyMigrations, createDatabase, createPool } from '../src/database.ts'
 import { account, securityEvent, session, user } from '../src/schema.ts'
+import { insertUser } from './helpers.ts'
 import { testDatabaseUrl } from './test-database.ts'
 
 const pool = createPool(testDatabaseUrl)
@@ -13,13 +14,7 @@ beforeEach(async () => {
 })
 afterAll(() => pool.end())
 
-async function createUser(email: string) {
-  const [created] = await db
-    .insert(user)
-    .values({ name: 'Camille', email, termsVersion: '1', termsAcceptedAt: new Date() })
-    .returning()
-  return created!
-}
+const createUser = (email: string) => insertUser(db, email)
 
 async function addActivity(userId: string) {
   await db.insert(session).values({ userId, token: `jeton-${userId}`, expiresAt: new Date() })

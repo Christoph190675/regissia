@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
@@ -6,20 +6,29 @@ import { App } from './App.tsx'
 let calls: { url: string; body: unknown }[]
 let reply: { code: number; status: string }
 let signedIn: boolean
+let claims: string[]
+let roles: { name: string; label: string; claims: string[] }[]
 
 beforeEach(() => {
   calls = []
   reply = { code: 200, status: 'ok' }
   signedIn = false
+  claims = ['AGENT:READ']
+  roles = []
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     if (url === '/api/account/me') {
       if (!signedIn) return Response.json({ status: 'signed_out' }, { status: 401 })
-      return Response.json({ status: 'ok', user: { name: 'Camille', email: 'camille@example.com' } })
+      const user = { name: 'Camille', email: 'camille@example.com', organization: { id: 'org-1', name: 'Fleurs' }, roles, claims }
+      return Response.json({ status: 'ok', user })
     }
+    if (url.startsWith('/api/accounts?')) return Response.json(listing)
     if (reply.code === 200 && url.endsWith('/sign-in')) signedIn = true
     if (reply.code === 200 && url.endsWith('/sign-out')) signedIn = false
-    calls.push({ url, body: JSON.parse(String(init.body)) })
+    if (url === '/api/account/open-invitation' && reply.code === 200) {
+      return Response.json({ status: 'ok', invitation: { email: 'lea@example.com', organization: 'Fleurs' } })
+    }
+    calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : init.method })
     return Response.json({ status: reply.status }, { status: reply.code })
   })
 })
@@ -27,6 +36,27 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
+
+const listing = {
+  more: false,
+  canInvite: true,
+  invitations: [{ id: '9', email: 'hugo@example.com', expiresAt: '2027-01-05T12:00:00Z' }],
+  roles: [
+    { name: 'ADMIN', label: 'Administrateur', claims: [] },
+    { name: 'AGENT', label: 'Agents', claims: ['CREATE', 'READ'] },
+    { name: 'WORKSPACE', label: 'Espaces de travail', claims: ['CREATE', 'READ'] },
+  ],
+  accounts: [
+    {
+      id: '1',
+      name: 'Léa',
+      email: 'lea@example.com',
+      organization: { id: 'org-1', name: 'Fleurs' },
+      roles: [{ name: 'AGENT', claims: ['CREATE', 'READ'] }],
+      editable: true,
+    },
+  ],
+}
 
 function open(path: string) {
   render(
@@ -38,6 +68,7 @@ function open(path: string) {
 
 function fillSignUp(password = 'une phrase assez longue') {
   fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: ' Camille ' } })
+  fireEvent.change(screen.getByLabelText('Nom de l’organisation'), { target: { value: ' Fleurs ' } })
   fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'camille@example.com' } })
   fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: password } })
   fireEvent.click(screen.getByRole('checkbox'))
@@ -55,6 +86,7 @@ test('l’inscription explique chaque champ manquant sans appeler le serveur', a
   fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'trop court' } })
   click('Créer mon compte')
   expect(await screen.findByText('Indiquez votre prénom.')).toBeDefined()
+  expect(screen.getByText('Indiquez le nom de votre organisation.')).toBeDefined()
   expect(screen.getByText(/Il manque 5 caractères/)).toBeDefined()
   expect(screen.getByText('Acceptez les conditions pour créer un compte.')).toBeDefined()
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Prénom')))
@@ -73,6 +105,7 @@ test('l’inscription mène à la page de vérification', async () => {
       url: '/api/account/sign-up',
       body: {
         name: 'Camille',
+        organizationName: 'Fleurs',
         email: 'camille@example.com',
         password: 'une phrase assez longue',
         acceptTerms: true,
@@ -88,6 +121,15 @@ test('l’inscription signale un mot de passe issu d’une fuite', async () => {
   fillSignUp('motdepassemotdepasse')
   click('Créer mon compte')
   expect(await screen.findByText(/fuite de données connue/)).toBeDefined()
+})
+
+test('l’inscription signale un nom d’organisation réservé', async () => {
+  reply = { code: 422, status: 'organization_reserved' }
+  open('/inscription')
+  await screen.findByLabelText('Prénom')
+  fillSignUp()
+  click('Créer mon compte')
+  expect(await screen.findByText(/Ce nom est réservé/)).toBeDefined()
 })
 
 test('le lien reçu confirme l’adresse', async () => {
@@ -206,4 +248,110 @@ test('changer de page place le lecteur d’écran sur le nouveau titre', async (
   fireEvent.click(screen.getByRole('link', { name: 'Créer un compte' }))
   const next = await screen.findByRole('heading', { level: 1, name: 'Créer un compte' })
   await waitFor(() => expect(document.activeElement).toBe(next))
+})
+
+test('la page des comptes reste cachée sans le droit de les consulter', async () => {
+  signedIn = true
+  open('/comptes')
+  expect(await screen.findByRole('link', { name: 'Revenir à l’accueil' })).toBeDefined()
+  expect(screen.queryByRole('link', { name: 'Comptes' })).toBeNull()
+})
+
+test('un ADMIN choisit les claims un par un pour chaque rôle', async () => {
+  signedIn = true
+  claims = ['ACCOUNT:READ']
+  open('/')
+  fireEvent.click(await screen.findByRole('link', { name: 'Comptes' }))
+  const agents = within(await screen.findByRole('group', { name: 'Agents', hidden: true }))
+  fireEvent.click(agents.getByLabelText('Créer'))
+  fireEvent.click(screen.getByLabelText('Tout cocher : Espaces de travail'))
+  fireEvent.click(screen.getByText('Enregistrer les droits'))
+  expect(await screen.findByText('Les droits sont enregistrés.')).toBeDefined()
+
+  // ADMIN a tout : les claims n'ont plus à être choisis, mais ne sont pas perdus.
+  fireEvent.click(screen.getByLabelText(/^Administrateur/))
+  expect(screen.queryByLabelText('Consulter')).toBeNull()
+  fireEvent.click(screen.getByText('Enregistrer les droits'))
+  const roles = [
+    { name: 'AGENT', claims: ['READ'] },
+    { name: 'WORKSPACE', claims: ['CREATE', 'READ'] },
+  ]
+  await waitFor(() =>
+    expect(calls).toEqual([
+      { url: '/api/accounts/1/roles', body: { roles } },
+      { url: '/api/accounts/1/roles', body: { roles: [...roles, { name: 'ADMIN', claims: [] }] } },
+    ]),
+  )
+})
+
+test('ajouter un compte ne demande qu’un e-mail, et peut s’annuler', async () => {
+  signedIn = true
+  claims = ['ACCOUNT:READ', 'ACCOUNT:CREATE']
+  open('/comptes')
+  const field = await screen.findByLabelText('E-mail de la personne')
+  expect(screen.getByText(/Id : org-1/)).toBeDefined()
+  fireEvent.change(field, { target: { value: 'zoe' } })
+  click('Envoyer le lien')
+  expect(await screen.findByText(/adresse e-mail complète/)).toBeDefined()
+  expect(calls).toEqual([])
+
+  fireEvent.change(field, { target: { value: 'zoe@example.com' } })
+  click('Envoyer le lien')
+  expect(await screen.findByText('Un e-mail vient de partir vers zoe@example.com.')).toBeDefined()
+  click('Annuler l’ajout de hugo@example.com')
+  await waitFor(() =>
+    expect(calls).toEqual([
+      { url: '/api/invitations', body: { email: 'zoe@example.com' } },
+      { url: '/api/invitations/9', body: 'DELETE' },
+    ]),
+  )
+})
+
+test('un compte sans aucun droit apprend qu’il attend un administrateur', async () => {
+  signedIn = true
+  claims = []
+  open('/')
+  expect(await screen.findByText(/Un administrateur doit encore vous donner vos droits/)).toBeDefined()
+})
+
+test('la personne invitée voit l’organisation et active son compte', async () => {
+  open('/invitation#token=abc')
+  expect(await screen.findByText('Fleurs')).toBeDefined()
+  click('Activer mon compte')
+  expect(await screen.findByText('Indiquez votre prénom.')).toBeDefined()
+  fireEvent.change(screen.getByLabelText('Prénom'), { target: { value: 'Léa' } })
+  fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'une phrase assez longue' } })
+  fireEvent.click(screen.getByRole('checkbox'))
+  click('Activer mon compte')
+  expect(await screen.findByRole('heading', { name: 'Votre compte est prêt' })).toBeDefined()
+  expect(calls).toEqual([
+    {
+      url: '/api/account/accept-invitation',
+      body: { token: 'abc', name: 'Léa', password: 'une phrase assez longue', acceptTerms: true },
+    },
+  ])
+})
+
+test('une invitation expirée explique quoi faire', async () => {
+  reply = { code: 400, status: 'invalid_link' }
+  open('/invitation#token=abc')
+  expect(await screen.findByRole('heading', { name: 'Ce lien n’est plus valable' })).toBeDefined()
+})
+
+test('« Mon compte » montre les droits en lecture seule', async () => {
+  signedIn = true
+  roles = [
+    { name: 'ADMIN', label: 'Administrateur', claims: [] },
+    { name: 'AGENT', label: 'Agents', claims: ['CREATE', 'READ'] },
+  ]
+  open('/compte')
+  expect(await screen.findByText('Tous les droits dans votre organisation')).toBeDefined()
+  expect(screen.getByText('Agents').nextSibling?.textContent).toBe('Consulter, Créer')
+  expect(screen.queryByRole('checkbox')).toBeNull()
+})
+
+test('« Mon compte » explique l’absence de droits', async () => {
+  signedIn = true
+  open('/compte')
+  expect(await screen.findByText(/Aucun droit pour l’instant/)).toBeDefined()
 })

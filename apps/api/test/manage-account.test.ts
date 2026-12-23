@@ -29,7 +29,7 @@ const cookieOf = (response: { headers: Record<string, unknown> }) =>
   String(response.headers['set-cookie']).split(';')[0]!
 
 async function signUp(address = email) {
-  await post('sign-up', { name: 'Camille', email: address, password, acceptTerms: true })
+  await post('sign-up', { name: 'Camille', organizationName: 'Fleurs', email: address, password, acceptTerms: true })
 }
 async function signIn(address = email) {
   return cookieOf(await post('sign-in', { email: address, password }))
