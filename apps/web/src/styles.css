@@ -534,6 +534,8 @@ a {
 }
 
 .space-description {
+  font-size: 22px;
+  line-height: 1.4;
   max-width: 44em;
   margin: 8px 0 0;
   overflow-wrap: anywhere;
@@ -1066,6 +1068,7 @@ a {
 .space-summary {
   display: -webkit-box;
   overflow: hidden;
+  font-size: 18px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow-wrap: anywhere;
