@@ -22,6 +22,7 @@ personne qui fait le travail.
 - Q: Comment récupérer les résultats dans Regissia ? → A: En lançant l'assistant depuis Regissia : l'IA fait le travail avec une clé d'API, et chaque lancement est facturé par le fournisseur.
 - Ajout de Christoph : les informations de connexion (clés d'API) aux différentes IA s'appellent des « connecteurs » et ont leur propre interface de gestion.
 - Q: Connecteurs personnels ou partagés ? → A: Communs à l'organisation et gérés par l'administrateur. Une organisation peut avoir plusieurs connecteurs, vers une ou plusieurs IA.
+- Précisions de Christoph : un connecteur a un nom, qui sert à le sélectionner dans l'assistant, et un modèle, choisi dans une liste récupérée auprès de l'IA concernée.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -38,12 +39,13 @@ valider, puis le rouvrir et retrouver le même texte et le contexte de l'espace.
 
 **Acceptance Scenarios**:
 
-1. **Given** un espace et le droit de créer des assistants, **When** la personne choisit « Créer un assistant », **Then** elle donne un nom et une description, et lit le contexte hérité avec le nom de l'espace dont il vient.
+1. **Given** un espace et le droit de créer des assistants, **When** la personne choisit « Créer un assistant », **Then** elle donne un nom et une description, choisit un connecteur par son nom, et lit le contexte hérité avec le nom de l'espace dont il vient.
 2. **Given** le nom et la description remplis, **When** elle continue, **Then** les six questions s'affichent dans l'ordre, chacune avec des exemples.
 3. **Given** les six réponses, **When** elle continue, **Then** une mission qui reprend ses réponses s'affiche dans une zone modifiable.
 4. **Given** la mission validée, **When** l'enregistrement réussit, **Then** l'assistant s'ouvre et sa carte apparaît dans l'espace.
 5. **Given** une réponse manquante, **When** elle veut continuer, **Then** un message indique laquelle et le reste de sa saisie est conservé.
 6. **Given** une création en cours, **When** elle annule, **Then** aucun assistant n'est créé.
+7. **Given** une organisation sans connecteur, **When** elle crée un assistant, **Then** elle peut le faire sans en choisir, et l'ajouter plus tard.
 
 ---
 
@@ -102,22 +104,24 @@ le supprimer. Vérifier qu'un compte non ADMIN n'a pas accès à la page.
 
 **Acceptance Scenarios**:
 
-1. **Given** un ADMIN, **When** il ouvre « Connecteurs » depuis l'en-tête, **Then** il voit une carte par connecteur, avec son nom, son IA et son état : « Connecté » ou « À vérifier ».
+1. **Given** un ADMIN, **When** il ouvre « Connecteurs » depuis l'en-tête, **Then** il voit une carte par connecteur, avec son nom, son IA, son modèle et son état : « Connecté » ou « À vérifier ».
 2. **Given** la page « Connecteurs », **When** il en ajoute un, **Then** il choisit l'IA, donne un nom au connecteur et saisit la clé. L'écran explique où la créer, et que son usage est facturé à l'organisation par le fournisseur, à part d'un abonnement.
-3. **Given** une clé valide, **When** il l'enregistre, **Then** le connecteur est indiqué comme connecté, avec la date de la dernière vérification et les quatre derniers caractères de la clé, seule partie encore visible.
-4. **Given** une clé refusée par le fournisseur, **When** il l'enregistre, **Then** rien n'est conservé et un message l'explique.
-5. **Given** une IA qui a déjà un connecteur, **When** il en ajoute un autre vers la même IA, **Then** les deux coexistent et se distinguent par leur nom.
-6. **Given** un connecteur existant, **When** il le teste, **Then** son état et la date de vérification sont mis à jour.
-7. **Given** un connecteur existant, **When** il remplace sa clé, **Then** l'ancienne n'est effacée qu'une fois la nouvelle acceptée, et les assistants déjà envoyés sont signalés comme à renvoyer si le compte du fournisseur a changé.
-8. **Given** un connecteur existant, **When** il le supprime et confirme, **Then** la clé est effacée, plus aucun envoi ni lancement n'est possible avec lui, et les résultats déjà reçus sont conservés.
-9. **Given** une personne qui n'est pas ADMIN, **When** elle utilise l'application, **Then** la page « Connecteurs » est cachée et refusée. Au moment d'envoyer ou de lancer un assistant, elle ne voit que le nom, l'IA et l'état des connecteurs.
-10. **Given** aucun connecteur, **When** la page s'ouvre, **Then** elle explique à quoi ils servent et rappelle qu'un assistant peut être téléchargé sans connecteur.
+3. **Given** une clé valide, **When** il la saisit, **Then** la liste des modèles disponibles avec cette clé est récupérée auprès de l'IA et il en choisit un.
+4. **Given** un modèle choisi, **When** il enregistre, **Then** le connecteur est indiqué comme connecté, avec la date de la dernière vérification et les quatre derniers caractères de la clé, seule partie encore visible.
+5. **Given** une clé refusée par le fournisseur, **When** il la saisit, **Then** aucun modèle n'est proposé, rien n'est conservé et un message l'explique.
+6. **Given** une IA qui a déjà un connecteur, **When** il en ajoute un autre vers la même IA, **Then** les deux coexistent et se distinguent par leur nom.
+7. **Given** un connecteur existant, **When** il le teste, **Then** son état et la date de vérification sont mis à jour.
+8. **Given** un connecteur existant, **When** il change son nom ou son modèle, **Then** les assistants qui l'utilisent suivent, sans renvoi, dès leur prochain lancement.
+9. **Given** un connecteur existant, **When** il remplace sa clé, **Then** l'ancienne n'est effacée qu'une fois la nouvelle acceptée, et les assistants déjà envoyés sont signalés comme à renvoyer si le compte du fournisseur a changé.
+10. **Given** un connecteur existant, **When** il le supprime, **Then** la confirmation indique combien d'assistants l'utilisent. La clé est ensuite effacée, ces assistants restent sans connecteur jusqu'à un nouveau choix, et les résultats déjà reçus sont conservés.
+11. **Given** une personne qui n'est pas ADMIN, **When** elle utilise l'application, **Then** la page « Connecteurs » est cachée et refusée. Dans un assistant, elle ne voit que le nom, l'IA, le modèle et l'état des connecteurs.
+12. **Given** aucun connecteur, **When** la page s'ouvre, **Then** elle explique à quoi ils servent et rappelle qu'un assistant peut être téléchargé sans connecteur.
 
 ---
 
 ### User Story 5 - Envoyer un assistant à son IA (Priority: P2)
 
-Dès que l'organisation a un connecteur, la personne envoie un assistant en un clic. Regissia indique où il a été
+Dès que l'assistant a un connecteur, la personne l'envoie en un clic. Regissia indique où il a été
 envoyé et s'il a changé depuis.
 
 **Why this priority**: c'est l'export demandé, sans fichier à manipuler.
@@ -127,11 +131,12 @@ puis le renvoyer.
 
 **Acceptance Scenarios**:
 
-1. **Given** un ou plusieurs connecteurs et le droit d'exporter, **When** la personne choisit un connecteur et envoie l'assistant, **Then** il est ajouté au compte de développeur de l'organisation chez le fournisseur et la date d'envoi s'affiche.
+1. **Given** un assistant qui a un connecteur et le droit d'exporter, **When** la personne l'envoie, **Then** il est ajouté au compte de développeur de l'organisation chez le fournisseur et la date d'envoi s'affiche.
 2. **Given** un assistant déjà envoyé, **When** sa mission, sa description ou le contexte de son espace change, **Then** il est signalé comme « À renvoyer ».
 3. **Given** un assistant déjà envoyé, **When** elle le renvoie, **Then** la version précédente est remplacée, sans doublon.
-4. **Given** aucun connecteur, **When** elle veut envoyer l'assistant, **Then** l'écran lui propose de télécharger le fichier et, si elle est ADMIN, d'ajouter un connecteur. Sinon, il l'invite à s'adresser à un ADMIN.
-5. **Given** un envoi, **When** il réussit, **Then** l'écran précise que l'assistant n'apparaîtra pas dans l'application Claude ou ChatGPT, et rappelle le téléchargement pour cet usage.
+4. **Given** un assistant sans connecteur, **When** elle veut l'envoyer, **Then** l'écran lui propose d'en choisir un, ou de télécharger le fichier. Si l'organisation n'en a aucun, il propose à un ADMIN d'en ajouter un et invite les autres à s'adresser à un ADMIN.
+5. **Given** un assistant déjà envoyé, **When** on lui choisit un autre connecteur, **Then** il est signalé comme « À renvoyer ».
+6. **Given** un envoi, **When** il réussit, **Then** l'écran précise que l'assistant n'apparaîtra pas dans l'application Claude ou ChatGPT, et rappelle le téléchargement pour cet usage.
 
 ---
 
@@ -149,7 +154,7 @@ télécharger le fichier produit.
 **Acceptance Scenarios**:
 
 1. **Given** un assistant envoyé et à jour, **When** la personne écrit sa demande et la lance, **Then** l'écran indique que l'IA travaille et elle peut quitter la page.
-2. **Given** un travail terminé, **When** elle ouvre l'assistant, **Then** elle lit la réponse, télécharge les fichiers produits et voit la date, le connecteur utilisé et qui l'a lancé.
+2. **Given** un travail terminé, **When** elle ouvre l'assistant, **Then** elle lit la réponse, télécharge les fichiers produits et voit la date, le connecteur et le modèle utilisés et qui l'a lancé.
 3. **Given** un travail en échec (clé expirée, crédit épuisé, refus de l'IA), **When** elle ouvre l'assistant, **Then** la raison est expliquée en français et elle peut relancer.
 4. **Given** des informations qui se trouvent sur son ordinateur, **When** elle prépare sa demande, **Then** elle peut joindre ces fichiers, car l'IA n'a pas accès à son ordinateur.
 5. **Given** plusieurs résultats, **When** elle ouvre l'espace, **Then** « Aujourd'hui » montre les travaux du jour de ses assistants.
@@ -180,6 +185,8 @@ tous les écrans.
 - Le nom ne contient aucun caractère accepté par les IA, ou un mot qu'elles réservent, comme « Claude » : l'export utilise un nom de remplacement.
 - La description dépasse la longueur acceptée par les IA : la limite est annoncée à la saisie.
 - La clé est révoquée chez le fournisseur : l'envoi échoue avec un message, le connecteur passe à « À vérifier ».
+- Le modèle d'un connecteur n'est plus proposé par le fournisseur : le lancement échoue avec un message, le connecteur passe à « À vérifier » et l'ADMIN en choisit un autre.
+- La liste des modèles ne peut pas être récupérée : l'écran le dit et propose de réessayer, sans liste de secours.
 - L'assistant a été supprimé chez le fournisseur : le prochain envoi le recrée.
 - Le fournisseur ne répond pas : rien n'est perdu et la personne peut réessayer.
 - La mission demande de ranger le résultat dans un dossier de l'ordinateur : un travail lancé depuis Regissia ne peut pas le faire, l'écran le précise et propose le téléchargement.
@@ -191,7 +198,7 @@ tous les écrans.
 
 **Définition d'un assistant**
 
-- **FR-001**: Un assistant DOIT appartenir à un espace et avoir un nom (60 caractères au maximum), une description (200 caractères au maximum), un contexte et une mission.
+- **FR-001**: Un assistant DOIT appartenir à un espace et avoir un nom (60 caractères au maximum), une description (200 caractères au maximum), un contexte et une mission. Il peut avoir un connecteur, choisi par son nom parmi ceux de l'organisation.
 - **FR-002**: Le contexte DOIT être celui de l'espace, toujours à jour. Il se lit dans l'assistant et ne se modifie que dans l'espace.
 - **FR-003**: La mission DOIT être générée à partir de ces six questions, dans cet ordre :
   1. « Quand faut-il l'utiliser ? »
@@ -208,7 +215,7 @@ tous les écrans.
 
 - **FR-007**: Un assistant DOIT pouvoir être téléchargé dans le format ouvert des skills, accepté par Claude sans retouche. Le fichier réunit le nom, la description complétée par la réponse à « Quand faut-il l'utiliser ? », le contexte et la mission.
 - **FR-008**: L'export NE DOIT contenir ni clé, ni adresse, ni donnée d'un autre espace que ceux dont le contexte est hérité.
-- **FR-009**: Une page « Connecteurs » DOIT permettre à un ADMIN d'ajouter, de tester, de modifier et de supprimer les connecteurs de son organisation vers Claude et ChatGPT, avec une clé d'API. Une organisation peut en avoir plusieurs, y compris vers la même IA. Chacun a un nom unique dans l'organisation. Regissia NE DOIT JAMAIS demander l'identifiant ou le mot de passe d'un compte chez un fournisseur.
+- **FR-009**: Une page « Connecteurs » DOIT permettre à un ADMIN d'ajouter, de tester, de modifier et de supprimer les connecteurs de son organisation vers Claude et ChatGPT, avec une clé d'API. Une organisation peut en avoir plusieurs, y compris vers la même IA. Chacun a un nom unique dans l'organisation et un modèle. Le modèle DOIT être choisi dans la liste fournie par l'IA pour cette clé, limitée aux modèles capables d'utiliser un assistant quand cette information est connue. Regissia NE DOIT JAMAIS demander l'identifiant ou le mot de passe d'un compte chez un fournisseur.
 - **FR-010**: Un assistant DOIT pouvoir être envoyé à une IA qui a un connecteur, puis renvoyé sans doublon. Regissia indique s'il est à jour, à renvoyer ou jamais envoyé.
 
 **Protection des clés**
@@ -220,7 +227,7 @@ tous les écrans.
 
 **Résultats**
 
-- **FR-015**: Une personne DOIT pouvoir lancer un assistant depuis Regissia avec un connecteur de l'organisation, puis lire et télécharger le résultat.
+- **FR-015**: Une personne DOIT pouvoir lancer un assistant depuis Regissia avec le connecteur et le modèle choisis, puis lire et télécharger le résultat.
 - **FR-016**: Aucun travail NE DOIT être lancé sans une action de la personne.
 - **FR-017**: Les résultats sont visibles des personnes qui peuvent consulter l'assistant. Celle qui l'a lancé ou une personne qui peut supprimer l'assistant peut les effacer.
 
@@ -234,10 +241,10 @@ tous les écrans.
 
 ### Key Entities
 
-- **Assistant** : appartient à un espace. Nom, description, six réponses, mission validée, et si celle-ci a été corrigée à la main.
-- **Connecteur** : appartient à une organisation. Nom, fournisseur, clé protégée, état, date de la dernière vérification.
+- **Assistant** : appartient à un espace. Nom, description, connecteur facultatif, six réponses, mission validée, et si celle-ci a été corrigée à la main.
+- **Connecteur** : appartient à une organisation. Nom, fournisseur, modèle, clé protégée, état, date de la dernière vérification.
 - **Envoi** : relie un assistant à un connecteur. Date et état par rapport à la version actuelle.
-- **Résultat** : appartient à un assistant. Demande, réponse, fichiers, état, date, auteur et connecteur utilisé.
+- **Résultat** : appartient à un assistant. Demande, réponse, fichiers, état, date, auteur, connecteur et modèle utilisés.
 
 ## Success Criteria *(mandatory)*
 
