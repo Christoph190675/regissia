@@ -16,6 +16,7 @@ leurs droits ne changent pas.
 ### Session 2026-12-26
 
 - Q: Comment générer le texte d'instructions à partir des trois réponses ? → A: Par un modèle de texte fixe, sans IA.
+- Q: Quel contexte appliquer aux agents d'un sous-espace ? → A: Le sien, sinon celui du parent le plus proche.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -137,7 +138,7 @@ en donner un et vérifier le changement.
 **Héritage**
 
 - **FR-013**: Le système DOIT pouvoir indiquer, pour chaque espace, le contexte que recevront ses agents, et l'afficher avec sa provenance.
-- **FR-014**: Dans un sous-espace, le contexte propre s'applique s'il existe, sinon celui du parent le plus proche qui en a un. [NEEDS CLARIFICATION: le contexte du sous-espace remplace-t-il celui du parent (proposé), ou s'y ajoute-t-il ?]
+- **FR-014**: Dans un sous-espace, le contexte propre s'applique s'il existe, sinon celui du parent le plus proche qui en a un. Un seul contexte s'applique : les deux textes ne s'additionnent pas.
 
 **Apparence**
 
