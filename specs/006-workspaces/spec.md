@@ -16,7 +16,7 @@ leurs droits ne changent pas.
 ### Session 2026-12-26
 
 - Q: Comment générer le texte d'instructions à partir des trois réponses ? → A: Par un modèle de texte fixe, sans IA.
-- Q: Quel contexte appliquer aux agents d'un sous-espace ? → A: Le sien, sinon celui du parent le plus proche.
+- Q: Quel contexte appliquer aux agents d'un sous-espace ? → A: Héritage question par question : les réponses des espaces parents sont reprises et le sous-espace peut les compléter. Une alerte prévient des contradictions possibles, et le texte généré reste modifiable. (Remplace une première réponse : « le sien, sinon celui du parent ».)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -85,22 +85,28 @@ personnels, et vérifier leur affichage dans la liste et sur les cartes.
 
 ---
 
-### User Story 4 - Savoir quel contexte s'applique à un sous-espace (Priority: P2)
+### User Story 4 - Hériter du contexte de l'espace parent (Priority: P1)
 
-Une personne range un espace « Clients » dans l'espace « Montage vidéo ». Elle doit savoir
-clairement quel contexte recevront les agents créés dans « Clients ».
+Une personne range un espace « Clients » dans l'espace « Montage vidéo ». Pour chaque question, elle
+voit la réponse déjà donnée dans l'espace parent. Elle la garde telle quelle ou la complète avec ce
+qui est propre à « Clients ». Le texte généré réunit les deux, et une alerte l'invite à vérifier
+qu'ils ne se contredisent pas.
 
-**Why this priority**: les espaces s'emboîtent, la règle doit donc être connue avant de créer des
-agents.
+**Why this priority**: les espaces s'emboîtent. L'héritage évite de tout répéter et fait partie du
+contexte lui-même.
 
-**Independent Test**: créer un sous-espace sans contexte propre, vérifier le contexte affiché, puis lui
-en donner un et vérifier le changement.
+**Independent Test**: créer un espace avec ses trois réponses, puis un sous-espace qui en complète une
+seule, et vérifier le texte généré, l'alerte et l'effet d'un changement dans l'espace parent.
 
 **Acceptance Scenarios**:
 
-1. **Given** un sous-espace sans contexte propre dans un espace qui en a un, **When** on l'ouvre, **Then** le contexte du parent est affiché avec le nom de l'espace dont il vient.
-2. **Given** ce sous-espace, **When** on lui donne son propre contexte, **Then** c'est celui-ci qui s'applique.
-3. **Given** un sous-espace qui suit le contexte de son parent, **When** le contexte du parent change ou que le sous-espace est déplacé, **Then** le contexte affiché suit ce changement.
+1. **Given** un espace parent avec un contexte, **When** on crée un sous-espace, **Then** chaque question affiche la réponse héritée, le nom de l'espace dont elle vient et un champ facultatif pour la compléter.
+2. **Given** aucune réponse ajoutée, **When** on continue, **Then** les instructions proposées reprennent les seules réponses héritées et aucune alerte ne s'affiche.
+3. **Given** une réponse ajoutée à une question, **When** les instructions s'affichent, **Then** cette question réunit la réponse du parent puis celle du sous-espace, et les autres gardent la seule réponse du parent.
+4. **Given** une réponse ajoutée à une réponse héritée, **When** les instructions s'affichent, **Then** une alerte signale que les deux peuvent se contredire et invite à relire et corriger le texte.
+5. **Given** un sous-espace dont le texte n'a pas été corrigé à la main, **When** une réponse du parent change, **Then** ses instructions suivent ce changement.
+6. **Given** un sous-espace dont le texte a été corrigé à la main, **When** une réponse du parent change, **Then** son texte est conservé et une alerte propose de le générer à nouveau.
+7. **Given** trois niveaux d'espaces, **When** on ouvre le plus profond, **Then** les réponses héritées sont présentées du niveau le plus haut au plus proche.
 
 ### Edge Cases
 
@@ -110,6 +116,9 @@ en donner un et vérifier le changement.
 - Une réponse ou un texte dépasse la longueur permise : la limite est annoncée et rien n'est coupé en silence.
 - L'enregistrement échoue (connexion perdue) : la saisie reste à l'écran et peut être renvoyée.
 - Les réponses contiennent du code ou des symboles : ils s'affichent comme du texte ordinaire.
+- Un sous-espace est déplacé : il hérite de son nouveau parent, avec les mêmes règles que pour un changement de réponse dans le parent.
+- Un sous-espace déplacé à la racine perd des réponses héritées : les questions restées sans réponse sont signalées comme à compléter.
+- L'espace parent n'a pas de contexte : l'héritage remonte au niveau supérieur. S'il n'y a rien à hériter, les trois réponses sont demandées.
 - Deux personnes modifient le même espace : modifier l'apparence n'efface pas le contexte enregistré par l'autre, et inversement.
 - Le SUPER_ADMIN change d'organisation pendant une saisie : le formulaire se ferme, rien n'est enregistré dans la mauvaise organisation.
 
@@ -127,18 +136,21 @@ en donner un et vérifier le changement.
 
 - **FR-004**: Le questionnaire DOIT poser ces trois questions, dans cet ordre : « Qui êtes-vous et que faites-vous ? », « Pour qui travaillez-vous ? », « Qu'est-ce qui compte le plus pour vous ? ».
 - **FR-005**: Chaque question DOIT accepter une réponse libre et proposer des exemples sélectionnables, comme « Une famille », « Une entreprise de montage vidéo » ou « Un secrétariat » pour la première.
-- **FR-006**: Les trois réponses sont obligatoires pour créer un contexte, avec 500 caractères au maximum chacune.
+- **FR-006**: Chaque question DOIT avoir une réponse, saisie ou héritée. Une réponse saisie compte 500 caractères au maximum.
 - **FR-007**: Le système DOIT produire un texte d'instructions en français en plaçant les réponses, telles quelles, dans un modèle fixe. Aucune IA n'est utilisée et les réponses ne quittent pas l'application.
-- **FR-008**: La personne DOIT pouvoir modifier librement ce texte avant de le valider, dans la limite de 4 000 caractères.
-- **FR-009**: Le système DOIT conserver les réponses et le texte validé. Le texte validé est le seul contexte qui s'applique.
+- **FR-008**: La personne DOIT pouvoir modifier librement ce texte avant de le valider, dans la limite de 20 000 caractères, ce qui laisse la place aux réponses héritées sur 10 niveaux.
+- **FR-009**: Le système DOIT conserver les réponses et le texte validé. Les instructions affichées dans un espace sont celles que recevront ses agents.
 - **FR-010**: Un texte corrigé à la main NE DOIT PAS être remplacé sans l'accord de la personne.
-- **FR-011**: Un espace DOIT avoir un contexte à sa création, sauf un sous-espace qui peut utiliser celui de son parent.
+- **FR-011**: Un espace DOIT avoir un contexte à sa création. Dans un sous-espace, les réponses héritées suffisent.
 - **FR-012**: Modifier le nom, l'emplacement ou l'apparence NE DOIT PAS obliger à refaire le questionnaire.
 
 **Héritage**
 
-- **FR-013**: Le système DOIT pouvoir indiquer, pour chaque espace, le contexte que recevront ses agents, et l'afficher avec sa provenance.
-- **FR-014**: Dans un sous-espace, le contexte propre s'applique s'il existe, sinon celui du parent le plus proche qui en a un. Un seul contexte s'applique : les deux textes ne s'additionnent pas.
+- **FR-013**: Pour chaque question, un sous-espace DOIT hériter des réponses de tous ses espaces parents. Elles sont affichées avec leur provenance et ne sont modifiables que dans l'espace dont elles viennent.
+- **FR-014**: Un sous-espace DOIT pouvoir compléter chaque réponse héritée. Le texte généré réunit, question par question, les réponses du niveau le plus haut au plus proche.
+- **FR-023**: Une alerte sur les contradictions possibles DOIT s'afficher avec les instructions dès qu'une réponse est ajoutée à une réponse héritée. Elle n'empêche pas de valider.
+- **FR-024**: Quand une réponse héritée change, le texte d'un sous-espace DOIT être mis à jour s'il n'a pas été corrigé à la main. Sinon il est conservé, et une alerte propose de le générer à nouveau.
+- **FR-025**: L'héritage DOIT porter sur les réponses. Une correction faite à la main dans les instructions d'un espace ne vaut que pour cet espace, et l'écran le précise.
 
 **Apparence**
 
@@ -157,14 +169,14 @@ en donner un et vérifier le changement.
 ### Key Entities
 
 - **Espace de travail** : existe déjà (nom, emplacement, organisation). Il reçoit une description, une icône et une couleur.
-- **Contexte** : appartient à un seul espace. Il réunit les trois réponses et le texte d'instructions validé. Un espace en a un ou aucun.
+- **Contexte** : appartient à un seul espace. Il réunit les réponses propres à cet espace et le texte d'instructions validé, et indique si ce texte a été corrigé à la main. Il s'appuie aussi sur les réponses des espaces parents.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: Une personne qui découvre l'écran crée un espace avec son contexte en moins de 3 minutes.
-- **SC-002**: Le texte d'instructions reprend les trois réponses dans 100 % des cas et s'affiche en moins d'une seconde.
+- **SC-002**: Le texte d'instructions reprend toutes les réponses, saisies et héritées, dans 100 % des cas et s'affiche en moins d'une seconde.
 - **SC-003**: Le texte validé est retrouvé à l'identique à chaque réouverture.
 - **SC-004**: Un espace peut être créé sans choisir soi-même d'icône, de couleur ni de description.
 - **SC-005**: Aucun espace existant n'est perdu ou modifié par l'arrivée de la fonctionnalité.
@@ -178,4 +190,5 @@ en donner un et vérifier le changement.
 - Les questions vouvoient la personne, comme le reste de l'application. Les instructions présentent chaque réponse sous un titre : « Qui je suis et ce que je fais », « Pour qui je travaille », « Ce qui compte le plus pour moi ». La phrase reste ainsi correcte quelle que soit la réponse.
 - L'icône et la couleur viennent d'une sélection. Envoyer sa propre image n'est pas prévu.
 - L'historique des anciennes versions d'un contexte n'est pas conservé.
+- L'alerte est affichée à chaque fois qu'une réponse en complète une autre. Sans IA, l'application ne sait pas si les deux se contredisent vraiment.
 - Les longueurs maximales sont des propositions.
