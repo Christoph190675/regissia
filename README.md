@@ -10,6 +10,8 @@ Créer, configurer et piloter des agents IA en répondant à quelques questions.
 | `apps/web/` | Frontend de l'application : React et Vite |
 | `apps/api/` | Backend : Node.js, TypeScript et Fastify |
 | `e2e/` | Parcours complets rejoués dans de vrais navigateurs |
+| `specs/` | Spécification, plan et tâches de chaque fonctionnalité, à partir de la prochaine |
+| `.specify/` | Règles du projet (`memory/constitution.md`), modèles et scripts de Spec Kit |
 | `compose.yaml` | Base PostgreSQL et boîte e-mail de test pour le développement local |
 
 ## Lancer l'application sur son PC
@@ -36,6 +38,21 @@ L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en
 | `npm run migration:create` | Prépare une migration après une modification de `apps/api/src/schema.ts` |
 | `npm run super-admin -- adresse@exemple.fr` | Place un compte déjà confirmé dans l'organisation `Regissia`, avec le rôle SUPER_ADMIN |
 | `npm run build` | Compile le frontend pour la mise en ligne |
+
+## Développer une fonctionnalité
+
+Le projet utilise [Spec Kit](https://github.com/github/spec-kit) : on écrit et valide ce que la fonctionnalité doit faire avant de la coder. Les commandes se tapent dans Claude Code, ouvert dans le dossier du projet, et non dans le terminal.
+
+| Étape | Commande | Résultat |
+| --- | --- | --- |
+| 1 | `/speckit-specify` suivi de la description | `spec.md` : ce que l'utilisateur obtient |
+| 2 | `/speckit-clarify` | Questions sur les points flous, puis validation de la spécification |
+| 3 | `/speckit-plan` | `plan.md` : les choix techniques |
+| 4 | `/speckit-tasks` puis `/speckit-analyze` | `tasks.md` : les tâches, puis leur cohérence avec la spécification |
+| 5 | `/speckit-implement` | Le code et ses tests |
+| 6 | `/speckit-converge` | Ce qui manque encore par rapport à la spécification |
+
+Sous Windows, ces commandes ont besoin de [Git pour Windows](https://git-scm.com/downloads/win), qui fournit Bash. Rien d'autre n'est à installer.
 
 ## Organisations (tenants)
 
