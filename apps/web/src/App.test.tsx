@@ -35,10 +35,10 @@ beforeEach(() => {
   roles = []
   organizations = undefined
   workspaces = [
-    { id: 'w2', parentId: 'w1', name: 'Dupont', ...neutral },
-    { id: 'w3', parentId: null, name: 'Dossier 10', ...neutral },
-    { id: 'w4', parentId: null, name: 'Dossier 2', ...neutral },
-    { id: 'w1', parentId: null, name: 'Clients', ...neutral },
+    { id: 'w2', parentId: 'w1', name: 'Dupont', ...neutral, assistants: 0 },
+    { id: 'w3', parentId: null, name: 'Dossier 10', ...neutral, assistants: 0 },
+    { id: 'w4', parentId: null, name: 'Dossier 2', ...neutral, assistants: 0 },
+    { id: 'w1', parentId: null, name: 'Clients', ...neutral, assistants: 0 },
   ]
   generated = 'Texte généré'
   contexts = { w1: { ...emptyContext, answers, instructions: 'Texte de Clients', complete: true } }
@@ -55,6 +55,8 @@ beforeEach(() => {
     if (url === '/api/workspaces' && !init.method) {
       return Response.json({ organization, workspaces: organization.id === 'org-1' ? workspaces : [] })
     }
+    if (/^\/api\/workspaces\/\w+\/assistants$/.test(url)) return Response.json({ status: 'ok', assistants: [] })
+    if (/^\/api\/workspaces\/\w+\/runs/.test(url)) return Response.json({ status: 'ok', runs: [] })
     const shown = /^\/api\/workspaces\/(\w+)\/context$/.exec(url)?.[1]
     if (shown) return Response.json({ status: 'ok', context: contexts[shown] ?? emptyContext })
     if (url === '/api/workspaces/instructions' && reply.code === 200) {
@@ -428,7 +430,7 @@ test.each([
   ['WORKSPACE:CREATE', ['Créer un espace enfant']],
   ['WORKSPACE:WRITE', ['Modifier', 'Modifier le contexte']],
   ['WORKSPACE:DELETE', ['Supprimer']],
-  ['ASSISTANT:CREATE', ['Créer un assistant Bientôt']],
+  ['ASSISTANT:CREATE', ['Créer un assistant']],
 ])('le claim %s ne montre que ses actions', async (claim, expected) => {
   signedIn = true
   claims = ['WORKSPACE:READ', claim]
@@ -512,7 +514,7 @@ test('créer un espace en trois étapes, avec un texte corrigé', async () => {
   expect(await screen.findByText(/Écrivez des instructions/)).toBeDefined()
   type(INSTRUCTIONS, 'Mon texte')
   const created = { name: 'Projets', parentId: null, description: 'Suivi des clients et des devis', icon: 'heart', color: 'blue' }
-  workspaces = [...workspaces, { id: 'w5', ...created }]
+  workspaces = [...workspaces, { id: 'w5', ...created, assistants: 0 }]
   click('Créer l’espace')
   expect(await screen.findByText('L’espace « Projets » est créé.')).toBeDefined()
   expect(await screen.findByRole('heading', { level: 2, name: 'Projets' })).toBeDefined()
@@ -580,7 +582,7 @@ test('modifier et supprimer un espace', async () => {
   expect(await screen.findByText('L’espace « Dupont » est modifié.')).toBeDefined()
 
   choose('Clients', 'Supprimer')
-  expect(await screen.findByText(/et son sous-espace/)).toBeDefined()
+  expect(await screen.findByText(/et ce qu’il contient : 1 sous-espace/)).toBeDefined()
   workspaces = workspaces.filter(({ id }) => id !== 'w1' && id !== 'w2')
   click('Supprimer définitivement')
   expect(await screen.findByText('L’espace « Clients » est supprimé.')).toBeDefined()
@@ -668,7 +670,7 @@ test('un sous-espace montre les réponses héritées et prévient des contradict
   type('Pour qui travaillez-vous ?', 'Des hôtels')
   click('Continuer')
   await waitFor(() => expect(document.activeElement?.textContent).toMatch(/se contredire/))
-  workspaces = [...workspaces, { id: 'w5', parentId: 'w1', name: 'Durand', ...neutral }]
+  workspaces = [...workspaces, { id: 'w5', parentId: 'w1', name: 'Durand', ...neutral, assistants: 0 }]
   const own = { ...noAnswers, audience: 'Des hôtels' }
   const fromClients = { id: 'w1', name: 'Clients', answer: 'Des mariés' }
   contexts.w5 = {
@@ -787,8 +789,9 @@ test('les zones des assistants n’apparaissent qu’avec le droit de les consul
   signedIn = true
   claims = ['WORKSPACE:READ', 'ASSISTANT:READ']
   open('/espaces')
-  expect(await screen.findByRole('heading', { name: 'À valider' })).toBeDefined()
-  expect(screen.getByText('Aucun assistant en scène')).toBeDefined()
+  expect(await screen.findByText('Aucun assistant en scène')).toBeDefined()
+  // Un assistant n'agit pas seul : il n'y a rien à valider.
+  expect(screen.queryByText('À valider')).toBeNull()
   expect(screen.getByRole('heading', { name: 'Aujourd’hui' })).toBeDefined()
   cleanup()
 

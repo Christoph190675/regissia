@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Fausse IA : les parcours n'appellent jamais un vrai fournisseur.
+const AI_TEST_URL = 'http://127.0.0.1:4010'
+
 // Démarre l'application si elle ne tourne pas déjà. La base et la boîte e-mail
 // de test doivent être lancées (npm run base).
 export default defineConfig({
@@ -17,8 +20,16 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: 'node apps/api/test/fake-ai.ts',
+      cwd: '..',
+      env: { AI_TEST_URL },
+      url: AI_TEST_URL,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
       command: 'npm run migrate && npm run start -w apps/api',
       cwd: '..',
+      env: { AI_TEST_URL },
       url: 'http://127.0.0.1:3000/api/health',
       reuseExistingServer: !process.env.CI,
     },

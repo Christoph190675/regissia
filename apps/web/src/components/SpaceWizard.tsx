@@ -13,6 +13,7 @@ import {
   type SpaceContext,
 } from '../context.ts'
 import { Examples } from './Examples.tsx'
+import { checkText, GeneratedText, type Corrected } from './GeneratedText.tsx'
 import { checkIdentity, IdentityFields, NAME_TAKEN, type Identity, type IdentityErrors } from './IdentityFields.tsx'
 import { Panel } from './Panel.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
@@ -47,8 +48,7 @@ export function SpaceWizard(props: SpaceWizardProps) {
   const [answers, setAnswers] = useState(current?.answers ?? noAnswers)
   const [answerErrors, setAnswerErrors] = useState<Partial<Answers>>({})
   const [generated, setGenerated] = useState('')
-  // Texte corrigé à la main, et le texte généré qui lui a servi de base.
-  const [corrected, setCorrected] = useState(() =>
+  const [corrected, setCorrected] = useState<Corrected | undefined>(() =>
     current && current.correctedFrom !== null ? { text: current.instructions, from: current.correctedFrom } : undefined,
   )
   const [textError, setTextError] = useState<string>()
@@ -80,12 +80,7 @@ export function SpaceWizard(props: SpaceWizardProps) {
 
   async function finish() {
     const text = corrected?.text.trim()
-    const error =
-      text === ''
-        ? 'Écrivez des instructions, ou générez le texte à nouveau.'
-        : text && text.length > MAX_INSTRUCTIONS
-          ? `Le texte compte ${text.length} caractères, pour ${MAX_INSTRUCTIONS} au maximum.`
-          : undefined
+    const error = checkText(text, MAX_INSTRUCTIONS)
     setTextError(error)
     if (error) return undefined
     const result = await props.onSubmit({ answers, instructions: text ?? null }, identity)
@@ -165,36 +160,17 @@ export function SpaceWizard(props: SpaceWizardProps) {
               {CONTRADICTION}
             </p>
           )}
-          {corrected && corrected.from !== generated && (
-            <p className="notice notice-warning" tabIndex={-1}>
-              Les réponses ont changé depuis vos corrections. Votre texte est conservé tel quel.
-            </p>
-          )}
-          <TextArea
+          <GeneratedText
             label="Instructions pour vos assistants"
             hint={`Relisez et corrigez si besoin, en ${MAX_INSTRUCTIONS.toLocaleString('fr')} caractères au maximum. Vos corrections ne valent que pour cet espace : ses sous-espaces héritent de vos réponses.`}
-            rows={12}
-            value={corrected?.text ?? generated}
-            onChange={(text) =>
-              setCorrected(text === generated ? undefined : { text, from: corrected?.from ?? generated })
-            }
+            generated={generated}
+            corrected={corrected}
             error={textError}
+            onChange={(next) => {
+              setCorrected(next)
+              if (!next) setTextError(undefined)
+            }}
           />
-          {corrected && (
-            <div>
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => {
-                  setCorrected(undefined)
-                  setTextError(undefined)
-                }}
-              >
-                Générer le texte à nouveau
-              </button>
-              <p className="hint">Vos corrections seront perdues.</p>
-            </div>
-          )}
         </SubmitForm>
       )}
     </Panel>

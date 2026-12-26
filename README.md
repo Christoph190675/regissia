@@ -1,6 +1,6 @@
 # Regissia
 
-Créer, configurer et piloter des assistants IA en répondant à quelques questions.
+Créer, configurer et lancer des assistants IA en répondant à quelques questions.
 
 ## Contenu
 
@@ -18,7 +18,7 @@ Créer, configurer et piloter des assistants IA en répondant à quelques questi
 
 À installer une seule fois : [Node.js 26](https://nodejs.org) et [Docker Desktop](https://www.docker.com/products/docker-desktop/), qui doit être démarré.
 
-Copiez ensuite `.env.example` sous le nom `.env` et complétez les lignes vides : identifiants de la base et clé secrète.
+Copiez ensuite `.env.example` sous le nom `.env` et complétez les lignes vides : identifiants de la base et clés secrètes (`AUTH_SECRET` et `CONNECTOR_SECRET`).
 
 ```
 npm install
@@ -32,7 +32,7 @@ L'application s'ouvre ensuite sur http://localhost:5173. Les e-mails envoyés en
 | Commande | Effet |
 | --- | --- |
 | `npm test` | Lance les tests (la base doit tourner : `npm run base`) |
-| `npm run e2e` | Rejoue les parcours dans trois navigateurs (la première fois : `npx playwright install`) |
+| `npm run e2e` | Rejoue les parcours dans trois navigateurs, avec une fausse IA (la première fois : `npx playwright install`). Arrêter `npm run dev` avant |
 | `npm run typecheck` | Vérifie la cohérence du code TypeScript |
 | `npm run migrate` | Met à jour les tables de la base (déjà inclus dans `npm run dev`) |
 | `npm run migration:create` | Prépare une migration après une modification de `apps/api/src/schema.ts` |
@@ -75,9 +75,37 @@ Les espaces sont dans la table `workspace` et partagés par toute l'organisation
 | `WRITE` | Renommer, déplacer, changer l'apparence et le contexte |
 | `DELETE` | Supprimer un espace et ce qu'il contient |
 
-`EXPORT` et `IMPORT` n'ont pas encore d'effet. Une action sans claim est cachée à l'écran et refusée par le backend.
+`EXPORT` et `IMPORT` n'ont pas d'effet sur les espaces. Une action sans claim est cachée à l'écran et refusée par le backend.
 
-Un espace a une apparence (description, icône, couleur) et un contexte : trois réponses, dont le backend tire les instructions que recevront ses assistants, selon un modèle fixe (`apps/api/src/context.ts`). Un sous-espace hérite des réponses de tous ses parents et peut les compléter. Le texte est composé à chaque lecture, donc un changement chez un parent se voit aussitôt. Seul un texte corrigé à la main est enregistré, et signalé comme à revoir quand les réponses changent. Les assistants devront lire leur contexte avec `readContext` (`apps/api/src/workspaces.ts`).
+Un espace a une apparence (description, icône, couleur) et un contexte : trois réponses, dont le backend tire les instructions que recevront ses assistants, selon un modèle fixe (`apps/api/src/context.ts`). Un sous-espace hérite des réponses de tous ses parents et peut les compléter. Le texte est composé à chaque lecture, donc un changement chez un parent se voit aussitôt. Seul un texte corrigé à la main est enregistré, et signalé comme à revoir quand les réponses changent. Les assistants lisent leur contexte avec `readContext` (`apps/api/src/workspaces.ts`).
+
+## Assistants
+
+Un assistant est un skill, au [format ouvert](https://agentskills.io/specification) que lisent Claude, ChatGPT et Gemini. Il appartient à un espace, dont il reçoit le contexte. Sa mission est composée à partir de six réponses par un modèle fixe (`apps/api/src/mission.ts`), et peut être corrigée à la main. `apps/api/src/skill.ts` en fait un fichier `SKILL.md`.
+
+| Claim du rôle `ASSISTANT` | Effet |
+| --- | --- |
+| `READ` | Voir les assistants, leurs consignes et leurs résultats |
+| `CREATE` | Créer un assistant |
+| `WRITE` | Le modifier et choisir son connecteur |
+| `DELETE` | Le supprimer, et effacer les résultats lancés par d'autres |
+| `EXPORT` | Le télécharger, l'envoyer à son IA et le lancer |
+
+`IMPORT` n'a pas encore d'effet.
+
+### Connecteurs
+
+Un connecteur relie l'organisation à Claude ou à ChatGPT avec une clé d'API et un modèle. Seul un `ADMIN` les gère, sur la page « Connecteurs ». L'usage est facturé par le fournisseur au titulaire de la clé.
+
+Les clés sont chiffrées en base avec `CONNECTOR_SECRET` et ne sont jamais renvoyées ni journalisées. **Changer `CONNECTOR_SECRET` les rend illisibles** : il faut alors les saisir à nouveau.
+
+### Envoi et lancement
+
+Un assistant est envoyé au compte de développeur lié à la clé. Il n'apparaît pas dans l'application Claude ou ChatGPT : pour cela, il se télécharge puis s'importe. Une empreinte du contenu envoyé permet de signaler qu'il a changé et qu'il est à renvoyer.
+
+Un travail tourne dans le serveur de l'application, 30 minutes au maximum et 5 à la fois par organisation (`apps/api/src/runs.ts`). La demande, la réponse et les fichiers sont gardés en base. Un arrêt du serveur interrompt les travaux en cours, qui sont signalés comme tels.
+
+Les tests n'appellent aucune vraie IA : `AI_TEST_URL` dirige les appels vers `apps/api/test/fake-ai.ts`. Ce réglage est refusé en production.
 
 ## Rôles et claims
 

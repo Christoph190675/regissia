@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { PageCard } from '../components/PageCard.tsx'
 import { useUser } from '../session.tsx'
 
@@ -16,7 +17,12 @@ export function HomePage() {
   }
   return (
     <PageCard title={`Bonjour ${user.name}`} assistants={['mail', 'invoices', 'social']}>
-      <p>Votre scène est prête. Vous pourrez bientôt y créer votre premier assistant.</p>
+      <p>Vos assistants vivent dans vos espaces de travail, dont ils reçoivent le contexte.</p>
+      {user.claims.includes('WORKSPACE:READ') && (
+        <Link className="button" to="/espaces">
+          Ouvrir mes espaces de travail
+        </Link>
+      )}
     </PageCard>
   )
 }

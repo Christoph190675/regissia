@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { isAdmin } from '../claims.ts'
 import { useSession } from '../session.tsx'
 import { OrganizationSelect } from './OrganizationSelect.tsx'
 
@@ -16,6 +17,7 @@ export function Layout() {
           <nav className="menu" aria-label="Menu principal">
             {session.user.organizations && <OrganizationSelect organizations={session.user.organizations} />}
             {session.user.claims.includes('WORKSPACE:READ') && <NavLink to="/espaces">Espaces de travail</NavLink>}
+            {isAdmin(session.user) && <NavLink to="/connecteurs">Connecteurs</NavLink>}
             {session.user.claims.includes('ACCOUNT:READ') && <NavLink to="/comptes">Comptes</NavLink>}
             <NavLink to="/compte">Mon compte</NavLink>
             <div className="signed-in">

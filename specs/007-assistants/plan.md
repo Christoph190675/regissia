@@ -75,13 +75,16 @@ apps/api/
 ├── src/skill.ts               # fichier SKILL.md, nom accepté par les IA, ZIP
 ├── src/assistants.ts          # lecture et enregistrement
 ├── src/assistant-routes.ts
-├── src/connectors.ts          # connecteurs, chiffrement des clés
+├── src/connectors.ts          # connecteurs
+├── src/secret-box.ts          # chiffrement des clés
 ├── src/connector-routes.ts
 ├── src/providers/             # une même interface, un fichier par IA
+│   ├── index.ts
 │   ├── provider.ts
 │   ├── anthropic.ts
 │   └── openai.ts
-├── src/runs.ts                # envois, travaux, résultats
+├── src/uploads.ts             # envois
+├── src/runs.ts                # travaux, résultats
 ├── src/run-routes.ts
 └── test/                      # assistants, connectors, runs, et une IA simulée
 
@@ -90,7 +93,9 @@ apps/web/src/
 ├── pages/AssistantPage.tsx          # description, contexte, mission, envoi, travaux
 ├── components/AssistantWizard.tsx   # création et modification en étapes
 ├── components/RunPanel.tsx          # demande, fichiers joints, résultats
-├── mission.ts                       # questions et exemples
+├── components/ExportPanel.tsx       # envoi, téléchargement, mode d'emploi
+├── components/GeneratedText.tsx     # texte composé et corrigé, partagé avec les espaces
+├── assistants.ts                    # questions, exemples, fournisseurs
 └── pages/WorkspacesPage.tsx         # cartes d'assistants, « Aujourd'hui »
 
 e2e/assistants.e2e.ts

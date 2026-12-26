@@ -1,30 +1,7 @@
 import { execSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-
-const MAILBOX = 'http://127.0.0.1:8025/api/v1'
-
-const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
-const button = (page: Page, name: string) => page.getByRole('button', { name })
-
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze()
-  expect(violations.map(({ id, nodes }) => `${id} : ${nodes.map((node) => node.html)}`)).toEqual([])
-}
-
-/** Attend l'e-mail envoyé à cette adresse et renvoie le lien qu'il contient. */
-async function linkFor(address: string, subject: string): Promise<string> {
-  let link: string | undefined
-  await expect(async () => {
-    const query = encodeURIComponent(`to:${address} subject:"${subject}"`)
-    const list = await (await fetch(`${MAILBOX}/search?query=${query}`)).json()
-    const email = await (await fetch(`${MAILBOX}/message/${list.messages[0].ID}`)).json()
-    link = /http\S+/.exec(email.Text)?.[0]
-    expect(link).toBeDefined()
-  }).toPass({ timeout: 10_000 })
-  return link!
-}
+import { expect, test } from '@playwright/test'
+import { button, expectAccessible, heading, linkFor } from './helpers.ts'
 
 const publicPages = [
   '/connexion',
@@ -102,7 +79,7 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
 
   let organizationId = ''
   await test.step('espaces de travail', async () => {
-    await page.getByRole('link', { name: 'Espaces de travail' }).click()
+    await page.getByRole('link', { name: 'Espaces de travail', exact: true }).click()
     await expect(heading(page, 'Espaces de travail')).toBeFocused()
     await expect(page.getByLabel('Organisation affichée')).toHaveCount(0)
     organizationId = (await (await page.request.get('/api/workspaces')).json()).organization.id
@@ -146,7 +123,8 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
 
     await button(page, 'Actions sur Clients').click()
     await expect(button(page, 'Créer un espace enfant')).toBeFocused()
-    await expect(button(page, 'Créer un assistant')).toBeDisabled()
+    const actions = page.getByRole('group', { name: 'Actions sur Clients' })
+    await expect(actions.getByRole('button', { name: 'Créer un assistant' })).toBeVisible()
     await expectAccessible(page)
     await page.keyboard.press('Escape')
     await expect(button(page, 'Actions sur Clients')).toBeFocused()
@@ -276,7 +254,7 @@ test('un compte, de sa création à sa suppression', async ({ page, browser }) =
     // Le sélecteur ouvre l'ancienne organisation, et le choix résiste à un rechargement.
     await page.getByLabel('Organisation affichée').selectOption(organizationId)
     await expect(page.getByText('Aucun compte trouvé.')).toBeVisible()
-    await page.getByRole('link', { name: 'Espaces de travail' }).click()
+    await page.getByRole('link', { name: 'Espaces de travail', exact: true }).click()
     await expect(page.getByText(`Id : ${organizationId}`)).toBeVisible()
     await page.reload()
     await expect(page.getByRole('heading', { level: 2, name: 'Clients' })).toBeVisible()

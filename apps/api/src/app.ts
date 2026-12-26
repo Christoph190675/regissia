@@ -104,7 +104,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     logFailure,
   }
   const runner = createRunner(tools, app.log)
-  app.addHook('onReady', () => runner.markInterrupted())
+  app.addHook('onReady', async () => {
+    // Sans base, l'application démarre quand même : /api/health le signale.
+    await runner.markInterrupted().catch((error: unknown) => app.log.error(error, 'travaux interrompus non signalés'))
+  })
   app.addHook('onClose', () => runner.stopAll())
 
   await app.register(async (scope) => {

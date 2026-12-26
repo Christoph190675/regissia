@@ -20,10 +20,10 @@ Corps de création : `name`, `description`, `connectorId` (ou `null`), `answers`
 (`null` pour garder le texte composé). `answers` a toujours six champs : `when`, `task`, `result`,
 `sources`, `storage`, `delivery`.
 
-Refus propres : `409 name_taken`, `422 missing_answer`, `422 too_many_assistants`, `422 no_connector`.
+Refus propres : `409 name_taken`, `422 missing_answer`, `422 too_many_assistants`, `422 no_connector`, `422 invalid_key`, `409 upload_running`, `502 provider_unavailable`.
 
 La suppression d'un espace (`DELETE /api/workspaces/:id`) refuse aussi un espace qui contient des
-assistants, avec `409 not_empty` et leur nombre, tant que `withChildren` n'est pas demandé.
+assistants, avec `409 not_empty`, tant que `withChildren` n'est pas demandé. `GET /api/workspaces` donne leur nombre dans `assistants`.
 
 ## Travaux et résultats
 

@@ -58,7 +58,8 @@ export function registerConnectorRoutes(
   app.get('/api/connectors', async (request, reply) => {
     const actor = await authorize(request, reply, ADMIN)
     if (!actor) return reply
-    return { status: 'ok', connectors: await listConnectors(db, actor.organization.id) }
+    const { organization } = actor
+    return { status: 'ok', organization, connectors: await listConnectors(db, organization.id) }
   })
 
   app.get('/api/connectors/choices', async (request, reply) => {

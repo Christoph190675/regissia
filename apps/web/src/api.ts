@@ -19,6 +19,18 @@ export type ApiResult =
   | 'too_many_workspaces'
   | 'invalid_move'
   | 'missing_answer'
+  | 'too_many_assistants'
+  | 'no_connector'
+  | 'not_uploaded'
+  | 'outdated'
+  | 'upload_running'
+  | 'still_running'
+  | 'too_large'
+  | 'too_many_runs'
+  | 'invalid_key'
+  | 'unknown_model'
+  | 'too_many_connectors'
+  | 'provider_unavailable'
   | 'too_many_requests'
   | 'unavailable'
 
@@ -42,6 +54,18 @@ const known = new Set<string>([
   'too_many_workspaces',
   'invalid_move',
   'missing_answer',
+  'too_many_assistants',
+  'no_connector',
+  'not_uploaded',
+  'outdated',
+  'upload_running',
+  'still_running',
+  'too_large',
+  'too_many_runs',
+  'invalid_key',
+  'unknown_model',
+  'too_many_connectors',
+  'provider_unavailable',
   'too_many_requests',
 ])
 
@@ -66,7 +90,7 @@ export const postAccount = (action: string, body: object) =>
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
-/** Envoie une demande au backend. Ne lève jamais d'erreur : une panne donne « unavailable ». */
+/** Envoie une demande au backend, en JSON ou en formulaire s'il y a des fichiers. Ne lève jamais d'erreur : une panne donne « unavailable ». */
 export const send = async (method: Method, url: string, body?: object): Promise<ApiResult> =>
   (await ask(method, url, body)).result
 
@@ -79,13 +103,38 @@ export async function ask<T>(
   try {
     const response = await request(url, {
       method,
-      ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      ...(body instanceof FormData
+        ? { body }
+        : body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     })
     const data = await response.json()
     if (response.ok) return { result: 'ok', data }
     return { result: known.has(data.status) ? data.status : 'unavailable' }
   } catch {
     return { result: 'unavailable' }
+  }
+}
+
+/**
+ * Télécharge un fichier. Un simple lien ne suffirait pas : il n'indiquerait pas l'organisation choisie.
+ */
+export async function download(url: string, name: string): Promise<ApiResult> {
+  try {
+    const response = await request(url)
+    if (!response.ok) {
+      const { status } = await response.json()
+      return known.has(status) ? status : 'unavailable'
+    }
+    const address = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = address
+    link.download = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? name
+    link.click()
+    // Certains navigateurs lisent le fichier un peu après le clic.
+    setTimeout(() => URL.revokeObjectURL(address), 60_000)
+    return 'ok'
+  } catch {
+    return 'unavailable'
   }
 }
 
@@ -107,6 +156,10 @@ export function failureText(result: ApiResult): string {
       return 'Ce compte n’existe plus.'
     case 'invalid_request':
       return 'Une information n’a pas été acceptée. Vérifiez votre saisie.'
+    case 'invalid_key':
+      return 'L’IA refuse la clé de ce connecteur. Un administrateur doit la remplacer sur la page « Connecteurs ».'
+    case 'provider_unavailable':
+      return 'L’IA ne répond pas ou refuse la demande pour le moment. Réessayez dans quelques minutes.'
     default:
       return UNAVAILABLE
   }

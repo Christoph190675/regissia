@@ -94,7 +94,9 @@ export function registerAssistantRoutes(
     const actor = await authorize(request, reply, 'ASSISTANT:READ')
     if (!actor) return reply
     const assistant = await readAssistant(db, actor.organization.id, request.params.id)
-    return assistant ? { status: 'ok', assistant } : answer(reply, { status: 'not_found' })
+    return assistant
+      ? { status: 'ok', organization: actor.organization, assistant }
+      : answer(reply, { status: 'not_found' })
   })
 
   // Ne fait que composer un texte, sans rien lire ni enregistrer.

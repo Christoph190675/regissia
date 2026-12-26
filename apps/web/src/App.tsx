@@ -2,6 +2,8 @@ import { Route, Routes } from 'react-router'
 import { Layout } from './components/Layout.tsx'
 import { AccountPage } from './pages/AccountPage.tsx'
 import { AccountsPage } from './pages/AccountsPage.tsx'
+import { AssistantPage } from './pages/AssistantPage.tsx'
+import { ConnectorsPage } from './pages/ConnectorsPage.tsx'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { InvitationPage } from './pages/InvitationPage.tsx'
@@ -12,7 +14,7 @@ import { SignInPage } from './pages/SignInPage.tsx'
 import { SignUpPage } from './pages/SignUpPage.tsx'
 import { VerifyEmailPage } from './pages/VerifyEmailPage.tsx'
 import { WorkspacesPage } from './pages/WorkspacesPage.tsx'
-import { RequireClaim, RequireSession, RequireSignedOut, SessionProvider } from './session.tsx'
+import { RequireAdmin, RequireClaim, RequireSession, RequireSignedOut, SessionProvider } from './session.tsx'
 
 export function App() {
   return (
@@ -27,6 +29,12 @@ export function App() {
             </Route>
             <Route element={<RequireClaim claim="WORKSPACE:READ" />}>
               <Route path="espaces/:id?" element={<WorkspacesPage />} />
+            </Route>
+            <Route element={<RequireClaim claim="ASSISTANT:READ" />}>
+              <Route path="espaces/:space/assistants/:id" element={<AssistantPage />} />
+            </Route>
+            <Route element={<RequireAdmin />}>
+              <Route path="connecteurs" element={<ConnectorsPage />} />
             </Route>
           </Route>
           <Route element={<RequireSignedOut />}>

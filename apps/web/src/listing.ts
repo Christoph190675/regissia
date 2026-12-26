@@ -11,6 +11,7 @@ export function useListing<T>(url: string) {
   const { id } = useOrganization()
   const [data, setData] = useState<T & { organization: Organization }>()
   const [failed, setFailed] = useState(false)
+  const [missing, setMissing] = useState(false)
   const latest = useRef(0)
 
   const load = useCallback(async () => {
@@ -20,6 +21,7 @@ export function useListing<T>(url: string) {
       const response = await request(url)
       const body = response.ok ? await response.json() : undefined
       if (current !== latest.current) return undefined
+      setMissing(response.status === 404)
       // Session fermée, droit retiré ou organisation disparue : la page change d'elle-même.
       if ([401, 403, 404].includes(response.status)) return void (await reload())
       if (body) setData(body)
@@ -35,5 +37,5 @@ export function useListing<T>(url: string) {
     void load()
   }, [load, id])
 
-  return { data: data?.organization.id === id ? data : undefined, failed, load }
+  return { data: data?.organization.id === id ? data : undefined, failed, missing, load }
 }

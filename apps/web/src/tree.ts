@@ -1,6 +1,6 @@
 import type { Appearance } from './appearance.tsx'
 
-export type Workspace = { id: string; parentId: string | null; name: string } & Appearance
+export type Workspace = { id: string; parentId: string | null; name: string; assistants: number } & Appearance
 export type Space = Workspace & { children: Space[] }
 
 /** Range les espaces les uns dans les autres, par ordre alphabétique (« 2 » avant « 10 »). */
@@ -22,6 +22,10 @@ export function buildTree(workspaces: Workspace[]): Space[] {
 
 export const countInside = (space: Space): number =>
   space.children.reduce((total, child) => total + 1 + countInside(child), 0)
+
+/** Assistants de cet espace et de ceux qu'il contient. */
+export const countAssistants = (space: Space): number =>
+  space.children.reduce((total, child) => total + countAssistants(child), space.assistants)
 
 /** Endroits où un espace peut aller, avec leur chemin complet : partout sauf en lui-même. */
 export function destinations(tree: Space[], moved: string, path = ''): { id: string; path: string }[] {

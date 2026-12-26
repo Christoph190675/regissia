@@ -31,7 +31,6 @@ comme pour `workspace` : un lien vers une autre organisation est impossible.
 | `answer_storage` | texte | « Où doit-il ranger les résultats ? », 1 000 |
 | `answer_delivery` | texte | « Qu'obtenez-vous à la fin ? », 1 000 |
 | `mission` | texte ou rien | Texte corrigé à la main, 20 000 caractères au maximum |
-| `mission_base` | texte ou rien | Texte composé au moment de la correction. Rempli si et seulement si `mission` l'est |
 
 Les six réponses sont obligatoires.
 
@@ -47,7 +46,7 @@ Un envoi par assistant et par connecteur. Supprimé avec l'un ou l'autre.
 | `fingerprint` | texte | Empreinte du contenu envoyé |
 | `uploaded_at` | date | |
 
-**État affiché** : jamais envoyé (aucune ligne pour le connecteur actuel), à jour (même empreinte), à renvoyer (empreinte différente).
+**État affiché** : jamais envoyé (aucune ligne), à jour (même empreinte pour le connecteur actuel), à renvoyer (empreinte différente, ou envoyé seulement avec un autre connecteur).
 
 ## `run`
 
@@ -58,7 +57,7 @@ Un envoi par assistant et par connecteur. Supprimé avec l'un ou l'autre.
 | `connector_name`, `provider`, `model_label` | texte | Copiés au lancement : le résultat reste lisible si le connecteur change |
 | `request` | texte | 10 000 caractères au maximum |
 | `status` | texte | `running`, `done` ou `failed` |
-| `failure` | texte ou rien | `invalid_key`, `no_credit`, `rate_limited`, `model_unavailable`, `refused`, `too_long`, `interrupted` ou `provider_error` |
+| `failure` | texte ou rien | `invalid_key`, `no_credit`, `rate_limited`, `model_unavailable`, `skill_missing`, `refused`, `too_long`, `interrupted` ou `provider_error` |
 | `answer` | texte ou rien | Réponse de l'IA |
 | `files_skipped` | nombre | Fichiers produits mais trop gros pour être gardés |
 | `created_at`, `finished_at` | dates | |
@@ -81,6 +80,7 @@ Un envoi par assistant et par connecteur. Supprimé avec l'un ou l'autre.
 | Autre connecteur choisi | L'état est celui de l'envoi vers ce connecteur |
 | Clé remplacée | Un skill envoyé est recherché avec la nouvelle clé. S'il est introuvable, les envois de ce connecteur sont effacés |
 | Clé refusée ou modèle disparu | Le connecteur passe à `to_check` |
+| Skill introuvable pendant un travail | Son envoi est effacé, et le travail échoue avec `skill_missing` |
 | Travail lancé | `running`, puis `done` ou `failed`. Un travail terminé ne change plus |
 | Serveur redémarré | Les travaux `running` passent à `failed`, avec `interrupted` |
 

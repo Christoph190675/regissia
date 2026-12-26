@@ -53,7 +53,7 @@ test('compose la mission, crée un assistant et le relit avec le contexte de son
     context: { text: expect.stringContaining('Une fleuriste'), complete: true },
     answers,
     mission: composed,
-    corrected: false,
+    correctedFrom: null,
     connector: null,
     upload: { state: 'never', uploadedAt: null },
   })
@@ -71,7 +71,7 @@ test('compose la mission, crée un assistant et le relit avec le contexte de son
 
 test('garde une mission corrigée à la main, et suit le contexte de l’espace', async () => {
   const id = await add({ mission: 'Fais un devis.' })
-  expect(await read(id)).toMatchObject({ mission: 'Fais un devis.', corrected: true, answers })
+  expect(await read(id)).toMatchObject({ mission: 'Fais un devis.', correctedFrom: composed, answers })
 
   // Changer le nom ne touche pas au texte.
   expect(await status(camille, 'PATCH', `/assistants/${id}`, { name: 'Devis' })).toEqual([200, 'ok'])
@@ -79,7 +79,7 @@ test('garde une mission corrigée à la main, et suit le contexte de l’espace'
 
   const changed = { ...answers, task: 'Préparer un devis en une page' }
   await call(camille, 'PATCH', `/assistants/${id}`, { answers: changed, mission: null })
-  expect(await read(id)).toMatchObject({ corrected: false, mission: expect.stringContaining('en une page') })
+  expect(await read(id)).toMatchObject({ correctedFrom: null, mission: expect.stringContaining('en une page') })
 
   const own = { identity: 'Une photographe', audience: 'Des mariés', priority: 'Vite' }
   await call(camille, 'PATCH', `/workspaces/${space}`, { context: { answers: own, instructions: null } })

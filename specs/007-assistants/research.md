@@ -6,7 +6,7 @@ Documentation des fournisseurs lue le 2026-12-26.
 
 - **Decision**: un dossier avec un seul fichier `SKILL.md`. En tête, `name` et `description`. Dans le corps, le nom de l'assistant, le contexte de l'espace, puis la mission.
 - **Rationale**: c'est le minimum du format ouvert (https://agentskills.io/specification), accepté par Claude, ChatGPT et Gemini.
-- **Nom**: 64 caractères, minuscules sans accent, chiffres et tirets. « claude » et « anthropic » sont retirés, car Claude les refuse. S'il ne reste rien : `assistant-` et le début de l'identifiant.
+- **Nom**: 64 caractères, minuscules sans accent, chiffres et tirets. « claude » et « anthropic » sont retirés, car Claude les refuse. S'il ne reste rien : `assistant-` et la fin de l'identifiant.
 - **Description**: 1 024 caractères au maximum chez les fournisseurs. 200 pour la description, 700 pour « Quand faut-il l'utiliser ? » et la phrase de liaison tiennent dans cette limite, donc rien n'est coupé. Les chevrons `<` et `>` sont remplacés par « ‹ » et « › ».
 - **Téléchargement**: un ZIP dont le dossier porte le même nom que l'assistant, ce que Claude exige.
 
@@ -19,7 +19,7 @@ Documentation des fournisseurs lue le 2026-12-26.
 
 - **Decision**: enregistrer à l'envoi l'empreinte (SHA-256) du contenu exporté, et la comparer à celle du contenu actuel.
 - **Rationale**: tout changement est détecté, y compris dans un espace parent, sans rien surveiller.
-- **Nom chez le fournisseur**: fixé au premier envoi et conservé, car une nouvelle version doit garder le même nom. Il contient le début de l'identifiant, ce qui évite de confondre deux assistants homonymes.
+- **Nom chez le fournisseur**: fixé au premier envoi et conservé, car une nouvelle version doit garder le même nom. Il contient la fin de l'identifiant, ce qui évite de confondre deux assistants homonymes.
 - **Skill supprimé chez le fournisseur**: recréé au prochain envoi.
 
 ## Clés d'API
@@ -60,4 +60,4 @@ Documentation des fournisseurs lue le 2026-12-26.
 
 ## Tests sans vraie IA
 
-- **Decision**: l'API reçoit ses fournisseurs en option, comme elle reçoit déjà l'envoi d'e-mails. Les tests lui donnent une IA simulée. Pour les parcours, `AI_TEST_URL` dirige les appels vers un faux fournisseur local. L'application refuse de démarrer si ce réglage est présent en production.
+- **Decision**: `AI_TEST_URL` dirige les appels vers une fausse IA locale, `apps/api/test/fake-ai.ts`, qui répond comme les API de Claude et d'OpenAI. Elle sert aux tests de l'API et aux parcours, et passe par les vraies bibliothèques. L'application refuse de démarrer si ce réglage est présent en production.

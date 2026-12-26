@@ -114,7 +114,8 @@ export async function readAssistant(db: Database, organizationId: string, id: st
     context: { text: context.instructions, complete: context.complete },
     answers: answersOf(row),
     mission: missionOf(row),
-    corrected: row.mission !== null,
+    /** Texte composé avec ces réponses, si la mission a été corrigée à la main. */
+    correctedFrom: row.mission === null ? null : composeMission(answersOf(row)),
     connector: used ?? null,
     upload: uploadStateOf(row, context.instructions, uploads),
   }
