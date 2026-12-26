@@ -70,12 +70,14 @@ Les espaces sont dans la table `workspace` et partagés par toute l'organisation
 
 | Claim du rôle `WORKSPACE` | Effet |
 | --- | --- |
-| `READ` | Voir la page et l'arborescence |
+| `READ` | Voir la page, l'arborescence et le contexte des espaces |
 | `CREATE` | Créer un espace ou un espace enfant |
-| `WRITE` | Renommer et déplacer |
+| `WRITE` | Renommer, déplacer, changer l'apparence et le contexte |
 | `DELETE` | Supprimer un espace et ce qu'il contient |
 
 `EXPORT` et `IMPORT` n'ont pas encore d'effet. Une action sans claim est cachée à l'écran et refusée par le backend.
+
+Un espace a une apparence (description, icône, couleur) et un contexte : trois réponses, dont le backend tire les instructions que recevront ses agents, selon un modèle fixe (`apps/api/src/context.ts`). Un sous-espace hérite des réponses de tous ses parents et peut les compléter. Le texte est composé à chaque lecture, donc un changement chez un parent se voit aussitôt. Seul un texte corrigé à la main est enregistré, et signalé comme à revoir quand les réponses changent. Les agents devront lire leur contexte avec `readContext` (`apps/api/src/workspaces.ts`).
 
 ## Rôles et claims
 

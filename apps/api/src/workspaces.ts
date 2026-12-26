@@ -1,4 +1,5 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
+import { cleanAnswers, cleanText, compose, inheritedFrom, type Answers } from './context.ts'
 import type { Database } from './database.ts'
 import { organization, workspace } from './schema.ts'
 
@@ -15,49 +16,111 @@ export type WorkspaceResult =
   | 'too_many_workspaces'
   | 'invalid_move'
   | 'not_empty'
+  | 'missing_answer'
+
+export type Appearance = { description: string; icon: string; color: string }
+/** `instructions` : texte corrigé à la main, ou rien pour garder le texte composé. */
+export type ContextInput = { answers: Answers; instructions: string | null }
 
 type Node = { id: string; parentId: string | null }
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 export async function listWorkspaces(db: Pick<Database, 'select'>, organizationId: string) {
   return db
-    .select({ id: workspace.id, parentId: workspace.parentId, name: workspace.name })
+    .select({
+      id: workspace.id,
+      parentId: workspace.parentId,
+      name: workspace.name,
+      description: workspace.description,
+      icon: workspace.icon,
+      color: workspace.color,
+    })
     .from(workspace)
     .where(eq(workspace.organizationId, organizationId))
+}
+
+/** Contexte que recevront les agents de cet espace, et d'où viennent ses réponses. */
+export async function readContext(db: Database, organizationId: string, id: string) {
+  const tree = await listWorkspaces(db, organizationId)
+  if (!tree.some((node) => node.id === id)) return undefined
+  const path = await contextsOf(db, organizationId, ancestorsOf(tree, id))
+  const space = path.at(-1)
+  // Supprimé entre les deux lectures.
+  if (space?.id !== id) return undefined
+  const inherited = inheritedFrom(path.slice(0, -1))
+  const { text, complete } = compose(inherited, space.answers)
+  return {
+    answers: space.answers,
+    inherited,
+    instructions: space.instructions ?? text,
+    correctedFrom: space.instructionsBase,
+    outdated: space.instructions !== null && space.instructionsBase !== text,
+    complete,
+  }
+}
+
+/** Texte composé pour ces réponses dans cet espace parent. N'enregistre rien. */
+export async function previewInstructions(
+  db: Database,
+  organizationId: string,
+  parentId: string | null,
+  answers: Answers,
+): Promise<{ status: 'ok'; instructions: string } | { status: 'not_found' | 'missing_answer' }> {
+  const tree = parentId ? await listWorkspaces(db, organizationId) : []
+  if (parentId && !tree.some(({ id }) => id === parentId)) return { status: 'not_found' }
+  const composed = await composeIn(db, organizationId, tree, parentId, answers)
+  return composed.complete ? { status: 'ok', instructions: composed.text } : { status: 'missing_answer' }
 }
 
 export async function createWorkspace(
   db: Database,
   organizationId: string,
-  input: { name: string; parentId: string | null },
+  input: { name: string; parentId: string | null; context: ContextInput } & Partial<Appearance>,
 ): Promise<WorkspaceResult> {
   return changeTree(db, organizationId, async (tx, tree) => {
     if (input.parentId && !tree.some(({ id }) => id === input.parentId)) return 'not_found'
     if (tree.length >= MAX_WORKSPACES) return 'too_many_workspaces'
     if (depthOf(tree, input.parentId) + 1 > MAX_DEPTH) return 'too_deep'
-    await tx.insert(workspace).values({ organizationId, parentId: input.parentId, name: cleanName(input.name) })
+    const context = await contextColumns(tx, organizationId, tree, input.parentId, input.context)
+    if (!context) return 'missing_answer'
+    await tx.insert(workspace).values({
+      organizationId,
+      parentId: input.parentId,
+      name: cleanName(input.name),
+      ...appearanceColumns(input),
+      ...context,
+    })
     return 'ok'
   })
 }
 
-/** Renomme ou déplace un dossier, avec tout ce qu'il contient. `parentId: null` le met à la racine. */
+/**
+ * Change ce qui est donné et rien d'autre. Un dossier se déplace avec tout ce qu'il contient,
+ * et `parentId: null` le met à la racine.
+ */
 export async function updateWorkspace(
   db: Database,
   organizationId: string,
   id: string,
-  change: { name?: string; parentId?: string | null },
+  change: { name?: string; parentId?: string | null; context?: ContextInput } & Partial<Appearance>,
 ): Promise<WorkspaceResult> {
   return changeTree(db, organizationId, async (tx, tree) => {
-    if (!tree.some((node) => node.id === id)) return 'not_found'
+    const current = tree.find((node) => node.id === id)
+    if (!current) return 'not_found'
     const { parentId } = change
     if (parentId !== undefined) {
       if (parentId && !tree.some((node) => node.id === parentId)) return 'not_found'
       if (ancestorsOf(tree, parentId).includes(id)) return 'invalid_move'
       if (depthOf(tree, parentId) + heightOf(tree, id) > MAX_DEPTH) return 'too_deep'
     }
+    const parent = parentId === undefined ? current.parentId : parentId
+    const context = change.context && (await contextColumns(tx, organizationId, tree, parent, change.context))
+    if (change.context && !context) return 'missing_answer'
     await tx
       .update(workspace)
       .set({
+        ...appearanceColumns(change),
+        ...context,
         ...(change.name !== undefined && { name: cleanName(change.name) }),
         ...(parentId !== undefined && { parentId }),
       })
@@ -107,14 +170,73 @@ async function changeTree(
   }
 }
 
+const appearanceColumns = ({ description, icon, color }: Partial<Appearance>) => ({
+  ...(description !== undefined && { description: cleanName(description) }),
+  ...(icon !== undefined && { icon }),
+  ...(color !== undefined && { color }),
+})
+
+/** Réponses et textes de ces espaces, dans l'ordre demandé. */
+async function contextsOf(db: Pick<Database, 'select'>, organizationId: string, ids: string[]) {
+  if (ids.length === 0) return []
+  const rows = await db
+    .select({
+      id: workspace.id,
+      name: workspace.name,
+      answers: {
+        identity: workspace.answerIdentity,
+        audience: workspace.answerAudience,
+        priority: workspace.answerPriority,
+      },
+      instructions: workspace.instructions,
+      instructionsBase: workspace.instructionsBase,
+    })
+    .from(workspace)
+    .where(and(eq(workspace.organizationId, organizationId), inArray(workspace.id, ids)))
+  return rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
+}
+
+async function composeIn(
+  db: Pick<Database, 'select'>,
+  organizationId: string,
+  tree: Node[],
+  parentId: string | null,
+  answers: Answers,
+) {
+  const parents = await contextsOf(db, organizationId, ancestorsOf(tree, parentId))
+  return compose(inheritedFrom(parents), cleanAnswers(answers))
+}
+
+/** Contexte à enregistrer, ou rien si une question reste sans réponse. */
+async function contextColumns(
+  tx: Transaction,
+  organizationId: string,
+  tree: Node[],
+  parentId: string | null,
+  input: ContextInput,
+) {
+  const { text, complete } = await composeIn(tx, organizationId, tree, parentId, input.answers)
+  if (!complete) return undefined
+  const answers = cleanAnswers(input.answers)
+  const written = input.instructions === null ? text : cleanText(input.instructions)
+  const corrected = written !== text
+  return {
+    answerIdentity: answers.identity,
+    answerAudience: answers.audience,
+    answerPriority: answers.priority,
+    instructions: corrected ? written : null,
+    instructionsBase: corrected ? text : null,
+  }
+}
+
 /** « é » peut s'écrire de deux façons en Unicode : une seule est gardée, pour comparer les noms. */
 const cleanName = (name: string) => name.trim().normalize('NFC')
 
-/** Le dossier donné, puis ses parents jusqu'à la racine. */
+/** Le chemin de la racine jusqu'au dossier donné, compris. */
 function ancestorsOf(tree: Node[], id: string | null): string[] {
   const parents = new Map(tree.map((node) => [node.id, node.parentId]))
   const path: string[] = []
-  for (let current = id; current; current = parents.get(current) ?? null) path.push(current)
+  for (let current = id; current; current = parents.get(current) ?? null) path.unshift(current)
   return path
 }
 

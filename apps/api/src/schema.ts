@@ -228,6 +228,17 @@ export const workspace = pgTable(
       .references(() => organization.id, { onDelete: 'cascade' }),
     parentId: uuid('parent_id'),
     name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    icon: text('icon').notNull().default('folder'),
+    color: text('color').notNull().default('plum'),
+    // Réponses propres à cet espace. Celles des espaces parents s'y ajoutent à la lecture.
+    answerIdentity: text('answer_identity').notNull().default(''),
+    answerAudience: text('answer_audience').notNull().default(''),
+    answerPriority: text('answer_priority').notNull().default(''),
+    /** Texte corrigé à la main. Sans correction, le texte est composé à partir des réponses. */
+    instructions: text('instructions'),
+    /** Texte composé au moment de la correction : s'il a changé depuis, elle est à revoir. */
+    instructionsBase: text('instructions_base'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -240,6 +251,10 @@ export const workspace = pgTable(
       name: 'workspace_parent_fk',
     }).onDelete('cascade'),
     index().on(table.organizationId, table.parentId),
+    check(
+      'workspace_instructions_base',
+      sql`(${table.instructions} is null) = (${table.instructionsBase} is null)`,
+    ),
     // Pas deux fois le même nom au même endroit. À la racine, l'organisation tient lieu de parent.
     uniqueIndex('workspace_sibling_name_unique').on(
       sql`coalesce(${table.parentId}, ${table.organizationId})`,

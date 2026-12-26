@@ -2,14 +2,30 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
+import { noAnswers, nothingInherited, type SpaceContext } from './context.ts'
+import type { Workspace } from './tree.ts'
 
 let calls: { url: string; body: unknown }[]
 let reply: { code: number; status: string }
 let signedIn: boolean
 let claims: string[]
 let organizations: { id: string; name: string }[] | undefined
-let workspaces: { id: string; parentId: string | null; name: string }[]
+let workspaces: Workspace[]
+let contexts: Record<string, SpaceContext>
+/** Texte que le backend génère. */
+let generated: string
 let roles: { name: string; label: string; claims: string[] }[]
+
+const neutral = { description: '', icon: 'folder', color: 'plum' }
+const answers = { identity: 'Une fleuriste', audience: 'Des mariés', priority: 'Répondre vite' }
+const emptyContext: SpaceContext = {
+  answers: noAnswers,
+  inherited: nothingInherited,
+  instructions: '',
+  correctedFrom: null,
+  outdated: false,
+  complete: false,
+}
 
 beforeEach(() => {
   calls = []
@@ -19,11 +35,13 @@ beforeEach(() => {
   roles = []
   organizations = undefined
   workspaces = [
-    { id: 'w2', parentId: 'w1', name: 'Dupont' },
-    { id: 'w3', parentId: null, name: 'Dossier 10' },
-    { id: 'w4', parentId: null, name: 'Dossier 2' },
-    { id: 'w1', parentId: null, name: 'Clients' },
+    { id: 'w2', parentId: 'w1', name: 'Dupont', ...neutral },
+    { id: 'w3', parentId: null, name: 'Dossier 10', ...neutral },
+    { id: 'w4', parentId: null, name: 'Dossier 2', ...neutral },
+    { id: 'w1', parentId: null, name: 'Clients', ...neutral },
   ]
+  generated = 'Texte généré'
+  contexts = { w1: { ...emptyContext, answers, instructions: 'Texte de Clients', complete: true } }
   sessionStorage.clear()
   vi.stubGlobal('scrollTo', () => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -36,6 +54,12 @@ beforeEach(() => {
     if (url.startsWith('/api/accounts?')) return Response.json({ ...listing, organization })
     if (url === '/api/workspaces' && !init.method) {
       return Response.json({ organization, workspaces: organization.id === 'org-1' ? workspaces : [] })
+    }
+    const shown = /^\/api\/workspaces\/(\w+)\/context$/.exec(url)?.[1]
+    if (shown) return Response.json({ status: 'ok', context: contexts[shown] ?? emptyContext })
+    if (url === '/api/workspaces/instructions' && reply.code === 200) {
+      calls.push({ url, body: JSON.parse(String(init.body)) })
+      return Response.json({ status: 'ok', instructions: generated })
     }
     if (reply.code === 200 && url.endsWith('/sign-in')) signedIn = true
     if (reply.code === 200 && url.endsWith('/sign-out')) signedIn = false
@@ -402,7 +426,7 @@ test('READ seul montre l’arborescence et le contenu, sans aucune action', asyn
 
 test.each([
   ['WORKSPACE:CREATE', ['Créer un espace enfant']],
-  ['WORKSPACE:WRITE', ['Modifier']],
+  ['WORKSPACE:WRITE', ['Modifier', 'Modifier le contexte']],
   ['WORKSPACE:DELETE', ['Supprimer']],
   ['AGENT:CREATE', ['Créer un agent Bientôt']],
 ])('le claim %s ne montre que ses actions', async (claim, expected) => {
@@ -415,52 +439,145 @@ test.each([
   expect(screen.queryByRole('button', { name: '+ Ajouter un espace' }) !== null).toBe(claim === 'WORKSPACE:CREATE')
 })
 
-test('créer, modifier et supprimer un espace', async () => {
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const valueOf = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value
+const choose = (space: string, action: string) => {
+  click(`Actions sur ${space}`)
+  fireEvent.click(within(screen.getByRole('group', { name: `Actions sur ${space}` })).getByRole('button', { name: action }))
+}
+const currentStep = () => document.querySelector('.steps [aria-current="step"]')?.textContent
+const INSTRUCTIONS = 'Instructions pour vos agents'
+
+async function openSpaces() {
   signedIn = true
   claims = allWorkspaceClaims
   open('/espaces')
-  fireEvent.click(await screen.findByRole('button', { name: '+ Ajouter un espace' }))
-  click('Créer l’espace')
+  await screen.findByRole('heading', { level: 2, name: 'Clients' })
+}
+async function toQuestions(name: string) {
+  click('+ Ajouter un espace')
+  type('Nom de l’espace', name)
+  click('Continuer')
+  await screen.findByLabelText('Qui êtes-vous et que faites-vous ?')
+}
+function answerAll() {
+  type('Qui êtes-vous et que faites-vous ?', answers.identity)
+  type('Pour qui travaillez-vous ?', answers.audience)
+  type('Qu’est-ce qui compte le plus pour vous ?', answers.priority)
+}
+
+test('créer un espace en trois étapes, avec un texte corrigé', async () => {
+  await openSpaces()
+  click('+ Ajouter un espace')
+  expect(currentStep()).toBe('1. L’espace')
+  // Une icône et une couleur sont déjà choisies.
+  expect(screen.getByLabelText<HTMLInputElement>('Dossier').checked).toBe(true)
+  expect(within(screen.getByRole('group', { name: 'Couleur' })).getAllByRole('radio', { checked: true })).toHaveLength(1)
+  click('Continuer')
   expect(await screen.findByText('Indiquez un nom.')).toBeDefined()
-  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: ' Projets ' } })
-  workspaces = [...workspaces, { id: 'w5', parentId: null, name: 'Projets' }]
+  type('Nom de l’espace', ' Projets ')
+  fireEvent.click(screen.getByLabelText('Cœur'))
+  fireEvent.click(screen.getByLabelText('Bleu'))
+  click('Suivi des clients et des devis')
+  click('Continuer')
+
+  // Une réponse manque : elle est signalée et les autres restent.
+  await screen.findByLabelText('Qui êtes-vous et que faites-vous ?')
+  expect(currentStep()).toBe('2. Les questions')
+  click('Une famille')
+  type('Pour qui travaillez-vous ?', 'Mes proches')
+  click('Continuer')
+  expect(await screen.findByText('Répondez à cette question pour continuer.')).toBeDefined()
+  expect(valueOf('Qui êtes-vous et que faites-vous ?')).toBe('Une famille')
+  expect(calls).toEqual([])
+  click('Gagner du temps')
+  click('Continuer')
+  expect(((await screen.findByLabelText(INSTRUCTIONS)) as HTMLTextAreaElement).value).toBe('Texte généré')
+  expect(currentStep()).toBe('3. Les instructions')
+  expect(screen.queryByText(/se contredire/)).toBeNull()
+
+  // Revenir en arrière garde tout.
+  click('Retour')
+  expect(valueOf('Pour qui travaillez-vous ?')).toBe('Mes proches')
+  click('Retour')
+  expect(valueOf('Nom de l’espace')).toBe(' Projets ')
+  click('Continuer')
+  await screen.findByLabelText('Pour qui travaillez-vous ?')
+  click('Continuer')
+  await screen.findByLabelText(INSTRUCTIONS)
+
+  type(INSTRUCTIONS, '  ')
+  click('Créer l’espace')
+  expect(await screen.findByText(/Écrivez des instructions/)).toBeDefined()
+  type(INSTRUCTIONS, 'Mon texte')
+  const created = { name: 'Projets', parentId: null, description: 'Suivi des clients et des devis', icon: 'heart', color: 'blue' }
+  workspaces = [...workspaces, { id: 'w5', ...created }]
   click('Créer l’espace')
   expect(await screen.findByText('L’espace « Projets » est créé.')).toBeDefined()
   expect(await screen.findByRole('heading', { level: 2, name: 'Projets' })).toBeDefined()
+  expect(screen.getByText('Suivi des clients et des devis')).toBeDefined()
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Projets'))
-
-  const choose = (space: string, action: string) => {
-    click(`Actions sur ${space}`)
-    click(action)
+  const context = {
+    answers: { identity: 'Une famille', audience: 'Mes proches', priority: 'Gagner du temps' },
+    instructions: 'Mon texte',
   }
+  expect(calls.at(-1)).toEqual({ url: '/api/workspaces', body: { ...created, context } })
+})
+
+test('les propositions suffisent, et annuler ne crée rien', async () => {
+  await openSpaces()
+  await toQuestions('Projets')
+  answerAll()
+  click('Annuler')
+  expect(document.activeElement?.textContent).toBe('+ Ajouter un espace')
+  expect(calls).toEqual([])
+
+  await toQuestions('Projets')
+  answerAll()
+  click('Continuer')
+  await screen.findByLabelText(INSTRUCTIONS)
+  click('Créer l’espace')
+  await screen.findByText('L’espace « Projets » est créé.')
+  expect(calls.at(-1)).toEqual({
+    url: '/api/workspaces',
+    body: {
+      name: 'Projets',
+      parentId: null,
+      description: '',
+      icon: 'folder',
+      color: expect.any(String),
+      // Rien n'a été corrigé : le texte généré continue de suivre les réponses.
+      context: { answers, instructions: null },
+    },
+  })
+})
+
+test('modifier et supprimer un espace', async () => {
+  await openSpaces()
   // Un espace ne peut aller ni en lui-même, ni dans ce qu'il contient.
-  // L'action choisie sur un autre espace l'affiche aussi.
   choose('Clients', 'Modifier')
-  expect(await screen.findByRole('heading', { level: 2, name: 'Clients' })).toBeDefined()
   const places = within(await screen.findByLabelText('Emplacement')).getAllByRole('option')
-  expect(places.map(({ textContent }) => textContent)).toEqual([
-    'Aucun espace parent',
-    'Dossier 2',
-    'Dossier 10',
-    'Projets',
-  ])
+  expect(places.map(({ textContent }) => textContent)).toEqual(['Aucun espace parent', 'Dossier 2', 'Dossier 10'])
   // Sans changement, rien n'est envoyé.
   click('Enregistrer')
   await waitFor(() => expect(document.activeElement?.id).toBe('menu-w1'))
   choose('Clients', 'Modifier')
-  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Prospects' } })
+  type('Description (facultatif)', 'x'.repeat(201))
+  click('Enregistrer')
+  expect(await screen.findByText(/compte 201 caractères, pour 200/)).toBeDefined()
+  type('Description (facultatif)', '')
+  type('Nom de l’espace', 'Prospects')
+  fireEvent.click(screen.getByLabelText('Ardoise'))
   click('Enregistrer')
   expect(await screen.findByText('L’espace « Prospects » est modifié.')).toBeDefined()
 
+  // L'action choisie sur un autre espace l'affiche aussi.
   choose('Dupont', 'Modifier')
+  expect(await screen.findByRole('heading', { level: 2, name: 'Dupont' })).toBeDefined()
   fireEvent.change(await screen.findByLabelText('Emplacement'), { target: { value: '' } })
   click('Enregistrer')
   expect(await screen.findByText('L’espace « Dupont » est modifié.')).toBeDefined()
-
-  choose('Clients', 'Créer un espace enfant')
-  fireEvent.change(await screen.findByLabelText('Nom de l’espace'), { target: { value: 'Durand' } })
-  click('Créer l’espace')
-  expect(await screen.findByText('L’espace « Durand » est créé.')).toBeDefined()
 
   choose('Clients', 'Supprimer')
   expect(await screen.findByText(/et son sous-espace/)).toBeDefined()
@@ -469,12 +586,133 @@ test('créer, modifier et supprimer un espace', async () => {
   expect(await screen.findByText('L’espace « Clients » est supprimé.')).toBeDefined()
   expect(await screen.findByRole('heading', { level: 2, name: 'Dossier 2' })).toBeDefined()
   expect(calls).toEqual([
-    { url: '/api/workspaces', body: { name: 'Projets', parentId: null } },
-    { url: '/api/workspaces/w1', body: { name: 'Prospects' } },
+    { url: '/api/workspaces/w1', body: { name: 'Prospects', color: 'slate' } },
     { url: '/api/workspaces/w2', body: { parentId: null } },
-    { url: '/api/workspaces', body: { name: 'Durand', parentId: 'w1' } },
     { url: '/api/workspaces/w1?withChildren=true', body: 'DELETE' },
   ])
+})
+
+test('un espace sans contexte invite à le compléter, seulement avec le droit de modifier', async () => {
+  contexts = {}
+  await openSpaces()
+  expect(await screen.findByText(/n’a pas encore de contexte/)).toBeDefined()
+  click('Compléter le contexte')
+  await screen.findByLabelText('Qui êtes-vous et que faites-vous ?')
+  expect(currentStep()).toBe('1. Les questions')
+  answerAll()
+  click('Continuer')
+  await screen.findByLabelText(INSTRUCTIONS)
+  contexts = { w1: { ...emptyContext, answers, instructions: 'Texte généré', complete: true } }
+  click('Enregistrer')
+  expect(await screen.findByText('Le contexte de « Clients » est enregistré.')).toBeDefined()
+  expect(await screen.findByText('Texte généré')).toBeDefined()
+  expect(calls.at(-1)).toEqual({ url: '/api/workspaces/w1', body: { context: { answers, instructions: null } } })
+  cleanup()
+
+  claims = ['WORKSPACE:READ']
+  contexts = {}
+  open('/espaces')
+  expect(await screen.findByText(/n’a pas encore de contexte/)).toBeDefined()
+  expect(screen.queryByRole('button', { name: /contexte/ })).toBeNull()
+})
+
+test('un texte corrigé à la main n’est remplacé qu’avec un accord', async () => {
+  contexts.w1 = { ...contexts.w1!, instructions: 'Mon texte', correctedFrom: 'Texte généré' }
+  await openSpaces()
+  fireEvent.click(await screen.findByRole('button', { name: 'Modifier le contexte' }))
+  await screen.findByLabelText('Pour qui travaillez-vous ?')
+  expect(valueOf('Pour qui travaillez-vous ?')).toBe('Des mariés')
+  click('Continuer')
+  await screen.findByLabelText(INSTRUCTIONS)
+  expect(screen.queryByText(/ont changé depuis vos corrections/)).toBeNull()
+
+  click('Retour')
+  type('Pour qui travaillez-vous ?', 'Des hôtels')
+  generated = 'Texte pour les hôtels'
+  click('Continuer')
+  expect(await screen.findByText(/ont changé depuis vos corrections/)).toBeDefined()
+  expect(valueOf(INSTRUCTIONS)).toBe('Mon texte')
+  expect(screen.getByText('Vos corrections seront perdues.')).toBeDefined()
+  click('Générer le texte à nouveau')
+  expect(valueOf(INSTRUCTIONS)).toBe('Texte pour les hôtels')
+  expect(screen.queryByText(/ont changé depuis vos corrections/)).toBeNull()
+  click('Enregistrer')
+  await screen.findByText('Le contexte de « Clients » est enregistré.')
+  expect(calls.at(-1)?.body).toEqual({
+    context: { answers: { ...answers, audience: 'Des hôtels' }, instructions: null },
+  })
+})
+
+test('un sous-espace montre les réponses héritées et prévient des contradictions', async () => {
+  const fromTop = { id: 'w9', name: 'Fleurs', answer: 'Un atelier' }
+  contexts.w1 = { ...contexts.w1!, inherited: { ...nothingInherited, identity: [fromTop] } }
+  await openSpaces()
+  choose('Clients', 'Créer un espace enfant')
+  type('Nom de l’espace', 'dupont')
+  click('Continuer')
+  expect(await screen.findByText('Un espace porte déjà ce nom à cet endroit.')).toBeDefined()
+  type('Nom de l’espace', 'Durand')
+  click('Continuer')
+  await screen.findByLabelText('Pour qui travaillez-vous ?')
+  const lists = screen.getAllByRole('list', { name: 'Réponses héritées' })
+  expect(lists.map(({ textContent }) => textContent)).toEqual([
+    'Hérité de « Fleurs »Un atelierHérité de « Clients »Une fleuriste',
+    'Hérité de « Clients »Des mariés',
+    'Hérité de « Clients »Répondre vite',
+  ])
+  // Les réponses héritées suffisent, sans alerte.
+  click('Continuer')
+  await screen.findByLabelText(INSTRUCTIONS)
+  expect(screen.queryByText(/se contredire/)).toBeNull()
+  click('Retour')
+  type('Pour qui travaillez-vous ?', 'Des hôtels')
+  click('Continuer')
+  await waitFor(() => expect(document.activeElement?.textContent).toMatch(/se contredire/))
+  workspaces = [...workspaces, { id: 'w5', parentId: 'w1', name: 'Durand', ...neutral }]
+  const own = { ...noAnswers, audience: 'Des hôtels' }
+  const fromClients = { id: 'w1', name: 'Clients', answer: 'Des mariés' }
+  contexts.w5 = {
+    ...emptyContext,
+    answers: own,
+    inherited: { ...nothingInherited, identity: [fromTop], audience: [fromClients] },
+    instructions: 'Texte de Durand',
+    correctedFrom: 'Avant',
+    outdated: true,
+    complete: true,
+  }
+  click('Créer l’espace')
+  expect(await screen.findByText('L’espace « Durand » est créé.')).toBeDefined()
+  expect(calls.at(-1)?.body).toMatchObject({ parentId: 'w1', ...neutral, context: { answers: own, instructions: null } })
+
+  // L'espace ouvert dit d'où vient son contexte, et ce qui est à revoir.
+  expect(await screen.findByText('Réponses héritées de « Fleurs », « Clients ».')).toBeDefined()
+  expect(screen.getByText('Texte de Durand')).toBeDefined()
+  expect(screen.getByText(/se contredire/)).toBeDefined()
+  expect(screen.getByText(/a été corrigé à la main/)).toBeDefined()
+})
+
+test('une réponse trop longue est expliquée, et une panne garde la saisie', async () => {
+  await openSpaces()
+  await toQuestions('Projets')
+  answerAll()
+  type('Pour qui travaillez-vous ?', 'x'.repeat(501))
+  click('Continuer')
+  expect(await screen.findByText(/compte 501 caractères, pour 500/)).toBeDefined()
+  type('Pour qui travaillez-vous ?', 'Des mariés')
+  reply = { code: 503, status: 'unavailable' }
+  click('Continuer')
+  expect(await screen.findByText(/Le service ne répond pas/)).toBeDefined()
+  reply = { code: 200, status: 'ok' }
+  click('Continuer')
+  await screen.findByLabelText(INSTRUCTIONS)
+  type(INSTRUCTIONS, 'x'.repeat(20_001))
+  click('Créer l’espace')
+  expect(await screen.findByText(/compte 20001 caractères, pour 20000/)).toBeDefined()
+  type(INSTRUCTIONS, 'Mon texte')
+  reply = { code: 503, status: 'unavailable' }
+  click('Créer l’espace')
+  expect(await screen.findByText(/Le service ne répond pas/)).toBeDefined()
+  expect(valueOf(INSTRUCTIONS)).toBe('Mon texte')
 })
 
 test('le menu d’actions se ferme avec Échap ou en le quittant', async () => {
@@ -493,16 +731,25 @@ test('le menu d’actions se ferme avec Échap ou en le quittant', async () => {
   expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull()
 })
 
-test('un nom déjà pris est expliqué sans fermer le formulaire', async () => {
-  signedIn = true
-  claims = allWorkspaceClaims
+test('un nom pris pendant la saisie ramène à la première étape sans rien perdre', async () => {
+  await openSpaces()
+  await toQuestions('Projets')
+  answerAll()
+  click('Continuer')
+  await screen.findByLabelText(INSTRUCTIONS)
+  type(INSTRUCTIONS, 'Mon texte')
   reply = { code: 409, status: 'name_taken' }
-  open('/espaces')
-  fireEvent.click(await screen.findByRole('button', { name: '+ Ajouter un espace' }))
-  fireEvent.change(screen.getByLabelText('Nom de l’espace'), { target: { value: 'Clients' } })
   click('Créer l’espace')
   expect(await screen.findByText('Un espace porte déjà ce nom à cet endroit.')).toBeDefined()
-  expect(screen.getByLabelText<HTMLInputElement>('Nom de l’espace').value).toBe('Clients')
+  expect(valueOf('Nom de l’espace')).toBe('Projets')
+  reply = { code: 200, status: 'ok' }
+  type('Nom de l’espace', 'Projets 2')
+  click('Continuer')
+  await screen.findByLabelText('Pour qui travaillez-vous ?')
+  expect(valueOf('Pour qui travaillez-vous ?')).toBe('Des mariés')
+  click('Continuer')
+  await screen.findByLabelText(INSTRUCTIONS)
+  expect(valueOf(INSTRUCTIONS)).toBe('Mon texte')
 })
 
 test('le sélecteur d’organisation n’existe que pour qui peut en changer', async () => {

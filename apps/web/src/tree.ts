@@ -1,4 +1,6 @@
-export type Workspace = { id: string; parentId: string | null; name: string }
+import type { Appearance } from './appearance.tsx'
+
+export type Workspace = { id: string; parentId: string | null; name: string } & Appearance
 export type Space = Workspace & { children: Space[] }
 
 /** Range les espaces les uns dans les autres, par ordre alphabétique (« 2 » avant « 10 »). */

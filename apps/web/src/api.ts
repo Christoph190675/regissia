@@ -18,6 +18,7 @@ export type ApiResult =
   | 'too_deep'
   | 'too_many_workspaces'
   | 'invalid_move'
+  | 'missing_answer'
   | 'too_many_requests'
   | 'unavailable'
 
@@ -40,6 +41,7 @@ const known = new Set<string>([
   'too_deep',
   'too_many_workspaces',
   'invalid_move',
+  'missing_answer',
   'too_many_requests',
 ])
 
@@ -62,22 +64,28 @@ export function request(url: string, init: RequestInit = {}): Promise<Response> 
 export const postAccount = (action: string, body: object) =>
   send('POST', `/api/account/${action}`, body)
 
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
 /** Envoie une demande au backend. Ne lève jamais d'erreur : une panne donne « unavailable ». */
-export async function send(
-  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+export const send = async (method: Method, url: string, body?: object): Promise<ApiResult> =>
+  (await ask(method, url, body)).result
+
+/** Comme `send`, avec les données reçues quand la demande a réussi. */
+export async function ask<T>(
+  method: Method,
   url: string,
   body?: object,
-): Promise<ApiResult> {
+): Promise<{ result: 'ok'; data: T } | { result: Exclude<ApiResult, 'ok'> }> {
   try {
     const response = await request(url, {
       method,
       ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     })
-    if (response.ok) return 'ok'
-    const { status } = (await response.json()) as { status?: string }
-    return status && known.has(status) ? (status as ApiResult) : 'unavailable'
+    const data = await response.json()
+    if (response.ok) return { result: 'ok', data }
+    return { result: known.has(data.status) ? data.status : 'unavailable' }
   } catch {
-    return 'unavailable'
+    return { result: 'unavailable' }
   }
 }
 
