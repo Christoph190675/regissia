@@ -18,12 +18,13 @@ Chaque espace contient aussi `description`, `icon` et `color`.
       "identity": [{ "id": "…", "name": "Montage vidéo", "answer": "Une entreprise de montage vidéo" }],
       "audience": [], "priority": []
     },
-    "instructions": "…", "corrected": false, "outdated": false, "complete": false
+    "instructions": "…", "correctedFrom": null, "outdated": false, "complete": false
   }
 }
 ```
 
-`404 not_found` si l'espace n'est pas dans l'organisation.
+`correctedFrom` est le texte composé qui a servi de base à une correction à la main, ou rien. `outdated`
+indique qu'il a changé depuis. `404 not_found` si l'espace n'est pas dans l'organisation.
 
 ## `POST /api/workspaces/instructions` (claim `READ`)
 

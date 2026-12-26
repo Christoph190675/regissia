@@ -67,14 +67,14 @@ apps/api/
 ├── src/context.ts              # questions, composition du texte
 ├── src/workspaces.ts           # lecture et enregistrement
 ├── src/workspace-routes.ts     # routes
-└── test/workspaces.test.ts, test/context.test.ts
+└── test/workspaces.test.ts
 
 apps/web/src/
 ├── appearance.tsx              # icônes, couleurs, idées de descriptions
 ├── context.ts                  # questions, exemples, lecture du contexte
 ├── components/SpaceWizard.tsx  # parcours en étapes
 ├── components/ContextPanel.tsx # contexte affiché dans l'espace
-├── components/AppearanceFields.tsx
+├── components/IdentityFields.tsx  # nom et apparence
 └── pages/WorkspacesPage.tsx
 
 e2e/comptes.e2e.ts

@@ -1,10 +1,21 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { failureText, send, UNAVAILABLE, type ApiResult } from '../api.ts'
+import { ask, failureText, send, UNAVAILABLE, type ApiResult } from '../api.ts'
+import { proposeAppearance, SpaceIcon, toneOf } from '../appearance.tsx'
 import agentMail from '../assets/agent-mail.svg'
-import { Field } from '../components/Field.tsx'
+import { ContextPanel } from '../components/ContextPanel.tsx'
+import { checkIdentity, IdentityFields, NAME_TAKEN, type Identity, type IdentityErrors } from '../components/IdentityFields.tsx'
 import { usePageHeading } from '../components/PageCard.tsx'
+import { Panel } from '../components/Panel.tsx'
+import { SpaceWizard } from '../components/SpaceWizard.tsx'
 import { SubmitForm, type Notice } from '../components/SubmitForm.tsx'
+import {
+  inheritedByChild,
+  nothingInherited,
+  useSpaceContext,
+  type Answers,
+  type ContextInput,
+} from '../context.ts'
 import { useListing } from '../listing.ts'
 import { useOrganization, useSession, useUser } from '../session.tsx'
 import { buildTree, countInside, destinations, pathTo, type Space, type Workspace } from '../tree.ts'
@@ -56,7 +67,7 @@ function Board({ side, aside, children }: BoardProps) {
   )
 }
 
-type Action = 'create' | 'edit' | 'delete'
+type Action = 'create' | 'edit' | 'context' | 'delete'
 /** Formulaire ouvert : une action sur un espace, ou l'ajout d'un espace à la racine. */
 type Opened = 'add' | { action: Action; id: string }
 
@@ -81,6 +92,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   const path = found.length > 0 ? found : tree.slice(0, 1)
   const selected = path.at(-1)
   const seesAgents = claims.includes('AGENT:READ')
+  const { context, failed } = useSpaceContext(selected?.id, workspaces, load)
 
   // Le formulaire disparaît une fois l'action faite : le clavier reprend là où elle a commencé.
   useEffect(() => {
@@ -144,32 +156,50 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
     return undefined
   }
 
-  async function create(name: string, parentId: string | null) {
-    const result = await send('POST', '/api/workspaces', { name, parentId })
+  /** Texte que donneraient ces réponses, sans rien enregistrer. */
+  const generateIn = (parentId: string | null) => async (answers: Answers) => {
+    const answer = await ask<{ instructions: string }>('POST', '/api/workspaces/instructions', { parentId, answers })
+    if (answer.result === 'ok') return answer.data.instructions
+    return (await refusal(answer.result)) ?? { ok: false, text: explain(answer.result) }
+  }
+
+  async function create(parentId: string | null, identity: Identity, context: ContextInput) {
+    const name = identity.name.trim()
+    const result = await send('POST', '/api/workspaces', { ...identity, name, parentId, context })
+    if (result === 'name_taken') return result
     const refused = await refusal(result)
     if (refused) return refused
     const next = await load()
     if (result === 'ok') unfold(parentId)
-    // Un nouvel espace à la racine s'ouvre aussitôt. Son nom y est unique.
-    const isNew = (row: Workspace) => row.parentId === null && row.name === name.normalize('NFC')
-    const created = parentId ? undefined : next?.workspaces.find(isNew)
+    // Un nouvel espace s'ouvre aussitôt. Son nom est unique à cet endroit.
+    const isNew = (row: Workspace) => row.parentId === parentId && row.name === name.normalize('NFC')
+    const created = result === 'ok' ? next?.workspaces.find(isNew) : undefined
     if (created) await navigate(address(created.id))
-    return finish(result, `L’espace « ${name} » est créé.`, created ? linkId(created.id) : parentId ? menuId(parentId) : ADD_BUTTON)
+    return finish(result, `L’espace « ${name} » est créé.`, created ? linkId(created.id) : ADD_BUTTON)
   }
 
-  async function edit(space: Space, name: string, parentId: string | null) {
+  async function edit(space: Space, next: Identity, parentId: string | null) {
+    const name = next.name.trim()
+    const description = next.description.trim()
     // Seul ce qui change est envoyé, pour ne pas annuler la modification d'un collègue.
     const change = {
       ...(name !== space.name && { name }),
+      ...(description !== space.description && { description }),
+      ...(next.icon !== space.icon && { icon: next.icon }),
+      ...(next.color !== space.color && { color: next.color }),
       ...(parentId !== space.parentId && { parentId }),
     }
     if (Object.keys(change).length === 0) return void close(menuId(space.id))
+    return update(space, change, `L’espace « ${name} » est modifié.`, () => unfold(parentId))
+  }
+
+  async function update(space: Space, change: object, success: string, then?: () => void) {
     const result = await send('PATCH', `/api/workspaces/${space.id}`, change)
     const refused = await refusal(result)
     if (refused) return refused
     await load()
-    if (result === 'ok') unfold(parentId)
-    return finish(result, `L’espace « ${name} » est modifié.`, menuId(space.id))
+    if (result === 'ok') then?.()
+    return finish(result, success, menuId(space.id))
   }
 
   async function remove(space: Space) {
@@ -207,7 +237,8 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
               className="space-link"
               aria-current={current ? 'page' : undefined}
             >
-              {space.name}
+              <SpaceIcon icon={space.icon} color={space.color} />
+              <span>{space.name}</span>
             </Link>
             <ActionMenu space={space} onChoose={(action) => void act(space, action)} />
           </div>
@@ -221,35 +252,49 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
 
   function renderForm() {
     const cancel = () => close(form === 'add' ? ADD_BUTTON : menuId(selected?.id ?? ''))
-    if (form === 'add') {
+    const renderCreation = (parent: Space | undefined) => {
+      const siblings = parent?.children ?? tree
+      const parentId = parent?.id ?? null
       return (
-        <SpaceForm
-          title="Nouvel espace de travail"
+        <SpaceWizard
+          title={parent ? `Nouvel espace dans « ${parent.name} »` : 'Nouvel espace de travail'}
+          main={!parent}
           submitLabel="Créer l’espace"
-          onSubmit={(name) => create(name, null)}
+          inherited={parent && context ? inheritedByChild(parent, context) : nothingInherited}
+          identity={{ name: '', ...proposeAppearance(parent, tree.length) }}
+          isTaken={(name) => siblings.some((space) => sameName(space.name, name))}
+          generate={generateIn(parentId)}
+          onSubmit={async (input, identity) => identity && create(parentId, identity, input)}
           onCancel={cancel}
         />
       )
     }
+    if (form === 'add') return renderCreation(undefined)
     if (!selected) return undefined
-    if (form === 'create') {
-      return (
-        <SpaceForm
-          title={`Nouvel espace dans « ${selected.name} »`}
-          submitLabel="Créer l’espace"
-          onSubmit={(name) => create(name, selected.id)}
-          onCancel={cancel}
-        />
-      )
-    }
     if (form === 'edit') {
       return (
-        <SpaceForm
-          title={`Modifier « ${selected.name} »`}
-          submitLabel="Enregistrer"
+        <EditForm
           space={selected}
           places={destinations(tree, selected.id)}
-          onSubmit={(name, parentId) => edit(selected, name, parentId)}
+          onSubmit={(identity, parentId) => edit(selected, identity, parentId)}
+          onCancel={cancel}
+        />
+      )
+    }
+    // Les réponses héritées viennent du contexte de l'espace affiché.
+    if (form !== 'delete' && !context) return <p role="status">{failed ? UNAVAILABLE : 'Chargement…'}</p>
+    if (form === 'create') return renderCreation(selected)
+    if (form === 'context' && context) {
+      return (
+        <SpaceWizard
+          title={`Contexte de « ${selected.name} »`}
+          submitLabel="Enregistrer"
+          inherited={context.inherited}
+          current={context}
+          generate={generateIn(selected.parentId)}
+          onSubmit={(input) =>
+            update(selected, { context: input }, `Le contexte de « ${selected.name} » est enregistré.`)
+          }
           onCancel={cancel}
         />
       )
@@ -294,9 +339,13 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
             </nav>
           )}
           <div className="space-title">
-            <h2>{selected.name}</h2>
-            {seesAgents && <span>Aucun agent en scène</span>}
+            <h2>
+              <SpaceIcon icon={selected.icon} color={selected.color} />
+              <span>{selected.name}</span>
+            </h2>
+            {seesAgents && <span className="on-stage">Aucun agent en scène</span>}
           </div>
+          {selected.description && <p className="space-description">{selected.description}</p>}
         </>
       )}
       {/* La clé vide le formulaire quand on change d'action ou d'espace. */}
@@ -304,6 +353,15 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
         <div className="space-form" key={`${form} ${selected?.id}`}>
           {renderForm()}
         </div>
+      )}
+      {selected && !form && (
+        <ContextPanel
+          context={context}
+          failed={failed}
+          onEdit={
+            claims.includes('WORKSPACE:WRITE') ? () => open({ action: 'context', id: selected.id }) : undefined
+          }
+        />
       )}
       {selected && form !== 'add' && <Content space={selected} linkTo={linkTo} />}
       {!selected && !form && (
@@ -384,6 +442,7 @@ function ActionMenu({ space, onChoose }: ActionMenuProps) {
             </button>
           )}
           {item('WORKSPACE:WRITE', 'edit', 'Modifier')}
+          {item('WORKSPACE:WRITE', 'context', 'Modifier le contexte')}
           {item('WORKSPACE:DELETE', 'delete', 'Supprimer')}
         </div>
       )}
@@ -408,8 +467,10 @@ function Content({ space, linkTo }: ContentProps) {
           const inside = countInside(child)
           return (
             <li key={child.id}>
-              <Link {...linkTo(child)} className="card-item space-card">
+              <Link {...linkTo(child)} className="card-item space-card" style={toneOf(child.color)}>
+                <SpaceIcon icon={child.icon} />
                 <strong>{child.name}</strong>
+                {child.description && <span className="space-summary">{child.description}</span>}
                 <span className="space-inside">
                   {inside === 0 ? 'Aucun sous-espace' : `${inside} sous-espace${inside > 1 ? 's' : ''}`}
                 </span>
@@ -448,7 +509,7 @@ function ToValidate() {
 function explain(result: ApiResult): string {
   switch (result) {
     case 'name_taken':
-      return 'Un espace porte déjà ce nom à cet endroit.'
+      return NAME_TAKEN
     case 'too_deep':
       return 'Les espaces peuvent s’emboîter sur 10 niveaux au maximum.'
     case 'too_many_workspaces':
@@ -459,72 +520,52 @@ function explain(result: ApiResult): string {
       return 'Cet espace ou son emplacement n’existe plus. La liste est à jour.'
     case 'not_empty':
       return 'Quelqu’un vient d’ajouter un sous-espace dans cet espace. Il n’a pas été supprimé.'
+    case 'missing_answer':
+      return 'Une réponse héritée n’existe plus. Revenez aux questions pour compléter le contexte.'
     default:
       return failureText(result)
   }
 }
 
-/** Place le curseur dans le formulaire dès qu'il s'ouvre, et ajoute « Annuler ». */
-function Panel({ title, onCancel, children }: { title: string; onCancel: () => void; children: ReactNode }) {
-  const container = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    container.current?.querySelector<HTMLElement>('input, select, [tabindex]')?.focus()
-  }, [])
-  return (
-    <div ref={container}>
-      <h3>{title}</h3>
-      {children}
-      <button type="button" className="link-button" onClick={onCancel}>
-        Annuler
-      </button>
-    </div>
-  )
-}
+/** Même règle que le backend : majuscules et écriture des accents ne comptent pas. */
+const sameName = (a: string, b: string) =>
+  a.toLowerCase() === b.trim().normalize('NFC').toLowerCase()
 
-type SpaceFormProps = {
-  title: string
-  submitLabel: string
-  /** Espace à modifier, et emplacements possibles. Absents pour une création. */
-  space?: Space
-  places?: { id: string; path: string }[]
-  onSubmit: (name: string, parentId: string | null) => Promise<Notice | undefined>
+type EditFormProps = {
+  space: Space
+  /** Emplacements possibles. */
+  places: { id: string; path: string }[]
+  onSubmit: (identity: Identity, parentId: string | null) => Promise<Notice | undefined>
   onCancel: () => void
 }
 
-function SpaceForm({ title, submitLabel, space, places, onSubmit, onCancel }: SpaceFormProps) {
+function EditForm({ space, places, onSubmit, onCancel }: EditFormProps) {
   const id = useId()
-  const [error, setError] = useState<string>()
+  const [identity, setIdentity] = useState<Identity>(space)
+  const [parentId, setParentId] = useState(space.parentId)
+  const [errors, setErrors] = useState<IdentityErrors>()
 
-  async function submit(data: FormData) {
-    const name = String(data.get('name')).trim()
-    setError(name ? undefined : 'Indiquez un nom.')
-    return name ? onSubmit(name, String(data.get('parentId') ?? '') || null) : undefined
+  async function submit() {
+    const found = checkIdentity(identity)
+    setErrors(found)
+    return found ? undefined : onSubmit(identity, parentId)
   }
 
   return (
-    <Panel title={title} onCancel={onCancel}>
-      <SubmitForm submitLabel={submitLabel} sendingLabel="Enregistrement…" onSubmit={submit}>
-        <Field
-          label="Nom de l’espace"
-          name="name"
-          autoComplete="off"
-          maxLength={100}
-          defaultValue={space?.name}
-          error={error}
-        />
-        {places && (
-          <div className="field">
-            <label htmlFor={id}>Emplacement</label>
-            <select id={id} name="parentId" defaultValue={space?.parentId ?? ''}>
-              <option value="">Aucun espace parent</option>
-              {places.map((place) => (
-                <option key={place.id} value={place.id}>
-                  {place.path}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+    <Panel title={`Modifier « ${space.name} »`} onCancel={onCancel}>
+      <SubmitForm submitLabel="Enregistrer" sendingLabel="Enregistrement…" onSubmit={submit}>
+        <IdentityFields value={identity} errors={errors} onChange={setIdentity} />
+        <div className="field">
+          <label htmlFor={id}>Emplacement</label>
+          <select id={id} value={parentId ?? ''} onChange={(event) => setParentId(event.target.value || null)}>
+            <option value="">Aucun espace parent</option>
+            {places.map((place) => (
+              <option key={place.id} value={place.id}>
+                {place.path}
+              </option>
+            ))}
+          </select>
+        </div>
       </SubmitForm>
     </Panel>
   )
