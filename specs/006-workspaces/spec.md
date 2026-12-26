@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Draft
+**Status**: Validée le 2026-12-26
 
 **Input**: User description: "Nouvelles fonctionnalités sur les espaces de travail : une description, une icône, une couleur (optionnel, mais proposer des idées par défaut). Important : un contexte, texte généré à partir de questions prédéfinies, dont va hériter chaque agent IA créé dans cet espace. À la création / modification de l'espace, une interface présente une série de questions : 1. Qui je suis et ce que je fais (« famille », « entreprise de montage vidéo », « secrétariat »…) ; 2. Pour qui je travaille (audience, client…) ; 3. Ce qui compte le plus pour moi (les résultats attendus). À la fin du questionnaire, les instructions générées sont affichées et peuvent être modifiées à la main avant validation pour passer à l'étape suivante."
 
