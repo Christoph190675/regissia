@@ -11,6 +11,12 @@
 Cette fonctionnalité complète les espaces de travail existants. Leur arborescence, leurs limites et
 leurs droits ne changent pas.
 
+## Clarifications
+
+### Session 2026-12-26
+
+- Q: Comment générer le texte d'instructions à partir des trois réponses ? → A: Par un modèle de texte fixe, sans IA.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Donner un contexte à un nouvel espace (Priority: P1)
@@ -121,7 +127,7 @@ en donner un et vérifier le changement.
 - **FR-004**: Le questionnaire DOIT poser ces trois questions, dans cet ordre : « Qui êtes-vous et que faites-vous ? », « Pour qui travaillez-vous ? », « Qu'est-ce qui compte le plus pour vous ? ».
 - **FR-005**: Chaque question DOIT accepter une réponse libre et proposer des exemples sélectionnables, comme « Une famille », « Une entreprise de montage vidéo » ou « Un secrétariat » pour la première.
 - **FR-006**: Les trois réponses sont obligatoires pour créer un contexte, avec 500 caractères au maximum chacune.
-- **FR-007**: Le système DOIT produire à partir des réponses un texte d'instructions en français. [NEEDS CLARIFICATION: ce texte est-il assemblé selon un modèle fixe (proposé) ou rédigé par une IA, ce qui suppose un fournisseur, un coût et l'envoi des réponses à ce fournisseur ?]
+- **FR-007**: Le système DOIT produire un texte d'instructions en français en plaçant les réponses, telles quelles, dans un modèle fixe. Aucune IA n'est utilisée et les réponses ne quittent pas l'application.
 - **FR-008**: La personne DOIT pouvoir modifier librement ce texte avant de le valider, dans la limite de 4 000 caractères.
 - **FR-009**: Le système DOIT conserver les réponses et le texte validé. Le texte validé est le seul contexte qui s'applique.
 - **FR-010**: Un texte corrigé à la main NE DOIT PAS être remplacé sans l'accord de la personne.
@@ -157,7 +163,7 @@ en donner un et vérifier le changement.
 ### Measurable Outcomes
 
 - **SC-001**: Une personne qui découvre l'écran crée un espace avec son contexte en moins de 3 minutes.
-- **SC-002**: Le texte d'instructions reprend les trois réponses dans 100 % des cas et s'affiche en moins de 10 secondes.
+- **SC-002**: Le texte d'instructions reprend les trois réponses dans 100 % des cas et s'affiche en moins d'une seconde.
 - **SC-003**: Le texte validé est retrouvé à l'identique à chaque réouverture.
 - **SC-004**: Un espace peut être créé sans choisir soi-même d'icône, de couleur ni de description.
 - **SC-005**: Aucun espace existant n'est perdu ou modifié par l'arrivée de la fonctionnalité.
@@ -168,7 +174,7 @@ en donner un et vérifier le changement.
 - « Passer à l'étape suivante » désigne la fin de la création : l'espace est enregistré et s'ouvre. La création d'agents fera l'objet d'une autre spécification.
 - Aucun agent n'existe encore. Cette fonctionnalité prépare et affiche le contexte dont ils hériteront.
 - Les questions sont les mêmes pour tous et ne sont pas modifiables dans l'application.
-- Les questions vouvoient la personne, comme le reste de l'application. Les instructions sont écrites à la première personne (« Je suis… », « Je travaille pour… »).
+- Les questions vouvoient la personne, comme le reste de l'application. Les instructions présentent chaque réponse sous un titre : « Qui je suis et ce que je fais », « Pour qui je travaille », « Ce qui compte le plus pour moi ». La phrase reste ainsi correcte quelle que soit la réponse.
 - L'icône et la couleur viennent d'une sélection. Envoyer sa propre image n'est pas prévu.
 - L'historique des anciennes versions d'un contexte n'est pas conservé.
 - Les longueurs maximales sont des propositions.

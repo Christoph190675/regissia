@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Deux points attendent une réponse : la rédaction du texte (FR-007) et l'héritage dans les sous-espaces (FR-014).
+- Un point attend une réponse : l'héritage dans les sous-espaces (FR-014).
