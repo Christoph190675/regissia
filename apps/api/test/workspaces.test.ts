@@ -59,7 +59,7 @@ const composed = [
   'Pour qui je travaille :\nDes mariés',
   'Ce qui compte le plus pour moi :\nRépondre vite',
 ].join('\n\n')
-const neutral = { description: '', icon: 'folder', color: 'plum' }
+const neutral = { description: '', icon: 'folder', color: 'plum', assistants: 0 }
 
 const create = (name: string, parentId: string | null = null, account = camille, organizationId?: string) =>
   request(account, 'POST', '', { name, parentId, context }, organizationId)

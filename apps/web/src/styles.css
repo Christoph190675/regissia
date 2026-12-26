@@ -195,12 +195,12 @@ h1:focus {
   background: linear-gradient(var(--plum), var(--plum-light) 62%, var(--plum-dark) 62%);
 }
 
-.agents {
+.assistants {
   display: flex;
   margin-bottom: -14px;
 }
 
-.agents img {
+.assistants img {
   width: clamp(84px, 24vw, 130px);
   height: auto;
 }
@@ -977,7 +977,7 @@ a {
   overflow-wrap: anywhere;
 }
 
-/* Sous-espaces et agents se suivent dans la même grille, avec des cartes de même taille. */
+/* Sous-espaces et assistants se suivent dans la même grille, avec des cartes de même taille. */
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
@@ -1004,11 +1004,11 @@ a {
   overflow-wrap: anywhere;
 }
 
-.agent-card {
+.assistant-card {
   background: #f8eef4;
 }
 
-.agent-card img {
+.assistant-card img {
   width: 104px;
   height: auto;
   margin-bottom: 8px;

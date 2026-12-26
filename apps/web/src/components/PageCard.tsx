@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
-import agentInvoices from '../assets/agent-factures.svg'
-import agentMail from '../assets/agent-mail.svg'
-import agentSocial from '../assets/agent-social.svg'
+import assistantInvoices from '../assets/assistant-factures.svg'
+import assistantMail from '../assets/assistant-mail.svg'
+import assistantSocial from '../assets/assistant-social.svg'
 
-const images = { mail: agentMail, invoices: agentInvoices, social: agentSocial }
+const images = { mail: assistantMail, invoices: assistantInvoices, social: assistantSocial }
 
 type PageCardProps = {
   title: string
-  agents?: (keyof typeof images)[]
+  assistants?: (keyof typeof images)[]
   /** Occupe toute la fenêtre sous l'en-tête. */
   full?: boolean
   children: ReactNode
@@ -35,14 +35,14 @@ export function usePageHeading(title: string) {
   return heading
 }
 
-export function PageCard({ title, agents = [], full = false, children }: PageCardProps) {
+export function PageCard({ title, assistants = [], full = false, children }: PageCardProps) {
   const heading = usePageHeading(title)
   return (
     <>
-      {agents.length > 0 && (
-        <div className="agents" aria-hidden="true">
-          {agents.map((agent) => (
-            <img key={agent} src={images[agent]} alt="" />
+      {assistants.length > 0 && (
+        <div className="assistants" aria-hidden="true">
+          {assistants.map((assistant) => (
+            <img key={assistant} src={images[assistant]} alt="" />
           ))}
         </div>
       )}

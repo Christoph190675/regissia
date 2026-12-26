@@ -85,6 +85,20 @@
       "when": 1798290396429,
       "tag": "0011_contexte-des-espaces",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798296961442,
+      "tag": "0012_role-assistant",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798297002490,
+      "tag": "0013_assistants",
+      "breakpoints": true
     }
   ]
 }

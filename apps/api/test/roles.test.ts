@@ -12,8 +12,8 @@ const db = createDatabase(options.pool)
 const password = 'une phrase assez longue'
 const CLAIMS = ['CREATE', 'DELETE', 'EXPORT', 'IMPORT', 'READ', 'WRITE']
 const all = (feature: string) => CLAIMS.map((claim) => `${feature}:${claim}`)
-const EVERYTHING = [...all('ACCOUNT'), ...all('AGENT'), ...all('WORKSPACE')]
-const CREATOR = ['ACCOUNT', 'ADMIN', 'AGENT', 'WORKSPACE']
+const EVERYTHING = [...all('ACCOUNT'), ...all('ASSISTANT'), ...all('WORKSPACE')]
+const CREATOR = ['ACCOUNT', 'ADMIN', 'ASSISTANT', 'WORKSPACE']
 let app: FastifyInstance
 
 let visitor = 0
@@ -55,7 +55,7 @@ const list = (cookie: string, search = '', organizationId?: string) =>
     url: `/api/accounts?search=${encodeURIComponent(search)}`,
     headers: { ...headers(cookie), ...(organizationId && { 'x-organization-id': organizationId }) },
   })
-/** « AGENT » donne le rôle avec tous ses claims, « AGENT:READ,WRITE » avec ceux-là seulement. */
+/** « ASSISTANT » donne le rôle avec tous ses claims, « ASSISTANT:READ,WRITE » avec ceux-là seulement. */
 const grant = (text: string) => {
   const [name, claims] = text.split(':')
   return { name: name!, claims: claims?.split(',') ?? (name === 'ADMIN' ? [] : CLAIMS) }
@@ -89,7 +89,7 @@ test('la personne qui crée une organisation en est ADMIN', async () => {
   expect(me.json().user.roles).toMatchObject([
     { name: 'ADMIN', label: 'Administrateur', claims: [] },
     { name: 'ACCOUNT', claims: CLAIMS },
-    { name: 'AGENT', claims: CLAIMS },
+    { name: 'ASSISTANT', claims: CLAIMS },
     { name: 'WORKSPACE', claims: CLAIMS },
   ])
   expect(me.json().user.organization).toEqual({ id: expect.any(String), name: 'Organisation camille' })
@@ -106,19 +106,19 @@ test('ADMIN distribue les claims un par un, avec effet immédiat', async () => {
   const lea = await createAccount('lea')
   await joinTeam(lea, camille)
 
-  expect((await setRoles(camille.cookie, lea.id, ['AGENT:READ,WRITE', 'ACCOUNT:READ'])).statusCode).toBe(200)
-  expect(await claimsOf(db, lea.id)).toEqual(['ACCOUNT:READ', 'AGENT:READ', 'AGENT:WRITE'])
+  expect((await setRoles(camille.cookie, lea.id, ['ASSISTANT:READ,WRITE', 'ACCOUNT:READ'])).statusCode).toBe(200)
+  expect(await claimsOf(db, lea.id)).toEqual(['ACCOUNT:READ', 'ASSISTANT:READ', 'ASSISTANT:WRITE'])
   const me = await app.inject({ url: '/api/account/me', headers: headers(lea.cookie) })
   expect(me.json().user.roles).toEqual([
     { name: 'ACCOUNT', label: 'Comptes utilisateurs', claims: ['READ'] },
-    { name: 'AGENT', label: 'Agents', claims: ['READ', 'WRITE'] },
+    { name: 'ASSISTANT', label: 'Assistants', claims: ['READ', 'WRITE'] },
   ])
   const seen = (await list(lea.cookie)).json()
   expect(seen).toMatchObject({ canInvite: false })
   expect(seen.accounts.every((row: { editable: boolean }) => !row.editable)).toBe(true)
 
   // Un rôle sans claim n'est pas gardé.
-  const wanted = [grant('WORKSPACE:DELETE'), { name: 'AGENT', claims: [] }]
+  const wanted = [grant('WORKSPACE:DELETE'), { name: 'ASSISTANT', claims: [] }]
   expect(await changeRoles(db, camille.id, lea.id, wanted)).toBe('ok')
   expect(await rolesIn(lea.id)).toEqual(['WORKSPACE'])
   expect((await list(lea.cookie)).statusCode).toBe(403)
@@ -178,7 +178,7 @@ test('SUPER_ADMIN agit partout, sans jamais être montré ni attribuable', async
   expect((await setRoles(root.cookie, lea.id, ['SUPER_ADMIN'])).statusCode).toBe(400)
   expect(await rolesIn(root.id)).toContain('SUPER_ADMIN')
   expect(await rolesIn(lea.id)).toEqual(CREATOR)
-  expect((await setRoles(root.cookie, hugo.id, ['AGENT'])).statusCode).toBe(200)
+  expect((await setRoles(root.cookie, hugo.id, ['ASSISTANT'])).statusCode).toBe(200)
 })
 
 test('seul un SUPER_ADMIN peut choisir une autre organisation', async () => {
@@ -211,14 +211,14 @@ test('une organisation garde toujours un ADMIN', async () => {
 
   // Deux ADMIN se retirent ce rôle en même temps : un seul y parvient.
   const results = await Promise.all([
-    changeRoles(db, camille.id, lea.id, [grant('AGENT')]),
-    changeRoles(db, lea.id, camille.id, [grant('AGENT')]),
+    changeRoles(db, camille.id, lea.id, [grant('ASSISTANT')]),
+    changeRoles(db, lea.id, camille.id, [grant('ASSISTANT')]),
   ])
   expect(results.sort()).toEqual(['forbidden', 'ok'])
 
   const last = (await rolesIn(camille.id)).includes('ADMIN') ? camille : lea
   expect((await setRoles(last.cookie, last.id, [])).statusCode).toBe(403)
-  const refused = await setRoles(root.cookie, last.id, ['AGENT'])
+  const refused = await setRoles(root.cookie, last.id, ['ASSISTANT'])
   expect([refused.statusCode, refused.json()]).toEqual([409, { status: 'last_admin' }])
   const remove = (cookie: string) =>
     app.inject({ method: 'POST', url: '/api/account/delete', payload: { password }, headers: headers(cookie) })
@@ -234,8 +234,8 @@ test('refuse un rôle, un compte ou un site inconnu', async () => {
   const admin = await createAccount('camille', 'SUPER_ADMIN')
   const lea = await createAccount('lea')
   expect((await setRoles(admin.cookie, lea.id, ['INCONNU'])).statusCode).toBe(400)
-  expect((await setRoles(admin.cookie, lea.id, ['AGENT:INCONNU'])).statusCode).toBe(400)
-  expect((await setRoles(admin.cookie, lea.id, ['AGENT', 'AGENT:READ'])).statusCode).toBe(400)
+  expect((await setRoles(admin.cookie, lea.id, ['ASSISTANT:INCONNU'])).statusCode).toBe(400)
+  expect((await setRoles(admin.cookie, lea.id, ['ASSISTANT', 'ASSISTANT:READ'])).statusCode).toBe(400)
   expect((await setRoles(admin.cookie, 'pas-un-id', [])).statusCode).toBe(400)
   expect((await setRoles(admin.cookie, '00000000-0000-7000-8000-000000000000', [])).statusCode).toBe(404)
   const foreign = await app.inject({
@@ -260,7 +260,7 @@ test('la recherche trouve un compte sans exposer de donnée sensible', async () 
       organization: { id: expect.any(String), name: 'Organisation lea' },
       roles: expect.arrayContaining([
         { name: 'ADMIN', claims: [] },
-        { name: 'AGENT', claims: expect.arrayContaining(CLAIMS) },
+        { name: 'ASSISTANT', claims: expect.arrayContaining(CLAIMS) },
       ]),
       editable: true,
     },
@@ -275,7 +275,7 @@ test('la commande place un seul compte confirmé dans « Regissia »', async () 
   expect(await makeSuperAdmin(db, 'lea@example.com')).toBe('not_found')
   expect(await makeSuperAdmin(db, ' Camille@example.com ')).toBe('ok')
   expect(await makeSuperAdmin(db, 'camille@example.com')).toBe('ok')
-  expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'ADMIN', 'AGENT', 'SUPER_ADMIN', 'WORKSPACE'])
+  expect(await rolesIn(camille.id)).toEqual(['ACCOUNT', 'ADMIN', 'ASSISTANT', 'SUPER_ADMIN', 'WORKSPACE'])
   expect((await db.select().from(schema.organization)).map(({ name }) => name).sort()).toEqual(['Fleurs', 'Regissia'])
 
   const hugo = await createAccount('hugo')

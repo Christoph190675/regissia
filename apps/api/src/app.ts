@@ -4,12 +4,20 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import { registerAccountRoutes } from './accounts.ts'
 import { createAuth } from './auth.ts'
+import { registerAssistantRoutes } from './assistant-routes.ts'
 import type { Config } from './config.ts'
+import { registerConnectorRoutes } from './connector-routes.ts'
 import { createDatabase } from './database.ts'
 import { registerInvitationRoutes } from './invitation-routes.ts'
 import { loggerOptions, type LogStream } from './logger.ts'
 import type { SendEmail } from './mailer.ts'
+import { createProviders } from './providers/index.ts'
+import { translate } from './providers/provider.ts'
 import { createAuthorize, registerRoleRoutes } from './role-routes.ts'
+import { registerRunRoutes } from './run-routes.ts'
+import { createRunner } from './runs.ts'
+import { createSecretBox } from './secret-box.ts'
+import { createUploader } from './uploads.ts'
 import { registerWorkspaceRoutes } from './workspace-routes.ts'
 
 export type AppOptions = {
@@ -32,7 +40,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     logger: logger ? loggerOptions(logger === true ? undefined : logger) : false,
     // Les formulaires tiennent largement dans cette taille.
     bodyLimit: 32 * 1_024,
-    requestTimeout: 30_000,
+    // Assez long pour joindre des fichiers avec une connexion lente.
+    requestTimeout: 120_000,
     // Sans serveur intermédiaire déclaré, X-Forwarded-For est ignoré car falsifiable.
     trustProxy: (_address, hop) => hop < config.trustedProxies,
   })
@@ -47,6 +56,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // À déclarer avant les routes : un groupe de routes garde celui qui existe à sa création.
   app.setErrorHandler<Error & { statusCode?: number }>((error, request, reply) => {
     const statusCode = error.statusCode ?? 500
+    if (statusCode === 413) return reply.code(413).send({ status: 'too_large' })
     if (statusCode < 500) return reply.code(statusCode).send({ status: 'invalid_request' })
 
     // Le détail reste dans le journal du serveur, jamais dans la réponse.
@@ -82,6 +92,21 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   })
 
   const db = createDatabase(pool)
+  const logFailure = (error: unknown) => {
+    // Une erreur inconnue peut citer une clé : seules les erreurs traduites sont décrites.
+    const { failure, detail } = translate(error)
+    app.log.warn({ failure, ...detail }, 'échec d’un appel à une IA')
+  }
+  const tools = {
+    db,
+    secretBox: createSecretBox(config.connectorSecret),
+    openProvider: createProviders(config.aiTestUrl, logFailure),
+    logFailure,
+  }
+  const runner = createRunner(tools, app.log)
+  app.addHook('onReady', () => runner.markInterrupted())
+  app.addHook('onClose', () => runner.stopAll())
+
   await app.register(async (scope) => {
     const accountTools = registerAccountRoutes(scope, {
       auth: createAuth({ db, config, sendEmail: options.sendEmail, log: app.log }),
@@ -93,7 +118,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     })
     const authorize = createAuthorize(db, accountTools.currentUser)
     registerRoleRoutes(scope, { db, authorize })
-    registerWorkspaceRoutes(scope, { db, authorize })
+    registerWorkspaceRoutes(scope, { db, authorize, afterDelete: runner.stopDeleted })
+    registerAssistantRoutes(scope, { db, authorize, afterDelete: runner.stopDeleted })
+    registerConnectorRoutes(scope, { tools, authorize })
+    registerRunRoutes(scope, { db, authorize, runner, upload: createUploader(tools) })
     registerInvitationRoutes(scope, { db, config, authorize, ...accountTools })
   })
 

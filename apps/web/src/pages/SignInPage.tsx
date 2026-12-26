@@ -49,7 +49,7 @@ export function SignInPage() {
   }
 
   return (
-    <PageCard title="Se connecter" agents={['mail', 'invoices', 'social']}>
+    <PageCard title="Se connecter" assistants={['mail', 'invoices', 'social']}>
       <SubmitForm submitLabel="Se connecter" sendingLabel="Connexion en cours…" onSubmit={submit}>
         <Field label="E-mail" name="email" type="email" autoComplete="username" maxLength={254} />
         <PasswordField autoComplete="current-password" />

@@ -11,6 +11,7 @@ const complete = {
   POSTGRES_DB: 'regissia',
   APP_URL: 'https://app.example.com/',
   AUTH_SECRET: 'une-cle-aleatoire-suffisamment-longue',
+  CONNECTOR_SECRET: 'une-autre-cle-aleatoire-assez-longue',
   SMTP_URL: 'smtps://envoi.example.com',
   MAIL_FROM: 'Regissia <bonjour@example.com>',
   TRUSTED_PROXIES: '1',
@@ -40,6 +41,13 @@ test.each(Object.keys(complete).filter((name) => name !== 'NODE_ENV'))(
 test('refuse une adresse non chiffrée en production, et une clé trop courte', () => {
   expect(() => readConfig({ ...complete, APP_URL: 'http://app.example.com' })).toThrow('APP_URL')
   expect(() => readConfig({ ...complete, AUTH_SECRET: 'courte' })).toThrow('AUTH_SECRET')
+  expect(() => readConfig({ ...complete, CONNECTOR_SECRET: 'courte' })).toThrow('CONNECTOR_SECRET')
+})
+
+test('refuse la fausse IA des tests en production', () => {
+  const AI_TEST_URL = 'http://127.0.0.1:4010'
+  expect(() => readConfig({ ...complete, AI_TEST_URL })).toThrow('AI_TEST_URL')
+  expect(readConfig({ ...complete, NODE_ENV: 'development', AI_TEST_URL }).aiTestUrl).toBe(AI_TEST_URL)
 })
 
 test('refuse un port invalide', () => {

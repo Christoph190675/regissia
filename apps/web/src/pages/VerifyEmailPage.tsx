@@ -29,14 +29,14 @@ function CheckLink({ token }: { token: string }) {
 
   if (state === 'checking') {
     return (
-      <PageCard title="Vérification du lien" agents={['mail']}>
+      <PageCard title="Vérification du lien" assistants={['mail']}>
         <p role="status">Un instant…</p>
       </PageCard>
     )
   }
   if (state === 'confirmed') {
     return (
-      <PageCard title="Votre adresse est confirmée" agents={['mail', 'invoices', 'social']}>
+      <PageCard title="Votre adresse est confirmée" assistants={['mail', 'invoices', 'social']}>
         <p role="status">Votre compte est prêt. Il ne reste qu’à vous connecter.</p>
         <Link to="/connexion" className="button">
           Se connecter
@@ -46,14 +46,14 @@ function CheckLink({ token }: { token: string }) {
   }
   if (state === 'invalid') {
     return (
-      <PageCard title="Ce lien n’est plus valable" agents={['mail']}>
+      <PageCard title="Ce lien n’est plus valable" assistants={['mail']}>
         <p role="alert">Il a expiré ou a été remplacé par un lien plus récent. Demandez-en un nouveau.</p>
         <ResendForm />
       </PageCard>
     )
   }
   return (
-    <PageCard title="Vérification impossible" agents={['mail']}>
+    <PageCard title="Vérification impossible" assistants={['mail']}>
       <p role="alert">
         {state === 'too_many_requests'
           ? 'Trop de demandes en peu de temps. Rouvrez le lien dans une minute.'
@@ -68,7 +68,7 @@ function CheckInbox() {
   const { email, sent } = (state ?? {}) as { email?: string; sent?: boolean }
 
   return (
-    <PageCard title="Vérifiez vos e-mails" agents={['mail']}>
+    <PageCard title="Vérifiez vos e-mails" assistants={['mail']}>
       {sent ? (
         <p>
           Un message vient de partir vers <strong className="address">{email}</strong>. Ouvrez-le et cliquez

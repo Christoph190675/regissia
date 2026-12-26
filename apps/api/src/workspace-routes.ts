@@ -94,7 +94,7 @@ const answer = (reply: FastifyReply, status: WorkspaceResult) => reply.code(code
 /** Espaces de travail, partagés par toute l'organisation. Chaque action demande son propre claim. */
 export function registerWorkspaceRoutes(
   app: FastifyInstance,
-  { db, authorize }: { db: Database; authorize: Authorize },
+  { db, authorize, afterDelete }: { db: Database; authorize: Authorize; afterDelete: () => Promise<void> },
 ) {
   app.get('/api/workspaces', async (request, reply) => {
     const actor = await authorize(request, reply, 'WORKSPACE:READ')
@@ -160,7 +160,9 @@ export function registerWorkspaceRoutes(
       const actor = await authorize(request, reply, 'WORKSPACE:DELETE')
       if (!actor) return reply
       const { withChildren } = request.query
-      return answer(reply, await deleteWorkspace(db, actor.organization.id, request.params.id, withChildren))
+      const status = await deleteWorkspace(db, actor.organization.id, request.params.id, withChildren)
+      if (status === 'ok') await afterDelete()
+      return answer(reply, status)
     },
   )
 }

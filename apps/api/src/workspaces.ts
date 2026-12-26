@@ -1,7 +1,7 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, count, eq, inArray } from 'drizzle-orm'
 import { cleanAnswers, cleanText, compose, inheritedFrom, type Answers } from './context.ts'
 import type { Database } from './database.ts'
-import { organization, workspace } from './schema.ts'
+import { assistant, organization, workspace } from './schema.ts'
 
 /** Niveaux de dossiers, racine comprise. */
 export const MAX_DEPTH = 10
@@ -22,7 +22,7 @@ export type Appearance = { description: string; icon: string; color: string }
 /** `instructions` : texte corrigé à la main, ou rien pour garder le texte composé. */
 export type ContextInput = { answers: Answers; instructions: string | null }
 
-type Node = { id: string; parentId: string | null }
+type Node = { id: string; parentId: string | null; assistants: number }
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 export async function listWorkspaces(db: Pick<Database, 'select'>, organizationId: string) {
@@ -34,12 +34,16 @@ export async function listWorkspaces(db: Pick<Database, 'select'>, organizationI
       description: workspace.description,
       icon: workspace.icon,
       color: workspace.color,
+      /** Nombre d'assistants, sans ceux des sous-espaces : la suppression l'annonce. */
+      assistants: count(assistant.id),
     })
     .from(workspace)
+    .leftJoin(assistant, eq(assistant.workspaceId, workspace.id))
     .where(eq(workspace.organizationId, organizationId))
+    .groupBy(workspace.id)
 }
 
-/** Contexte que recevront les agents de cet espace, et d'où viennent ses réponses. */
+/** Contexte que recevront les assistants de cet espace, et d'où viennent ses réponses. */
 export async function readContext(db: Database, organizationId: string, id: string) {
   const tree = await listWorkspaces(db, organizationId)
   if (!tree.some((node) => node.id === id)) return undefined
@@ -129,7 +133,7 @@ export async function updateWorkspace(
   })
 }
 
-/** Supprime un dossier. S'il en contient d'autres, il faut le demander explicitement. */
+/** Supprime un dossier. S'il contient des dossiers ou des assistants, il faut le demander explicitement. */
 export async function deleteWorkspace(
   db: Database,
   organizationId: string,
@@ -137,8 +141,10 @@ export async function deleteWorkspace(
   withChildren: boolean,
 ): Promise<WorkspaceResult> {
   return changeTree(db, organizationId, async (tx, tree) => {
-    if (!tree.some((node) => node.id === id)) return 'not_found'
-    if (!withChildren && tree.some((node) => node.parentId === id)) return 'not_empty'
+    const current = tree.find((node) => node.id === id)
+    if (!current) return 'not_found'
+    const empty = current.assistants === 0 && !tree.some((node) => node.parentId === id)
+    if (!withChildren && !empty) return 'not_empty'
     await tx.delete(workspace).where(and(eq(workspace.organizationId, organizationId), eq(workspace.id, id)))
     return 'ok'
   })

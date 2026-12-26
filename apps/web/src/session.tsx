@@ -111,7 +111,7 @@ function Waiting({ unavailable }: { unavailable: boolean }) {
     )
   }
   return (
-    <PageCard title="Service indisponible" agents={['mail']}>
+    <PageCard title="Service indisponible" assistants={['mail']}>
       <p role="alert">{UNAVAILABLE}</p>
       <button type="button" className="button" onClick={() => void reload()}>
         Réessayer

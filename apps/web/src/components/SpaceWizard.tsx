@@ -126,7 +126,7 @@ export function SpaceWizard(props: SpaceWizardProps) {
 
       {step === 'questions' && (
         <SubmitForm submitLabel="Continuer" sendingLabel="Un instant…" onSubmit={leaveQuestions}>
-          <p>Vos réponses donnent le contexte de cet espace. Chaque agent créé ici en héritera.</p>
+          <p>Vos réponses donnent le contexte de cet espace. Chaque assistant créé ici en héritera.</p>
           {questions.map(({ name, label, hint, examples }, index) => (
             <div key={name} className="field">
               <TextArea
@@ -171,7 +171,7 @@ export function SpaceWizard(props: SpaceWizardProps) {
             </p>
           )}
           <TextArea
-            label="Instructions pour vos agents"
+            label="Instructions pour vos assistants"
             hint={`Relisez et corrigez si besoin, en ${MAX_INSTRUCTIONS.toLocaleString('fr')} caractères au maximum. Vos corrections ne valent que pour cet espace : ses sous-espaces héritent de vos réponses.`}
             rows={12}
             value={corrected?.text ?? generated}

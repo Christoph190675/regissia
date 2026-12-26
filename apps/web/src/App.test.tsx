@@ -31,7 +31,7 @@ beforeEach(() => {
   calls = []
   reply = { code: 200, status: 'ok' }
   signedIn = false
-  claims = ['AGENT:READ']
+  claims = ['ASSISTANT:READ']
   roles = []
   organizations = undefined
   workspaces = [
@@ -81,7 +81,7 @@ const listing = {
   invitations: [{ id: '9', email: 'hugo@example.com', expiresAt: '2027-01-05T12:00:00Z' }],
   roles: [
     { name: 'ADMIN', label: 'Administrateur', claims: [] },
-    { name: 'AGENT', label: 'Agents', claims: ['CREATE', 'READ'] },
+    { name: 'ASSISTANT', label: 'Assistants', claims: ['CREATE', 'READ'] },
     { name: 'WORKSPACE', label: 'Espaces de travail', claims: ['CREATE', 'READ'] },
   ],
   accounts: [
@@ -90,7 +90,7 @@ const listing = {
       name: 'Léa',
       email: 'lea@example.com',
       organization: { id: 'org-1', name: 'Fleurs' },
-      roles: [{ name: 'AGENT', claims: ['CREATE', 'READ'] }],
+      roles: [{ name: 'ASSISTANT', claims: ['CREATE', 'READ'] }],
       editable: true,
     },
   ],
@@ -300,8 +300,8 @@ test('un ADMIN choisit les claims un par un pour chaque rôle', async () => {
   claims = ['ACCOUNT:READ']
   open('/')
   fireEvent.click(await screen.findByRole('link', { name: 'Comptes' }))
-  const agents = within(await screen.findByRole('group', { name: 'Agents', hidden: true }))
-  fireEvent.click(agents.getByLabelText('Créer'))
+  const assistants = within(await screen.findByRole('group', { name: 'Assistants', hidden: true }))
+  fireEvent.click(assistants.getByLabelText('Créer'))
   fireEvent.click(screen.getByLabelText('Tout cocher : Espaces de travail'))
   fireEvent.click(screen.getByText('Enregistrer les droits'))
   expect(await screen.findByText('Les droits sont enregistrés.')).toBeDefined()
@@ -311,7 +311,7 @@ test('un ADMIN choisit les claims un par un pour chaque rôle', async () => {
   expect(screen.queryByLabelText('Consulter')).toBeNull()
   fireEvent.click(screen.getByText('Enregistrer les droits'))
   const roles = [
-    { name: 'AGENT', claims: ['READ'] },
+    { name: 'ASSISTANT', claims: ['READ'] },
     { name: 'WORKSPACE', claims: ['CREATE', 'READ'] },
   ]
   await waitFor(() =>
@@ -380,11 +380,11 @@ test('« Mon compte » montre les droits en lecture seule', async () => {
   signedIn = true
   roles = [
     { name: 'ADMIN', label: 'Administrateur', claims: [] },
-    { name: 'AGENT', label: 'Agents', claims: ['CREATE', 'READ'] },
+    { name: 'ASSISTANT', label: 'Assistants', claims: ['CREATE', 'READ'] },
   ]
   open('/compte')
   expect(await screen.findByText('Tous les droits dans votre organisation')).toBeDefined()
-  expect(screen.getByText('Agents').nextSibling?.textContent).toBe('Consulter, Créer')
+  expect(screen.getByText('Assistants').nextSibling?.textContent).toBe('Consulter, Créer')
   expect(screen.queryByRole('checkbox')).toBeNull()
 })
 
@@ -428,7 +428,7 @@ test.each([
   ['WORKSPACE:CREATE', ['Créer un espace enfant']],
   ['WORKSPACE:WRITE', ['Modifier', 'Modifier le contexte']],
   ['WORKSPACE:DELETE', ['Supprimer']],
-  ['AGENT:CREATE', ['Créer un agent Bientôt']],
+  ['ASSISTANT:CREATE', ['Créer un assistant Bientôt']],
 ])('le claim %s ne montre que ses actions', async (claim, expected) => {
   signedIn = true
   claims = ['WORKSPACE:READ', claim]
@@ -447,7 +447,7 @@ const choose = (space: string, action: string) => {
   fireEvent.click(within(screen.getByRole('group', { name: `Actions sur ${space}` })).getByRole('button', { name: action }))
 }
 const currentStep = () => document.querySelector('.steps [aria-current="step"]')?.textContent
-const INSTRUCTIONS = 'Instructions pour vos agents'
+const INSTRUCTIONS = 'Instructions pour vos assistants'
 
 async function openSpaces() {
   signedIn = true
@@ -783,19 +783,19 @@ test('changer d’organisation change les espaces, et le choix s’efface à la 
   expect(sessionStorage).toHaveLength(0)
 })
 
-test('les zones des agents n’apparaissent qu’avec le droit de les consulter', async () => {
+test('les zones des assistants n’apparaissent qu’avec le droit de les consulter', async () => {
   signedIn = true
-  claims = ['WORKSPACE:READ', 'AGENT:READ']
+  claims = ['WORKSPACE:READ', 'ASSISTANT:READ']
   open('/espaces')
   expect(await screen.findByRole('heading', { name: 'À valider' })).toBeDefined()
-  expect(screen.getByText('Aucun agent en scène')).toBeDefined()
+  expect(screen.getByText('Aucun assistant en scène')).toBeDefined()
   expect(screen.getByRole('heading', { name: 'Aujourd’hui' })).toBeDefined()
   cleanup()
 
   claims = ['WORKSPACE:READ']
   open('/espaces')
   expect(await screen.findByRole('link', { name: /^Dupont ?Aucun sous-espace/ })).toBeDefined()
-  expect(screen.queryByText(/agent|À valider|Aujourd’hui/)).toBeNull()
+  expect(screen.queryByText(/assistant|À valider|Aujourd’hui/)).toBeNull()
 })
 
 test('l’en-tête montre la section en cours et le prénom', async () => {

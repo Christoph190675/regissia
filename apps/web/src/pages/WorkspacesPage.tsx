@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ask, failureText, send, UNAVAILABLE, type ApiResult } from '../api.ts'
 import { proposeAppearance, SpaceIcon, toneOf } from '../appearance.tsx'
-import agentMail from '../assets/agent-mail.svg'
+import assistantMail from '../assets/assistant-mail.svg'
 import { ContextPanel } from '../components/ContextPanel.tsx'
 import { checkIdentity, IdentityFields, NAME_TAKEN, type Identity, type IdentityErrors } from '../components/IdentityFields.tsx'
 import { usePageHeading } from '../components/PageCard.tsx'
@@ -91,7 +91,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   // Sans choix, ou si l'espace demandé n'existe plus, le premier est affiché.
   const path = found.length > 0 ? found : tree.slice(0, 1)
   const selected = path.at(-1)
-  const seesAgents = claims.includes('AGENT:READ')
+  const seesAssistants = claims.includes('ASSISTANT:READ')
   const { context, failed } = useSpaceContext(selected?.id, workspaces, load)
 
   // Le formulaire disparaît une fois l'action faite : le clavier reprend là où elle a commencé.
@@ -321,7 +321,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   )
 
   return (
-    <Board side={side} aside={selected && seesAgents && <ToValidate />}>
+    <Board side={side} aside={selected && seesAssistants && <ToValidate />}>
       <div role="status">
         {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
       </div>
@@ -343,7 +343,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
               <SpaceIcon icon={selected.icon} color={selected.color} />
               <span>{selected.name}</span>
             </h2>
-            {seesAgents && <span className="on-stage">Aucun agent en scène</span>}
+            {seesAssistants && <span className="on-stage">Aucun assistant en scène</span>}
           </div>
           {selected.description && <p className="space-description">{selected.description}</p>}
         </>
@@ -369,7 +369,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
           <h2>Aucun espace de travail</h2>
           <p>
             {claims.includes('WORKSPACE:CREATE')
-              ? 'Ajoutez le premier pour y ranger vos projets et vos agents.'
+              ? 'Ajoutez le premier pour y ranger vos projets et vos assistants.'
               : 'Les espaces de votre organisation apparaîtront ici.'}
           </p>
         </>
@@ -391,7 +391,7 @@ function ActionMenu({ space, onChoose }: ActionMenuProps) {
     if (open) items.current?.querySelector('button')?.focus()
   }, [open])
 
-  const useful = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE', 'WORKSPACE:DELETE', 'AGENT:CREATE']
+  const useful = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE', 'WORKSPACE:DELETE', 'ASSISTANT:CREATE']
   if (!useful.some((claim) => claims.includes(claim))) return null
 
   const item = (claim: string, action: Action, label: string) =>
@@ -436,9 +436,9 @@ function ActionMenu({ space, onChoose }: ActionMenuProps) {
       {open && (
         <div ref={items} className="action-items" role="group" aria-label={`Actions sur ${space.name}`}>
           {item('WORKSPACE:CREATE', 'create', 'Créer un espace enfant')}
-          {claims.includes('AGENT:CREATE') && (
+          {claims.includes('ASSISTANT:CREATE') && (
             <button type="button" aria-disabled="true">
-              Créer un agent <span className="soon">Bientôt</span>
+              Créer un assistant <span className="soon">Bientôt</span>
             </button>
           )}
           {item('WORKSPACE:WRITE', 'edit', 'Modifier')}
@@ -453,15 +453,15 @@ function ActionMenu({ space, onChoose }: ActionMenuProps) {
 type ContentProps = { space: Space; linkTo: (space: Space) => { to: string; onClick: () => void } }
 
 /**
- * Sous-espaces et agents partagent la même grille : un dossier pour un espace,
- * un personnage pour un agent. Les agents n'existent pas encore :
+ * Sous-espaces et assistants partassistant la même grille : un dossier pour un espace,
+ * un personnage pour un assistant. Les assistants n'existent pas encore :
  * leurs zones disent ce qui y apparaîtra, sans donnée inventée.
  */
 function Content({ space, linkTo }: ContentProps) {
-  const seesAgents = useUser().claims.includes('AGENT:READ')
+  const seesAssistants = useUser().claims.includes('ASSISTANT:READ')
   return (
     <>
-      {!seesAgents && space.children.length === 0 && <p className="empty">Aucun sous-espace pour l’instant.</p>}
+      {!seesAssistants && space.children.length === 0 && <p className="empty">Aucun sous-espace pour l’instant.</p>}
       <ul className="cards">
         {space.children.map((child) => {
           const inside = countInside(child)
@@ -479,18 +479,18 @@ function Content({ space, linkTo }: ContentProps) {
             </li>
           )
         })}
-        {seesAgents && (
-          <li className="card-item agent-card">
-            <img src={agentMail} alt="" />
-            <strong>Votre premier agent</strong>
-            <span>Il s’installera ici. La création d’agents arrive bientôt.</span>
+        {seesAssistants && (
+          <li className="card-item assistant-card">
+            <img src={assistantMail} alt="" />
+            <strong>Votre premier assistant</strong>
+            <span>Il s’installera ici. La création d’assistants arrive bientôt.</span>
           </li>
         )}
       </ul>
-      {seesAgents && (
+      {seesAssistants && (
         <>
           <h3>Aujourd’hui</h3>
-          <p className="today">Rien pour l’instant. Vous verrez ici ce que font vos agents, heure par heure.</p>
+          <p className="today">Rien pour l’instant. Vous verrez ici ce que font vos assistants, heure par heure.</p>
         </>
       )}
     </>
@@ -501,7 +501,7 @@ function ToValidate() {
   return (
     <section className="board-aside" aria-labelledby="a-valider">
       <h2 id="a-valider">À valider</h2>
-      <p>Rien à valider. Quand un agent aura besoin de votre accord, sa demande s’affichera ici.</p>
+      <p>Rien à valider. Quand un assistant aura besoin de votre accord, sa demande s’affichera ici.</p>
     </section>
   )
 }

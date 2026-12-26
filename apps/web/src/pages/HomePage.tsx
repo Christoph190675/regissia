@@ -5,7 +5,7 @@ export function HomePage() {
   const user = useUser()
   if (user.claims.length === 0) {
     return (
-      <PageCard title={`Bonjour ${user.name}`} agents={['mail']}>
+      <PageCard title={`Bonjour ${user.name}`} assistants={['mail']}>
         <p>
           Votre compte est actif dans l’organisation <strong>{user.organization.name}</strong>. Un
           administrateur doit encore vous donner vos droits.
@@ -15,8 +15,8 @@ export function HomePage() {
     )
   }
   return (
-    <PageCard title={`Bonjour ${user.name}`} agents={['mail', 'invoices', 'social']}>
-      <p>Votre scène est prête. Vous pourrez bientôt y créer votre premier agent.</p>
+    <PageCard title={`Bonjour ${user.name}`} assistants={['mail', 'invoices', 'social']}>
+      <p>Votre scène est prête. Vous pourrez bientôt y créer votre premier assistant.</p>
     </PageCard>
   )
 }

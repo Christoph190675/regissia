@@ -6,7 +6,7 @@ import { recordEvent } from './security-event.ts'
 
 // Les rôles, leurs claims et leur attribution sont en base. Le code ne connaît
 // que les droits qu'il vérifie, écrits « FONCTIONNALITÉ:CLAIM ».
-export type Feature = 'WORKSPACE' | 'AGENT' | 'ACCOUNT'
+export type Feature = 'WORKSPACE' | 'ASSISTANT' | 'ACCOUNT'
 export type Claim = 'READ' | 'WRITE' | 'CREATE' | 'DELETE' | 'EXPORT' | 'IMPORT'
 export type Permission = `${Feature}:${Claim}`
 
