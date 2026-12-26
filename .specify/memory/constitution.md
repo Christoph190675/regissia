@@ -1,7 +1,7 @@
 # Constitution de Regissia
 
 Regissia permet à des particuliers, des auto-entrepreneurs et de petites entreprises de créer,
-configurer et piloter des agents IA en répondant à des questions. Ce document fixe les règles que
+configurer et lancer des assistants IA en répondant à des questions. Ce document fixe les règles que
 chaque spécification, chaque plan et chaque ligne de code doivent respecter.
 
 ## Principes
@@ -101,4 +101,4 @@ repères tels que `FR-001` restent en anglais, car ses commandes s'appuient dess
 - Chaque plan vérifie sa conformité dans sa section « Constitution Check », et chaque pull request
   avant sa fusion.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-26
+**Version**: 1.0.1 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-26

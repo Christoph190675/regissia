@@ -1,0 +1,430 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from './App.tsx'
+import { missionQuestions, type Assistant, type ConnectorChoice } from './assistants.ts'
+import type { Run } from './components/RunPanel.tsx'
+
+type Answer = { code?: number; body: object }
+let calls: { method: string; url: string; body: unknown }[]
+/** Réponse à une demande qui change quelque chose, par « MÉTHODE adresse ». */
+let replies: Record<string, Answer | (() => Answer)>
+let claims: string[]
+let roles: { name: string; label: string; claims: string[] }[]
+let connectors: (ConnectorChoice & object)[]
+let assistant: Assistant
+let cards: object[]
+let runs: Run[]
+let recent: object[]
+let space: { id: string; parentId: null; name: string; assistants: number }
+
+const all = ['READ', 'CREATE', 'WRITE', 'DELETE', 'EXPORT'].map((claim) => `ASSISTANT:${claim}`)
+const answers = { when: 'Au besoin', task: 'Un devis', result: 'Juste', sources: 'Le web', storage: 'Ici', delivery: 'Un PDF' }
+const claude: ConnectorChoice = { id: 'c1', name: 'Boutique', provider: 'anthropic', modelLabel: 'Claude Essai', status: 'connected' }
+const managed = { ...claude, model: 'claude-essai', keyHint: '1234', checkedAt: '2026-12-26T10:00:00Z', assistants: 2 }
+const run: Run = {
+  id: 'r1',
+  author: 'Camille',
+  mine: true,
+  connectorName: 'Boutique',
+  provider: 'anthropic',
+  modelLabel: 'Claude Essai',
+  request: 'Un devis pour Léa',
+  status: 'done',
+  failure: null,
+  answer: 'Voici le devis.',
+  filesSkipped: 0,
+  createdAt: '2026-12-26T10:00:00Z',
+  finishedAt: '2026-12-26T10:01:00Z',
+  files: [
+    { id: 'f1', kind: 'input', name: 'prix.txt', size: 12 },
+    { id: 'f2', kind: 'output', name: 'devis.pdf', size: 2_048 },
+  ],
+}
+
+beforeEach(() => {
+  calls = []
+  replies = {}
+  claims = ['WORKSPACE:READ', ...all]
+  roles = []
+  connectors = [claude]
+  assistant = {
+    id: 'a1',
+    name: 'Devis',
+    description: 'Prépare les devis',
+    workspace: { id: 'w1', name: 'Clients' },
+    context: { text: 'Une fleuriste', complete: true },
+    answers,
+    mission: 'Mission composée',
+    correctedFrom: null,
+    connector: claude,
+    upload: { state: 'up_to_date', uploadedAt: '2026-12-26T09:00:00Z' },
+  }
+  cards = []
+  runs = []
+  recent = []
+  space = { id: 'w1', parentId: null, name: 'Clients', assistants: 0 }
+  sessionStorage.clear()
+  vi.stubGlobal('scrollTo', () => {})
+  URL.createObjectURL = () => 'blob:essai'
+  URL.revokeObjectURL = () => {}
+  HTMLAnchorElement.prototype.click = vi.fn()
+  const organization = { id: 'org-1', name: 'Fleurs' }
+  const reads: [RegExp, () => object][] = [
+    [/^\/api\/account\/me$/, () => ({ user: { name: 'Camille', email: 'camille@example.com', organization, roles, claims } })],
+    [/^\/api\/workspaces$/, () => ({ organization, workspaces: [{ ...space, description: '', icon: 'folder', color: 'plum' }] })],
+    [/context$/, () => ({ context: { answers: {}, inherited: { identity: [], audience: [], priority: [] }, instructions: 'Une fleuriste', correctedFrom: null, outdated: false, complete: true } })],
+    [/workspaces\/w1\/assistants$/, () => ({ assistants: cards })],
+    [/workspaces\/w1\/runs\?since=/, () => ({ runs: recent })],
+    [/assistants\/a1$/, () => ({ organization, assistant })],
+    [/assistants\/a1\/runs$/, () => ({ runs })],
+    [/connectors\/choices$/, () => ({ connectors })],
+    [/connectors$/, () => ({ organization, connectors })],
+    [/\/(skill|files\/f\d)$/, () => ({})],
+  ]
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET'
+    const read = method === 'GET' && !replies[`GET ${url}`] && reads.find(([pattern]) => pattern.test(url))
+    if (read) return Response.json({ status: 'ok', ...read[1]() })
+    const body = init.body instanceof FormData ? [...init.body] : init.body && JSON.parse(String(init.body))
+    calls.push({ method, url, body })
+    const reply = replies[`${method} ${url}`]
+    const { code = 200, body: answer } = (typeof reply === 'function' ? reply() : reply) ?? { body: { status: 'ok' } }
+    return Response.json(answer, { status: code })
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+const open = (path: string) =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  )
+const openAssistant = async () => {
+  open('/espaces/w1/assistants/a1')
+  await screen.findByRole('heading', { level: 1, name: 'Devis' })
+}
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const refusal = (code: number, status: string): Answer => ({ code, body: { status } })
+const MISSION = 'Mission de l’assistant'
+
+test('créer un assistant : identité, six questions, mission corrigée, puis sa page', async () => {
+  replies['POST /api/assistants/mission'] = { body: { status: 'ok', mission: 'Mission composée' } }
+  replies['POST /api/workspaces/w1/assistants'] = { body: { status: 'ok', id: 'a1' } }
+  open('/espaces/w1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Créer un assistant' }))
+  await screen.findByRole('option', { name: 'Boutique (Claude, Claude Essai)' })
+  expect(screen.getByText('Contexte reçu de « Clients »')).toBeDefined()
+  click('Continuer')
+  expect(await screen.findByText('Donnez un nom à l’assistant.')).toBeDefined()
+  type('Nom de l’assistant', ' Devis ')
+  type('Description', 'x'.repeat(201))
+  click('Continuer')
+  expect(await screen.findByText('201 caractères, pour 200 au maximum.')).toBeDefined()
+  type('Description', 'Prépare les devis')
+  type('Connecteur (facultatif)', 'c1')
+  click('Continuer')
+
+  await screen.findByLabelText(missionQuestions[0]!.label)
+  expect(screen.getAllByRole('textbox').map((field) => (field as HTMLTextAreaElement).labels![0]!.textContent)).toEqual([
+    'Quand faut-il l’utiliser ?',
+    'Que doit-il faire ?',
+    'Quel résultat attendez-vous, et comment choisir le bon ?',
+    'Où doit-il chercher les informations ?',
+    'Où doit-il ranger les résultats ?',
+    'Qu’obtenez-vous à la fin ?',
+  ])
+  for (const { name, label } of missionQuestions.slice(1)) type(label, answers[name])
+  click('Continuer')
+  // Seule la question oubliée est signalée, le reste est conservé.
+  expect(await screen.findAllByText('Répondez à cette question pour continuer.')).toHaveLength(1)
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Que doit-il faire ?').value).toBe('Un devis')
+  click('Chaque lundi matin')
+  click('Continuer')
+
+  await screen.findByLabelText(MISSION)
+  type(MISSION, 'Ma mission')
+  click('Créer l’assistant')
+  expect(await screen.findByText('L’assistant « Devis » est créé.')).toBeDefined()
+  const input = { name: 'Devis', description: 'Prépare les devis', connectorId: 'c1', mission: 'Ma mission' }
+  expect(calls.at(-1)).toEqual({
+    method: 'POST',
+    url: '/api/workspaces/w1/assistants',
+    body: { ...input, answers: { ...answers, when: 'Chaque lundi matin' } },
+  })
+})
+
+test('annuler ne crée rien, et sans connecteur la création reste possible', async () => {
+  connectors = []
+  open('/espaces/w1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Créer un assistant' }))
+  expect(await screen.findByText(/Un administrateur peut en ajouter un/)).toBeDefined()
+  type('Nom de l’assistant', 'Devis')
+  click('Annuler')
+  expect(screen.queryByLabelText('Nom de l’assistant')).toBeNull()
+  expect(calls).toEqual([])
+})
+
+test('un nom déjà pris ramène à la première étape', async () => {
+  replies['POST /api/assistants/mission'] = { body: { status: 'ok', mission: 'Mission composée' } }
+  replies['PATCH /api/assistants/a1'] = refusal(409, 'name_taken')
+  await openAssistant()
+  click('Modifier l’assistant')
+  type('Nom de l’assistant', 'Relances')
+  click('Continuer')
+  await screen.findByLabelText('Que doit-il faire ?')
+  click('Continuer')
+  await screen.findByLabelText(MISSION)
+  click('Enregistrer')
+  expect(await screen.findByText('Un assistant de cet espace porte déjà ce nom.')).toBeDefined()
+  expect(calls.at(-1)!.body).toEqual({ name: 'Relances' })
+})
+
+test('une mission corrigée à la main n’est remplacée qu’avec accord', async () => {
+  replies['POST /api/assistants/mission'] = { body: { status: 'ok', mission: 'Nouvelle composition' } }
+  assistant = { ...assistant, mission: 'Ma mission', correctedFrom: 'Mission composée' }
+  await openAssistant()
+  click('Modifier l’assistant')
+  click('Continuer')
+  type('Que doit-il faire ?', 'Une facture')
+  click('Continuer')
+  expect(await screen.findByText(/ont changé depuis vos corrections/)).toBeDefined()
+  expect(screen.getByLabelText<HTMLTextAreaElement>(MISSION).value).toBe('Ma mission')
+  click('Générer le texte à nouveau')
+  expect(screen.getByLabelText<HTMLTextAreaElement>(MISSION).value).toBe('Nouvelle composition')
+  click('Enregistrer')
+  expect(await screen.findByText('L’assistant est modifié.')).toBeDefined()
+  expect(calls.at(-1)!.body).toEqual({ answers: { ...answers, task: 'Une facture' }, mission: null })
+})
+
+test('l’espace montre ses assistants et les travaux du jour, relus tant qu’un travail est en cours', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  space.assistants = 1
+  cards = [{ id: 'a1', name: 'Devis', description: 'Prépare les devis', connectorName: 'Boutique', upload: { state: 'outdated', uploadedAt: null } }]
+  const working = { id: 'r1', assistantId: 'a1', assistantName: 'Devis', request: 'Pour Léa', status: 'running', createdAt: run.createdAt }
+  recent = [working]
+  open('/espaces/w1')
+  const card = await screen.findByRole('link', { name: /Devis ?Prépare les devis/ })
+  expect(card.getAttribute('href')).toBe('/espaces/w1/assistants/a1')
+  expect(within(card).getByText('À renvoyer')).toBeDefined()
+  expect(screen.getByText('1 assistant en scène')).toBeDefined()
+  expect(screen.getByText('En cours')).toBeDefined()
+  recent = [{ ...working, status: 'done' }]
+  await vi.advanceTimersByTimeAsync(3_100)
+  expect(await screen.findByText('Terminé')).toBeDefined()
+})
+
+test('supprimer un espace annonce ses assistants', async () => {
+  space.assistants = 2
+  claims.push('WORKSPACE:DELETE')
+  open('/espaces/w1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions sur Clients' }))
+  click('Supprimer')
+  expect(await screen.findByText(/2 assistants avec leurs résultats/)).toBeDefined()
+  click('Supprimer définitivement')
+  await waitFor(() => expect(calls.at(-1)?.url).toBe('/api/workspaces/w1?withChildren=true'))
+})
+
+test('sans droit, les actions d’un assistant sont cachées', async () => {
+  claims = ['WORKSPACE:READ', 'ASSISTANT:READ']
+  runs = [{ ...run, mine: false }]
+  await openAssistant()
+  await screen.findByText('Voici le devis.')
+  for (const name of ['Modifier l’assistant', 'Supprimer l’assistant', 'Renvoyer à l’IA', 'Télécharger l’assistant', 'Lancer l’assistant', 'Effacer ce résultat']) {
+    expect(screen.queryByRole('button', { name })).toBeNull()
+  }
+  cleanup()
+  claims = ['WORKSPACE:READ']
+  open('/espaces/w1/assistants/a1')
+  expect(await screen.findByRole('link', { name: 'Revenir à l’accueil' })).toBeDefined()
+})
+
+test('supprimer un assistant rappelle que ses copies restent dans l’IA', async () => {
+  await openAssistant()
+  click('Supprimer l’assistant')
+  expect(screen.getByText(/copies déjà envoyées ou importées dans une IA y resteront/)).toBeDefined()
+  click('Supprimer définitivement')
+  expect(await screen.findByRole('heading', { level: 2, name: 'Clients' })).toBeDefined()
+  expect(calls).toEqual([{ method: 'DELETE', url: '/api/assistants/a1', body: undefined }])
+})
+
+test('un assistant disparu le dit', async () => {
+  replies['GET /api/assistants/a1'] = refusal(404, 'not_found')
+  open('/espaces/w1/assistants/a1')
+  expect(await screen.findByRole('heading', { name: 'Assistant introuvable' })).toBeDefined()
+})
+
+test('envoyer un assistant dit ce qui part, vers qui, et où il n’apparaîtra pas', async () => {
+  assistant = { ...assistant, upload: { state: 'never', uploadedAt: null } }
+  await openAssistant()
+  expect(screen.getByText(/Regissia transmet à Anthropic le nom/)).toBeDefined()
+  expect(screen.queryByLabelText('Votre demande')).toBeNull()
+  assistant = { ...assistant, upload: { state: 'up_to_date', uploadedAt: '2026-12-26T09:00:00Z' } }
+  click('Envoyer à l’IA')
+  expect(await screen.findByText(/n’apparaît pas dans l’application Claude/)).toBeDefined()
+  expect(await screen.findByLabelText('Votre demande')).toBeDefined()
+
+  replies['POST /api/assistants/a1/upload'] = refusal(422, 'invalid_key')
+  click('Renvoyer à l’IA')
+  expect(await screen.findByText(/refuse la clé de ce connecteur/)).toBeDefined()
+})
+
+test('sans connecteur, propose d’en choisir un, ou d’en ajouter un à un ADMIN', async () => {
+  assistant = { ...assistant, connector: null, upload: { state: 'never', uploadedAt: null } }
+  await openAssistant()
+  fireEvent.click(await screen.findByRole('button', { name: 'Choisir un connecteur' }))
+  expect(await screen.findByLabelText('Connecteur (facultatif)')).toBeDefined()
+  cleanup()
+
+  connectors = []
+  roles = [{ name: 'ADMIN', label: 'Administrateur', claims: [] }]
+  await openAssistant()
+  // L'un dans le menu, l'autre dans « Son IA » une fois les connecteurs lus.
+  await waitFor(() => expect(screen.getAllByRole('link', { name: 'Connecteurs' })).toHaveLength(2))
+  for (const link of screen.getAllByRole('link', { name: 'Connecteurs' })) {
+    expect(link.getAttribute('href')).toBe('/connecteurs')
+  }
+})
+
+test('télécharger un assistant explique comment l’ajouter à chaque IA', async () => {
+  await openAssistant()
+  click('Télécharger l’assistant')
+  expect(await screen.findByText(/Le fichier est téléchargé/)).toBeDefined()
+  expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce()
+  for (const app of ['Claude', 'ChatGPT', 'Gemini']) expect(screen.getByText(`Ajouter à ${app}`)).toBeDefined()
+})
+
+test('lancer un assistant avec un fichier, suivre le travail et lire le résultat', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'], shouldAdvanceTime: true })
+  await openAssistant()
+  expect(await screen.findByText('Aucun résultat pour l’instant.')).toBeDefined()
+  const files = screen.getByLabelText('Fichiers à joindre (facultatif)')
+  click('Lancer l’assistant')
+  expect(await screen.findByText('Écrivez votre demande.')).toBeDefined()
+  type('Votre demande', ' Un devis ')
+  const many = Array.from({ length: 6 }, (_, index) => new File(['a'], `${index}.txt`))
+  fireEvent.change(files, { target: { files: many } })
+  click('Lancer l’assistant')
+  await waitFor(() => expect(files.getAttribute('aria-invalid')).toBe('true'))
+  expect(calls).toEqual([])
+  fireEvent.change(files, { target: { files: many.slice(0, 1) } })
+  runs = [{ ...run, status: 'running', answer: null, files: [] }]
+  click('Lancer l’assistant')
+  expect(await screen.findByText(/L’IA travaille/)).toBeDefined()
+  expect(calls.at(-1)).toMatchObject({ url: '/api/assistants/a1/runs', body: [['request', 'Un devis'], ['files', { name: '0.txt' }]] })
+
+  runs = [run]
+  await vi.advanceTimersByTimeAsync(3_100)
+  expect(await screen.findByText('Voici le devis.')).toBeDefined()
+  expect(screen.getByText('Lancé par Camille, avec Boutique (Claude, Claude Essai).')).toBeDefined()
+  expect(within(screen.getByRole('list', { name: 'Fichiers produits' })).getByText('2 Ko')).toBeDefined()
+  click('Télécharger devis.pdf')
+  await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce())
+})
+
+test.each([
+  ['invalid_key', /La clé du connecteur est refusée/],
+  ['no_credit', /Le crédit de votre organisation chez Anthropic est épuisé/],
+  ['rate_limited', /limite les demandes/],
+  ['model_unavailable', /Le modèle du connecteur n’est plus proposé/],
+  ['skill_missing', /n’existe plus chez Anthropic/],
+  ['refused', /Claude a refusé cette demande/],
+  ['too_long', /trop long pour l’IA/],
+  ['interrupted', /interrompu avant la fin/],
+  ['provider_error', /n’a pas pu terminer/],
+])('explique en français un échec « %s »', async (failure, text) => {
+  runs = [{ ...run, status: 'failed', failure, answer: null, files: [] }]
+  await openAssistant()
+  expect(await screen.findByText(text)).toBeDefined()
+})
+
+test('effacer un résultat demande une confirmation', async () => {
+  runs = [run]
+  await openAssistant()
+  await screen.findByText('Voici le devis.')
+  click('Effacer ce résultat')
+  runs = []
+  click('Effacer définitivement')
+  expect(await screen.findByText('Aucun résultat pour l’instant.')).toBeDefined()
+  expect(calls).toEqual([{ method: 'DELETE', url: '/api/runs/r1', body: undefined }])
+})
+
+test('la page « Connecteurs » est réservée à un ADMIN', async () => {
+  open('/connecteurs')
+  expect(await screen.findByRole('link', { name: 'Revenir à l’accueil' })).toBeDefined()
+  expect(screen.queryByRole('link', { name: 'Connecteurs' })).toBeNull()
+})
+
+test('ajouter un connecteur : clé refusée, puis acceptée, puis choix du modèle', async () => {
+  roles = [{ name: 'ADMIN', label: 'Administrateur', claims: [] }]
+  connectors = []
+  open('/connecteurs')
+  expect(await screen.findByText(/Aucun connecteur pour l’instant/)).toBeDefined()
+  click('Ajouter un connecteur')
+  click('Continuer')
+  expect(await screen.findByText('Donnez un nom au connecteur.')).toBeDefined()
+  fireEvent.click(screen.getByLabelText('ChatGPT'))
+  expect(screen.getByText(/OpenAI facture son usage à votre organisation/)).toBeDefined()
+  type('Nom du connecteur', 'Bureau')
+  type('Clé d’API', 'sk-essai')
+  replies['POST /api/connectors/models'] = refusal(422, 'invalid_key')
+  click('Continuer')
+  expect(await screen.findByText(/OpenAI refuse cette clé/)).toBeDefined()
+  expect(screen.queryByLabelText('Modèle')).toBeNull()
+
+  replies['POST /api/connectors/models'] = { body: { status: 'ok', models: [{ id: 'gpt-1', label: 'gpt-1' }, { id: 'gpt-2', label: 'gpt-2' }] } }
+  click('Continuer')
+  fireEvent.change(await screen.findByLabelText('Modèle'), { target: { value: 'gpt-2' } })
+  connectors = [{ ...managed, name: 'Bureau' }]
+  click('Enregistrer')
+  expect(await screen.findByText('« Bureau » est connecté.')).toBeDefined()
+  expect(calls.at(-1)!.body).toEqual({ name: 'Bureau', provider: 'openai', key: 'sk-essai', model: 'gpt-2' })
+  expect(screen.getByText(/Clé se terminant par 1234/)).toBeDefined()
+})
+
+test('tester, modifier, remplacer la clé et supprimer un connecteur', async () => {
+  roles = [{ name: 'ADMIN', label: 'Administrateur', claims: [] }]
+  connectors = [managed]
+  replies['POST /api/connectors/c1/check'] = () => {
+    connectors = [{ ...managed, status: 'to_check' }]
+    return refusal(422, 'unknown_model')
+  }
+  open('/connecteurs')
+  expect(await screen.findByText('Connecté')).toBeDefined()
+  click('Tester')
+  expect(await screen.findByText(/ne propose plus ce modèle/)).toBeDefined()
+  expect(screen.getByText('À vérifier')).toBeDefined()
+
+  // Sans liste de modèles, l'écran propose de réessayer, et le nom reste modifiable.
+  replies['POST /api/connectors/models'] = refusal(502, 'provider_unavailable')
+  click('Modifier')
+  expect(await screen.findByText(/La liste des modèles n’a pas pu être récupérée/)).toBeDefined()
+  replies['POST /api/connectors/models'] = { body: { status: 'ok', models: [{ id: 'claude-essai', label: 'Claude Essai' }, { id: 'autre', label: 'Autre' }] } }
+  click('Réessayer')
+  fireEvent.change(await screen.findByLabelText('Modèle'), { target: { value: 'autre' } })
+  type('Nom du connecteur', 'Atelier')
+  click('Enregistrer')
+  expect(await screen.findByText('« Atelier » est modifié.')).toBeDefined()
+  expect(calls.at(-1)).toEqual({ method: 'PATCH', url: '/api/connectors/c1', body: { name: 'Atelier', model: 'autre' } })
+
+  click('Remplacer la clé')
+  type('Clé d’API', 'sk-nouvelle')
+  click('Continuer')
+  await screen.findByLabelText('Modèle')
+  click('Enregistrer')
+  expect(await screen.findByText('La clé de « Boutique » est remplacée.')).toBeDefined()
+  expect(calls.at(-1)!.body).toEqual({ key: 'sk-nouvelle', model: 'claude-essai' })
+
+  click('Supprimer')
+  expect(screen.getByText(/2 assistants l’utilisent. Il faudra leur en choisir un autre/)).toBeDefined()
+  connectors = []
+  click('Supprimer définitivement')
+  expect(await screen.findByText('« Boutique » est supprimé.')).toBeDefined()
+})

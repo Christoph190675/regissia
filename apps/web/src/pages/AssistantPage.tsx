@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { ask, send, UNAVAILABLE } from '../api.ts'
+import type { Assistant, AssistantInput, ConnectorChoice } from '../assistants.ts'
+import { AssistantWizard, explainAssistant, InheritedContext } from '../components/AssistantWizard.tsx'
+import { ExportPanel } from '../components/ExportPanel.tsx'
+import { PageCard } from '../components/PageCard.tsx'
+import { Panel } from '../components/Panel.tsx'
+import { RunPanel } from '../components/RunPanel.tsx'
+import { SubmitForm, type Notice } from '../components/SubmitForm.tsx'
+import { useListing } from '../listing.ts'
+import { useOrganization, useUser } from '../session.tsx'
+
+export function AssistantPage() {
+  const { id } = useParams()
+  const organization = useOrganization()
+  // Changer d'organisation ou d'assistant referme les formulaires ouverts.
+  return <LoadedAssistant key={`${organization.id} ${id}`} id={id!} />
+}
+
+function LoadedAssistant({ id }: { id: string }) {
+  const { data, failed, missing, load } = useListing<{ assistant: Assistant }>(`/api/assistants/${id}`)
+  if (missing || !data) {
+    return (
+      <PageCard title={missing ? 'Assistant introuvable' : 'Assistant'}>
+        <p role={failed ? 'alert' : 'status'}>
+          {missing
+            ? 'Il a peut-être été supprimé, ou se trouve dans une autre organisation.'
+            : failed
+              ? UNAVAILABLE
+              : 'Chargement…'}
+        </p>
+        {missing && <Link to="/espaces">Revenir aux espaces de travail</Link>}
+      </PageCard>
+    )
+  }
+  return <AssistantDetails assistant={data.assistant} load={load} />
+}
+
+type AssistantDetailsProps = { assistant: Assistant; load: () => Promise<unknown> }
+
+function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
+  const { claims } = useUser()
+  const navigate = useNavigate()
+  const created = (useLocation().state as { created?: boolean } | null)?.created
+  const [opened, setOpened] = useState<'edit' | 'delete'>()
+  const [notice, setNotice] = useState<Notice | undefined>(
+    created ? { ok: true, text: `L’assistant « ${assistant.name} » est créé.` } : undefined,
+  )
+  const hasConnectors = useHasConnectors()
+  const { workspace, context } = assistant
+  const back = `/espaces/${workspace.id}`
+
+  function open(next: 'edit' | 'delete' | undefined) {
+    setNotice(undefined)
+    setOpened(next)
+  }
+
+  /** Referme le formulaire. Son bouton d'ouverture a disparu : le clavier reprend au titre. */
+  function close() {
+    open(undefined)
+    document.querySelector<HTMLElement>('h1')?.focus()
+  }
+
+  async function edit(input: AssistantInput) {
+    const { connector, answers, correctedFrom, mission } = assistant
+    const sameText = input.mission === (correctedFrom === null ? null : mission)
+    const sameAnswers = JSON.stringify(input.answers) === JSON.stringify(answers)
+    // Seul ce qui change est envoyé, pour ne pas annuler la modification d'un collègue.
+    const change = {
+      ...(input.name !== assistant.name && { name: input.name }),
+      ...(input.description !== assistant.description && { description: input.description }),
+      ...(input.connectorId !== (connector?.id ?? null) && { connectorId: input.connectorId }),
+      ...(!(sameText && sameAnswers) && { answers: input.answers, mission: input.mission }),
+    }
+    if (Object.keys(change).length > 0) {
+      const result = await send('PATCH', `/api/assistants/${assistant.id}`, change)
+      if (result !== 'ok') return result
+      await load()
+    }
+    close()
+    setNotice({ ok: true, text: 'L’assistant est modifié.' })
+    return undefined
+  }
+
+  async function remove(): Promise<Notice | undefined> {
+    const result = await send('DELETE', `/api/assistants/${assistant.id}`)
+    if (result !== 'ok' && result !== 'not_found') return { ok: false, text: explainAssistant(result) }
+    await navigate(back, { replace: true })
+    return undefined
+  }
+
+  return (
+    <PageCard title={assistant.name} full>
+      <nav className="back" aria-label="Espace de l’assistant">
+        <Link to={back}>← {workspace.name}</Link>
+      </nav>
+      <p className="space-description">{assistant.description}</p>
+      <div role="status">
+        {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
+      </div>
+      {!opened && (
+        <div className="panel-links">
+          {claims.includes('ASSISTANT:WRITE') && (
+            <button type="button" className="link-button" onClick={() => open('edit')}>
+              Modifier l’assistant
+            </button>
+          )}
+          {claims.includes('ASSISTANT:DELETE') && (
+            <button type="button" className="link-button" onClick={() => open('delete')}>
+              Supprimer l’assistant
+            </button>
+          )}
+        </div>
+      )}
+      {opened && (
+        <div className="space-form">
+          {opened === 'edit' ? (
+            <AssistantWizard
+              title="Modifier l’assistant"
+              submitLabel="Enregistrer"
+              space={workspace}
+              context={context}
+              current={assistant}
+              onSubmit={edit}
+              onCancel={close}
+            />
+          ) : (
+            <Panel title="Supprimer l’assistant" main onCancel={close}>
+              <SubmitForm submitLabel="Supprimer définitivement" sendingLabel="Suppression…" danger onSubmit={remove}>
+                {/* Le clavier arrive sur la question, pas sur le bouton qui supprime. */}
+                <p tabIndex={-1}>
+                  Supprimer cet assistant et tous ses résultats ? Vous ne pourrez pas revenir en arrière. Les copies
+                  déjà envoyées ou importées dans une IA y resteront.
+                </p>
+              </SubmitForm>
+            </Panel>
+          )}
+        </div>
+      )}
+      <div className="assistant-page">
+        <div>
+          <RunPanel assistant={assistant} onFinished={load} />
+        </div>
+        <div className="assistant-side">
+          <ExportPanel
+            assistant={assistant}
+            hasConnectors={hasConnectors}
+            onChoose={claims.includes('ASSISTANT:WRITE') ? () => open('edit') : undefined}
+            onChanged={load}
+          />
+          <section className="section" aria-labelledby="consignes">
+            <h2 id="consignes">Ses consignes</h2>
+            <details className="long-text">
+              <summary>Mission</summary>
+              <p>{assistant.mission}</p>
+            </details>
+            <InheritedContext space={workspace} context={context} />
+          </section>
+        </div>
+      </div>
+    </PageCard>
+  )
+}
+
+function useHasConnectors() {
+  const [found, setFound] = useState<boolean>()
+  useEffect(() => {
+    let left = false
+    void ask<{ connectors: ConnectorChoice[] }>('GET', '/api/connectors/choices').then((answer) => {
+      if (!left && answer.result === 'ok') setFound(answer.data.connectors.length > 0)
+    })
+    return () => {
+      left = true
+    }
+  }, [])
+  return found
+}

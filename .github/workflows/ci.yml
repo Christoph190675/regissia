@@ -82,4 +82,4 @@ jobs:
       - *node
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.navigateur }}
-      - run: AUTH_SECRET="$(openssl rand -base64 32)" npm run e2e -- --project=${{ matrix.projet }}
+      - run: AUTH_SECRET="$(openssl rand -base64 32)" CONNECTOR_SECRET="$(openssl rand -base64 32)" npm run e2e -- --project=${{ matrix.projet }}

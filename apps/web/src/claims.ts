@@ -1,4 +1,10 @@
+import type { User } from './session.tsx'
+
 export const ADMIN = 'ADMIN'
+
+/** Rôle ADMIN, ou choix entre toutes les organisations, réservé à SUPER_ADMIN. */
+export const isAdmin = ({ roles, organizations }: User) =>
+  organizations !== undefined || roles.some(({ name }) => name === ADMIN)
 
 const claimLabels: Record<string, string> = {
   READ: 'Consulter',

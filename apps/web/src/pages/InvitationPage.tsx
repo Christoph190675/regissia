@@ -65,21 +65,21 @@ function Activation({ token }: { token: string }) {
 
   if (state === 'checking') {
     return (
-      <PageCard title="Vérification du lien" agents={['mail']}>
+      <PageCard title="Vérification du lien" assistants={['mail']}>
         <p role="status">Un instant…</p>
       </PageCard>
     )
   }
   if (state === 'unavailable') {
     return (
-      <PageCard title="Vérification impossible" agents={['mail']}>
+      <PageCard title="Vérification impossible" assistants={['mail']}>
         <p role="alert">{UNAVAILABLE}</p>
       </PageCard>
     )
   }
   if (state === 'invalid') {
     return (
-      <PageCard title="Ce lien n’est plus valable" agents={['mail']}>
+      <PageCard title="Ce lien n’est plus valable" assistants={['mail']}>
         <p role="alert">
           Il a expiré, a déjà servi ou a été remplacé. Demandez un nouveau lien à la personne qui gère les
           comptes de votre organisation.
@@ -90,7 +90,7 @@ function Activation({ token }: { token: string }) {
   if (state === 'done' || state === 'account_exists') {
     const done = state === 'done'
     return (
-      <PageCard title={done ? 'Votre compte est prêt' : 'Vous avez déjà un compte'} agents={['mail']}>
+      <PageCard title={done ? 'Votre compte est prêt' : 'Vous avez déjà un compte'} assistants={['mail']}>
         <p role="status">
           {done
             ? 'Il ne reste qu’à vous connecter.'
@@ -106,7 +106,7 @@ function Activation({ token }: { token: string }) {
     )
   }
   return (
-    <PageCard title="Activer votre compte" agents={['mail', 'invoices', 'social']}>
+    <PageCard title="Activer votre compte" assistants={['mail', 'invoices', 'social']}>
       <p className="address">
         L’organisation <strong>{invitation?.organization}</strong> a ajouté un compte pour{' '}
         <strong>{invitation?.email}</strong>.

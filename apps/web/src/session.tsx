@@ -1,6 +1,7 @@
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { chooseOrganization, chosenOrganization, postAccount, UNAVAILABLE, type ApiResult } from './api.ts'
+import { isAdmin } from './claims.ts'
 import { PageCard } from './components/PageCard.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 
@@ -111,7 +112,7 @@ function Waiting({ unavailable }: { unavailable: boolean }) {
     )
   }
   return (
-    <PageCard title="Service indisponible" agents={['mail']}>
+    <PageCard title="Service indisponible" assistants={['mail']}>
       <p role="alert">{UNAVAILABLE}</p>
       <button type="button" className="button" onClick={() => void reload()}>
         Réessayer
@@ -138,6 +139,11 @@ export function RequireSession() {
 /** Pages réservées à un droit, à placer sous RequireSession. */
 export function RequireClaim({ claim }: { claim: string }) {
   return useUser().claims.includes(claim) ? <Outlet /> : <NotFoundPage />
+}
+
+/** Pages réservées à un ADMIN, à placer sous RequireSession. */
+export function RequireAdmin() {
+  return isAdmin(useUser()) ? <Outlet /> : <NotFoundPage />
 }
 
 /** Pages inutiles une fois connecté : on revient à la page demandée au départ. */

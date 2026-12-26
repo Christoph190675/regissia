@@ -62,7 +62,7 @@ export function SignUpPage() {
   }
 
   return (
-    <PageCard title="Créer un compte" agents={['mail', 'invoices', 'social']}>
+    <PageCard title="Créer un compte" assistants={['mail', 'invoices', 'social']}>
       <SubmitForm submitLabel="Créer mon compte" sendingLabel="Création en cours…" onSubmit={submit}>
         <Field label="Prénom" name="name" autoComplete="given-name" maxLength={80} error={errors.name} />
         <Field

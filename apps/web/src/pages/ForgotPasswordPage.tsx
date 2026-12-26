@@ -23,7 +23,7 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <PageCard title="Mot de passe oublié" agents={['mail']}>
+    <PageCard title="Mot de passe oublié" assistants={['mail']}>
       <p>Indiquez votre e-mail pour recevoir un lien et choisir un nouveau mot de passe.</p>
       <SubmitForm submitLabel="Recevoir le lien" sendingLabel="Envoi en cours…" onSubmit={submit}>
         <Field label="E-mail" name="email" type="email" autoComplete="username" error={error} />

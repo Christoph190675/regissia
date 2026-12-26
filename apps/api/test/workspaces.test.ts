@@ -59,7 +59,7 @@ const composed = [
   'Pour qui je travaille :\nDes mariés',
   'Ce qui compte le plus pour moi :\nRépondre vite',
 ].join('\n\n')
-const neutral = { description: '', icon: 'folder', color: 'plum' }
+const neutral = { description: '', icon: 'folder', color: 'plum', assistants: 0 }
 
 const create = (name: string, parentId: string | null = null, account = camille, organizationId?: string) =>
   request(account, 'POST', '', { name, parentId, context }, organizationId)
@@ -251,7 +251,7 @@ test('les dossiers disparaissent avec l’organisation, pas avec un de ses membr
 test('l’apparence est facultative, et se change sans toucher au reste', async () => {
   const id = await add('Clients', null, { description: ' Suivi ', icon: 'heart', color: 'blue' })
   const row = async () => (await listing(camille)).workspaces[0]
-  expect(await row()).toEqual({ id, parentId: null, name: 'Clients', description: 'Suivi', icon: 'heart', color: 'blue' })
+  expect(await row()).toEqual({ id, parentId: null, name: 'Clients', description: 'Suivi', icon: 'heart', color: 'blue', assistants: 0 })
   const before = await contextOf(id)
   const change = { description: '', icon: 'star', color: 'teal' }
   expect(await request(camille, 'PATCH', `/${id}`, change)).toEqual([200, 'ok'])

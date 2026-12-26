@@ -10,6 +10,8 @@ const env = {
   PORT: '3000',
   APP_URL: 'http://localhost:5173',
   AUTH_SECRET: 'cle-utilisee-seulement-par-les-tests',
+  CONNECTOR_SECRET: 'autre-cle-utilisee-seulement-par-les-tests',
+  AI_TEST_URL: '',
   SMTP_URL: 'smtp://127.0.0.1:1025',
   MAIL_FROM: 'Regissia <bonjour@regissia.test>',
   TRUSTED_PROXIES: '0',

@@ -195,12 +195,12 @@ h1:focus {
   background: linear-gradient(var(--plum), var(--plum-light) 62%, var(--plum-dark) 62%);
 }
 
-.agents {
+.assistants {
   display: flex;
   margin-bottom: -14px;
 }
 
-.agents img {
+.assistants img {
   width: clamp(84px, 24vw, 130px);
   height: auto;
 }
@@ -508,10 +508,6 @@ a {
   grid-template-columns: clamp(260px, 20vw, 320px) minmax(0, 1fr);
 }
 
-.board:has(.board-aside) {
-  grid-template-columns: clamp(260px, 20vw, 320px) minmax(0, 1fr) clamp(280px, 22vw, 340px);
-}
-
 .space-title {
   display: flex;
   flex-wrap: wrap;
@@ -776,21 +772,8 @@ a {
   outline-offset: -3px;
 }
 
-.action-items button[aria-disabled='true'] {
-  background: none;
-  color: var(--ink-soft);
-  cursor: default;
-}
-
 .action-items .action-danger {
   color: var(--red);
-}
-
-.soon {
-  padding: 1px 9px;
-  border: 1px solid currentcolor;
-  border-radius: 999px;
-  font-size: 13px;
 }
 
 .path {
@@ -977,7 +960,7 @@ a {
   overflow-wrap: anywhere;
 }
 
-/* Sous-espaces et agents se suivent dans la même grille, avec des cartes de même taille. */
+/* Sous-espaces et assistants se suivent dans la même grille, avec des cartes de même taille. */
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
@@ -1004,11 +987,36 @@ a {
   overflow-wrap: anywhere;
 }
 
-.agent-card {
+.assistant-card {
   background: #f8eef4;
+  color: var(--ink);
+  text-decoration: none;
 }
 
-.agent-card img {
+a.assistant-card:hover {
+  background: #f1dfea;
+}
+
+.assistant-new {
+  justify-content: center;
+  border: 2px dashed var(--border);
+  background: none;
+}
+
+.assistant-new .button {
+  margin-top: 8px;
+}
+
+.assistant-state {
+  margin-top: auto;
+  color: var(--ink-soft);
+}
+
+.assistant-state .badge {
+  color: var(--ink);
+}
+
+.assistant-card img {
   width: 104px;
   height: auto;
   margin-bottom: 8px;
@@ -1105,49 +1113,15 @@ a {
   font-size: 16px;
 }
 
-.board-aside {
-  padding: clamp(20px, 3vw, 32px);
-  border-left: 1px solid #e0d2db;
-}
-
-.board-aside h2 {
-  margin: 0 0 20px;
-  font: 700 24px / 1.3 'Gabarito Variable', 'Trebuchet MS', sans-serif;
-}
-
-.board-aside p {
-  margin: 0;
-  padding: 18px;
-  border: 1px solid #d9ccd5;
-  border-radius: 18px;
-  font-size: 16px;
-}
-
-/* Sans assez de largeur, « À valider » passe sous le contenu. */
 @media (max-width: 1100px) {
-  .board,
-  .board:has(.board-aside) {
-    grid-template: auto 1fr / 280px minmax(0, 1fr);
-  }
-
-  .board-side {
-    grid-row: 1 / -1;
-  }
-
-  .board-aside {
-    border-top: 1px solid #e0d2db;
-    border-left: 0;
+  .board {
+    grid-template-columns: 280px minmax(0, 1fr);
   }
 }
 
 @media (max-width: 720px) {
-  .board,
-  .board:has(.board-aside) {
+  .board {
     grid-template: auto / minmax(0, 1fr);
-  }
-
-  .board-side {
-    grid-row: auto;
   }
 }
 
@@ -1214,4 +1188,219 @@ a {
     padding-left: 20px;
     border-left: 1px solid #b98aa8;
   }
+}
+
+/* Assistant : ses lancements à gauche, son IA et ses consignes à droite. */
+.back {
+  margin-bottom: 8px;
+}
+
+.assistant-page {
+  display: grid;
+  gap: 32px clamp(32px, 4vw, 64px);
+  margin-top: 28px;
+}
+
+.assistant-page > * {
+  min-width: 0;
+}
+
+.assistant-page h2,
+.connector h2 {
+  margin: 0 0 12px;
+  font: 700 23px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.assistant-page h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+
+@media (min-width: 1000px) {
+  .assistant-page {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  }
+
+  .assistant-side {
+    padding-left: clamp(24px, 3vw, 40px);
+    border-left: 1px solid #e0d2db;
+  }
+}
+
+.block {
+  display: block;
+}
+
+.badge-first {
+  margin: 0 10px 0 0;
+}
+
+.button-light,
+.button-light:hover {
+  border: 2px solid var(--plum);
+  background: #fff;
+}
+
+.button-light:hover {
+  background: #f8eef4;
+}
+
+.guide,
+.long-text {
+  border-bottom: 1px solid #e0d2db;
+}
+
+.guide summary,
+.long-text summary,
+.runs summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guide ol {
+  margin: 0 0 16px;
+  padding-left: 24px;
+}
+
+.long-text p,
+.run-answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+[role='status'] > .notice {
+  margin-top: 12px;
+}
+
+.runs,
+.files,
+.today-runs,
+.connectors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runs > li {
+  border-bottom: 1px solid #e0d2db;
+}
+
+.runs details > :last-child:not(summary) {
+  margin-bottom: 20px;
+}
+
+.run-status {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: #fff3cc;
+  color: #5c4300;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.run-done {
+  background: #e3f3ea;
+  color: var(--green);
+}
+
+.run-failed {
+  background: #fdeae5;
+  color: var(--red);
+}
+
+.run-request {
+  display: block;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runs details[open] .run-request {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.files {
+  margin-bottom: 16px;
+}
+
+.files .link-button {
+  min-height: 32px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.today-runs li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid #e0d2db;
+  font-size: 16px;
+}
+
+.today-runs a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.today-runs .run-request {
+  grid-column: 1 / -1;
+}
+
+.connectors {
+  display: grid;
+  gap: 18px;
+  max-width: 860px;
+  margin-top: 28px;
+}
+
+.connector {
+  padding: 20px;
+  border: 1px solid #d9ccd5;
+  border-radius: 18px;
+}
+
+.connector p {
+  margin: 0 0 8px;
+}
+
+.connector .panel-links {
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.radios legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.radios label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.radios input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--plum);
 }

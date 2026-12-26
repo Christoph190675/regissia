@@ -12,12 +12,15 @@
     "migration:create": "drizzle-kit generate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fastify/helmet": "^13.2.1",
     "@fastify/static": "^11.0.0",
     "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
+    "fflate": "^0.8.4",
     "nodemailer": "^11.1.0",
+    "openai": "^7.82.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {

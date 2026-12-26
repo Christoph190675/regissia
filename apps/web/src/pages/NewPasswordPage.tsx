@@ -37,7 +37,7 @@ export function NewPasswordPage() {
 
   if (state === 'done') {
     return (
-      <PageCard title="Mot de passe changé" agents={['mail', 'invoices', 'social']}>
+      <PageCard title="Mot de passe changé" assistants={['mail', 'invoices', 'social']}>
         <p role="status">Tous vos appareils ont été déconnectés. Connectez-vous avec le nouveau.</p>
         <Link to="/connexion" className="button">
           Se connecter
@@ -47,7 +47,7 @@ export function NewPasswordPage() {
   }
   if (state === 'invalid') {
     return (
-      <PageCard title="Ce lien n’est plus valable" agents={['mail']}>
+      <PageCard title="Ce lien n’est plus valable" assistants={['mail']}>
         <p role="alert">Il a expiré ou a déjà servi. Demandez-en un nouveau.</p>
         <Link to="/mot-de-passe-oublie" className="button">
           Recevoir un nouveau lien
@@ -56,7 +56,7 @@ export function NewPasswordPage() {
     )
   }
   return (
-    <PageCard title="Nouveau mot de passe" agents={['mail']}>
+    <PageCard title="Nouveau mot de passe" assistants={['mail']}>
       <SubmitForm submitLabel="Enregistrer" sendingLabel="Enregistrement…" onSubmit={submit}>
         <PasswordField
           label="Nouveau mot de passe"

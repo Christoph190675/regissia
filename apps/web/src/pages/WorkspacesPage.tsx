@@ -2,7 +2,18 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ask, failureText, send, UNAVAILABLE, type ApiResult } from '../api.ts'
 import { proposeAppearance, SpaceIcon, toneOf } from '../appearance.tsx'
-import agentMail from '../assets/agent-mail.svg'
+import {
+  assistantAddress,
+  runStatusLabels,
+  useSpaceAssistants,
+  type AssistantCard,
+  type AssistantInput,
+  type RecentRun,
+} from '../assistants.ts'
+import assistantInvoices from '../assets/assistant-factures.svg'
+import assistantMail from '../assets/assistant-mail.svg'
+import assistantSocial from '../assets/assistant-social.svg'
+import { AssistantWizard } from '../components/AssistantWizard.tsx'
 import { ContextPanel } from '../components/ContextPanel.tsx'
 import { checkIdentity, IdentityFields, NAME_TAKEN, type Identity, type IdentityErrors } from '../components/IdentityFields.tsx'
 import { usePageHeading } from '../components/PageCard.tsx'
@@ -18,7 +29,7 @@ import {
 } from '../context.ts'
 import { useListing } from '../listing.ts'
 import { useOrganization, useSession, useUser } from '../session.tsx'
-import { buildTree, countInside, destinations, pathTo, type Space, type Workspace } from '../tree.ts'
+import { buildTree, countAssistants, countInside, destinations, pathTo, type Space, type Workspace } from '../tree.ts'
 
 type Listing = { workspaces: Workspace[] }
 type Load = () => Promise<Listing | undefined>
@@ -50,9 +61,9 @@ export function WorkspacesPage() {
   return <Dashboard key={organization.id} title={title} workspaces={data.workspaces} load={load} />
 }
 
-type BoardProps = { side: ReactNode; aside?: ReactNode; children: ReactNode }
+type BoardProps = { side: ReactNode; children: ReactNode }
 
-function Board({ side, aside, children }: BoardProps) {
+function Board({ side, children }: BoardProps) {
   return (
     <div className="board">
       <section className="board-side" aria-label="Liste des espaces">
@@ -62,12 +73,11 @@ function Board({ side, aside, children }: BoardProps) {
       <section className="board-main" aria-label="Contenu de l’espace">
         {children}
       </section>
-      {aside}
     </div>
   )
 }
 
-type Action = 'create' | 'edit' | 'context' | 'delete'
+type Action = 'create' | 'assistant' | 'edit' | 'context' | 'delete'
 /** Formulaire ouvert : une action sur un espace, ou l'ajout d'un espace à la racine. */
 type Opened = 'add' | { action: Action; id: string }
 
@@ -91,8 +101,9 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   // Sans choix, ou si l'espace demandé n'existe plus, le premier est affiché.
   const path = found.length > 0 ? found : tree.slice(0, 1)
   const selected = path.at(-1)
-  const seesAgents = claims.includes('AGENT:READ')
+  const seesAssistants = claims.includes('ASSISTANT:READ')
   const { context, failed } = useSpaceContext(selected?.id, workspaces, load)
+  const onStage = useSpaceAssistants(selected?.id, seesAssistants, workspaces)
 
   // Le formulaire disparaît une fois l'action faite : le clavier reprend là où elle a commencé.
   useEffect(() => {
@@ -178,6 +189,15 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
     return finish(result, `L’espace « ${name} » est créé.`, created ? linkId(created.id) : ADD_BUTTON)
   }
 
+  async function createAssistant(space: Space, input: AssistantInput) {
+    const answer = await ask<{ id: string }>('POST', `/api/workspaces/${space.id}/assistants`, input)
+    if (answer.result !== 'ok') return answer.result
+    // Sans le droit de consulter, la page de l'assistant n'existe pas.
+    if (seesAssistants) await navigate(assistantAddress(space.id, answer.data.id), { state: { created: true } })
+    else finish('ok', `L’assistant « ${input.name} » est créé.`, menuId(space.id))
+    return undefined
+  }
+
   async function edit(space: Space, next: Identity, parentId: string | null) {
     const name = next.name.trim()
     const description = next.description.trim()
@@ -203,7 +223,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   }
 
   async function remove(space: Space) {
-    const withChildren = space.children.length > 0
+    const withChildren = space.children.length > 0 || space.assistants > 0
     const result = await send('DELETE', `/api/workspaces/${space.id}?withChildren=${withChildren}`)
     const refused = await refusal(result)
     if (refused) return refused
@@ -284,6 +304,18 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
     // Les réponses héritées viennent du contexte de l'espace affiché.
     if (form !== 'delete' && !context) return <p role="status">{failed ? UNAVAILABLE : 'Chargement…'}</p>
     if (form === 'create') return renderCreation(selected)
+    if (form === 'assistant' && context) {
+      return (
+        <AssistantWizard
+          title={`Nouvel assistant dans « ${selected.name} »`}
+          submitLabel="Créer l’assistant"
+          space={selected}
+          context={{ text: context.instructions, complete: context.complete }}
+          onSubmit={(input) => createAssistant(selected, input)}
+          onCancel={cancel}
+        />
+      )
+    }
     if (form === 'context' && context) {
       return (
         <SpaceWizard
@@ -321,7 +353,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   )
 
   return (
-    <Board side={side} aside={selected && seesAgents && <ToValidate />}>
+    <Board side={side}>
       <div role="status">
         {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
       </div>
@@ -343,7 +375,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
               <SpaceIcon icon={selected.icon} color={selected.color} />
               <span>{selected.name}</span>
             </h2>
-            {seesAgents && <span className="on-stage">Aucun agent en scène</span>}
+            {onStage.assistants && <span className="on-stage">{describeStage(onStage.assistants.length)}</span>}
           </div>
           {selected.description && <p className="space-description">{selected.description}</p>}
         </>
@@ -363,13 +395,20 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
           }
         />
       )}
-      {selected && form !== 'add' && <Content space={selected} linkTo={linkTo} />}
+      {selected && form !== 'add' && (
+        <Content
+          space={selected}
+          linkTo={linkTo}
+          stage={onStage}
+          onCreate={claims.includes('ASSISTANT:CREATE') ? () => open({ action: 'assistant', id: selected.id }) : undefined}
+        />
+      )}
       {!selected && !form && (
         <>
           <h2>Aucun espace de travail</h2>
           <p>
             {claims.includes('WORKSPACE:CREATE')
-              ? 'Ajoutez le premier pour y ranger vos projets et vos agents.'
+              ? 'Ajoutez le premier pour y ranger vos projets et vos assistants.'
               : 'Les espaces de votre organisation apparaîtront ici.'}
           </p>
         </>
@@ -391,7 +430,7 @@ function ActionMenu({ space, onChoose }: ActionMenuProps) {
     if (open) items.current?.querySelector('button')?.focus()
   }, [open])
 
-  const useful = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE', 'WORKSPACE:DELETE', 'AGENT:CREATE']
+  const useful = ['WORKSPACE:CREATE', 'WORKSPACE:WRITE', 'WORKSPACE:DELETE', 'ASSISTANT:CREATE']
   if (!useful.some((claim) => claims.includes(claim))) return null
 
   const item = (claim: string, action: Action, label: string) =>
@@ -436,11 +475,7 @@ function ActionMenu({ space, onChoose }: ActionMenuProps) {
       {open && (
         <div ref={items} className="action-items" role="group" aria-label={`Actions sur ${space.name}`}>
           {item('WORKSPACE:CREATE', 'create', 'Créer un espace enfant')}
-          {claims.includes('AGENT:CREATE') && (
-            <button type="button" aria-disabled="true">
-              Créer un agent <span className="soon">Bientôt</span>
-            </button>
-          )}
+          {item('ASSISTANT:CREATE', 'assistant', 'Créer un assistant')}
           {item('WORKSPACE:WRITE', 'edit', 'Modifier')}
           {item('WORKSPACE:WRITE', 'context', 'Modifier le contexte')}
           {item('WORKSPACE:DELETE', 'delete', 'Supprimer')}
@@ -450,61 +485,125 @@ function ActionMenu({ space, onChoose }: ActionMenuProps) {
   )
 }
 
-type ContentProps = { space: Space; linkTo: (space: Space) => { to: string; onClick: () => void } }
+const pictures = [assistantMail, assistantInvoices, assistantSocial]
+
+type ContentProps = {
+  space: Space
+  linkTo: (space: Space) => { to: string; onClick: () => void }
+  stage: ReturnType<typeof useSpaceAssistants>
+  /** Absent sans le droit de créer un assistant. */
+  onCreate: (() => void) | undefined
+}
 
 /**
- * Sous-espaces et agents partagent la même grille : un dossier pour un espace,
- * un personnage pour un agent. Les agents n'existent pas encore :
- * leurs zones disent ce qui y apparaîtra, sans donnée inventée.
+ * Sous-espaces et assistants partagent la même grille : un dossier pour un espace,
+ * un personnage pour un assistant.
  */
-function Content({ space, linkTo }: ContentProps) {
-  const seesAgents = useUser().claims.includes('AGENT:READ')
+function Content({ space, linkTo, stage, onCreate }: ContentProps) {
+  const seesAssistants = useUser().claims.includes('ASSISTANT:READ')
+  const { assistants, runs, failed } = stage
   return (
     <>
-      {!seesAgents && space.children.length === 0 && <p className="empty">Aucun sous-espace pour l’instant.</p>}
+      {!seesAssistants && space.children.length === 0 && <p className="empty">Aucun sous-espace pour l’instant.</p>}
       <ul className="cards">
-        {space.children.map((child) => {
-          const inside = countInside(child)
-          return (
-            <li key={child.id}>
-              <Link {...linkTo(child)} className="card-item space-card" style={toneOf(child.color)}>
-                <SpaceIcon icon={child.icon} />
-                <strong>{child.name}</strong>
-                {child.description && <span className="space-summary">{child.description}</span>}
-                <span className="space-inside">
-                  {inside === 0 ? 'Aucun sous-espace' : `${inside} sous-espace${inside > 1 ? 's' : ''}`}
-                </span>
-                <span className="space-open">Ouvrir</span>
-              </Link>
-            </li>
-          )
-        })}
-        {seesAgents && (
-          <li className="card-item agent-card">
-            <img src={agentMail} alt="" />
-            <strong>Votre premier agent</strong>
-            <span>Il s’installera ici. La création d’agents arrive bientôt.</span>
+        {space.children.map((child) => (
+          <li key={child.id}>
+            <Link {...linkTo(child)} className="card-item space-card" style={toneOf(child.color)}>
+              <SpaceIcon icon={child.icon} />
+              <strong>{child.name}</strong>
+              {child.description && <span className="space-summary">{child.description}</span>}
+              <span className="space-inside">{describeInside(child)}</span>
+              <span className="space-open">Ouvrir</span>
+            </Link>
+          </li>
+        ))}
+        {assistants?.map((assistant, index) => (
+          <li key={assistant.id}>
+            <AssistantLink assistant={assistant} spaceId={space.id} picture={pictures[index % pictures.length]!} />
+          </li>
+        ))}
+        {(onCreate || assistants?.length === 0) && (
+          <li className="card-item assistant-card assistant-new">
+            {assistants?.length === 0 && (
+              <>
+                <img src={assistantMail} alt="" />
+                <strong>Votre premier assistant</strong>
+              </>
+            )}
+            {onCreate ? (
+              <>
+                <span>Six questions suffisent pour lui donner une mission.</span>
+                <button type="button" className="button" onClick={onCreate}>
+                  Créer un assistant
+                </button>
+              </>
+            ) : (
+              <span>Les assistants de cet espace s’installeront ici.</span>
+            )}
           </li>
         )}
       </ul>
-      {seesAgents && (
-        <>
-          <h3>Aujourd’hui</h3>
-          <p className="today">Rien pour l’instant. Vous verrez ici ce que font vos agents, heure par heure.</p>
-        </>
+      {failed && (
+        <p className="notice notice-error" role="alert">
+          {UNAVAILABLE}
+        </p>
       )}
+      {runs && <Today runs={runs} spaceId={space.id} />}
     </>
   )
 }
 
-function ToValidate() {
+type AssistantLinkProps = { assistant: AssistantCard; spaceId: string; picture: string }
+
+function AssistantLink({ assistant, spaceId, picture }: AssistantLinkProps) {
+  const { id, name, description, connectorName, upload } = assistant
   return (
-    <section className="board-aside" aria-labelledby="a-valider">
-      <h2 id="a-valider">À valider</h2>
-      <p>Rien à valider. Quand un agent aura besoin de votre accord, sa demande s’affichera ici.</p>
-    </section>
+    <Link to={assistantAddress(spaceId, id)} className="card-item assistant-card">
+      <img src={picture} alt="" />
+      <strong>{name}</strong>
+      <span className="space-summary">{description}</span>
+      <span className="assistant-state">
+        {connectorName ?? 'Sans connecteur'}
+        {upload.state === 'outdated' && <span className="badge">À renvoyer</span>}
+      </span>
+    </Link>
   )
 }
+
+function Today({ runs, spaceId }: { runs: RecentRun[]; spaceId: string }) {
+  return (
+    <>
+      <h3>Aujourd’hui</h3>
+      {runs.length === 0 && <p className="today">Rien pour l’instant. Vous verrez ici les travaux du jour de vos assistants.</p>}
+      <ul className="today-runs">
+        {runs.map((run) => (
+          <li key={run.id}>
+            <span>{new Date(run.createdAt).toLocaleTimeString('fr-FR', { timeStyle: 'short' })}</span>
+            <span className={`run-status run-${run.status}`}>{runStatusLabels[run.status]}</span>
+            <Link to={assistantAddress(spaceId, run.assistantId)}>{run.assistantName}</Link>
+            <span className="run-request">{run.request}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function describeStage(assistants: number) {
+  if (assistants === 0) return 'Aucun assistant en scène'
+  return assistants === 1 ? '1 assistant en scène' : `${assistants} assistants en scène`
+}
+
+function describeInside(space: Space) {
+  const spaces = countInside(space)
+  const assistants = countAssistants(space)
+  return [
+    spaces === 0 ? 'Aucun sous-espace' : plural(spaces, 'sous-espace'),
+    ...(assistants > 0 ? [plural(assistants, 'assistant')] : []),
+  ].join(', ')
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`
 
 function explain(result: ApiResult): string {
   switch (result) {
@@ -519,7 +618,7 @@ function explain(result: ApiResult): string {
     case 'not_found':
       return 'Cet espace ou son emplacement n’existe plus. La liste est à jour.'
     case 'not_empty':
-      return 'Quelqu’un vient d’ajouter un sous-espace dans cet espace. Il n’a pas été supprimé.'
+      return 'Quelqu’un vient d’ajouter un sous-espace ou un assistant dans cet espace. Il n’a pas été supprimé.'
     case 'missing_answer':
       return 'Une réponse héritée n’existe plus. Revenez aux questions pour compléter le contexte.'
     default:
@@ -575,13 +674,17 @@ type DeleteFormProps = { space: Space; onSubmit: () => Promise<Notice | undefine
 
 function DeleteForm({ space, onSubmit, onCancel }: DeleteFormProps) {
   const inside = countInside(space)
-  const others = inside === 1 ? ' et son sous-espace' : ` et ses ${inside} sous-espaces`
+  const assistants = countAssistants(space)
+  const lost = [
+    ...(inside > 0 ? [plural(inside, 'sous-espace')] : []),
+    ...(assistants > 0 ? [`${plural(assistants, 'assistant')} avec leurs résultats`] : []),
+  ]
   return (
     <Panel title={`Supprimer « ${space.name} »`} onCancel={onCancel}>
       <SubmitForm submitLabel="Supprimer définitivement" sendingLabel="Suppression…" danger onSubmit={onSubmit}>
         {/* Le clavier arrive sur la question, pas sur le bouton qui supprime. */}
         <p tabIndex={-1}>
-          Supprimer cet espace{inside > 0 && <strong>{others}</strong>} ? Vous ne pourrez pas revenir en arrière.
+          Supprimer cet espace{lost.length > 0 && <strong> et ce qu’il contient : {lost.join(', ')}</strong>} ? Vous ne pourrez pas revenir en arrière.
         </p>
       </SubmitForm>
     </Panel>

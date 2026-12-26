@@ -8,7 +8,7 @@ type ContextPanelProps = {
   onEdit: (() => void) | undefined
 }
 
-/** Contexte que reçoivent les agents de l'espace affiché, et d'où il vient. */
+/** Contexte que reçoivent les assistants de l'espace affiché, et d'où il vient. */
 export function ContextPanel({ context, failed, onEdit }: ContextPanelProps) {
   return (
     <section className="context" aria-labelledby="contexte">

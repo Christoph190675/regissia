@@ -61,21 +61,24 @@ const rolesSchema = {
  * sont relus en base à chaque demande : un rôle retiré cesse aussitôt d'agir.
  * Un claim ne vaut que dans une organisation : filtrer les données avec `organization.id`.
  * C'est celle de la personne, sauf si un SUPER_ADMIN en a choisi une autre.
+ * « ADMIN » demande ce rôle, ou celui de SUPER_ADMIN, au lieu d'un claim.
  * Sans résultat, la réponse de refus est déjà partie.
  */
 export function createAuthorize(db: Database, currentUser: CurrentUser) {
-  return async (request: FastifyRequest, reply: FastifyReply, permission: Permission) => {
+  return async (request: FastifyRequest, reply: FastifyReply, permission: Permission | typeof ADMIN) => {
     const signedIn = await currentUser(request, reply)
     if (!signedIn) {
       await reply.code(401).send({ status: 'signed_out' })
       return undefined
     }
     const claims = await claimsOf(db, signedIn.id)
-    if (!claims.includes(permission)) {
+    const roles = await rolesOf(db, signedIn.id)
+    const allowed =
+      permission === ADMIN ? roles.includes(ADMIN) || roles.includes(SUPER_ADMIN) : claims.includes(permission)
+    if (!allowed) {
       await reply.code(403).send({ status: 'forbidden' })
       return undefined
     }
-    const roles = await rolesOf(db, signedIn.id)
     const own = await organizationOf(db, signedIn.id)
     if (!own) throw new Error('Compte sans organisation')
     const chosen = request.headers[ORGANIZATION_HEADER]?.toString().toLowerCase()

@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -20,6 +21,7 @@ import {
 
 const id = () => uuid('id').primaryKey().default(sql`uuidv7()`)
 const date = (name: string) => timestamp(name, { withTimezone: true })
+const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 const createdAt = () => date('created_at').notNull().defaultNow()
 const updatedAt = () =>
   date('updated_at')
@@ -281,5 +283,163 @@ export const invitation = pgTable(
     unique().on(table.organizationId, table.email),
     index().on(table.expiresAt),
     check('invitation_email_lowercase', sql`${table.email} = lower(${table.email})`),
+  ],
+)
+
+/** Accès d'une organisation à une IA, avec une clé d'API et un modèle. */
+export const connector = pgTable(
+  'connector',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    provider: text('provider').$type<'anthropic' | 'openai'>().notNull(),
+    model: text('model').notNull(),
+    modelLabel: text('model_label').notNull(),
+    /** Chiffrée par secret-box.ts. Ne quitte jamais le serveur, sauf vers son fournisseur. */
+    encryptedKey: bytes('encrypted_key').notNull(),
+    /** Quatre derniers caractères, pour reconnaître la clé. */
+    keyHint: text('key_hint').notNull(),
+    status: text('status').$type<'connected' | 'to_check'>().notNull(),
+    checkedAt: date('checked_at').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique().on(table.organizationId, table.id),
+    uniqueIndex('connector_name_unique').on(table.organizationId, sql`lower(${table.name})`),
+    check('connector_provider', sql`${table.provider} in ('anthropic', 'openai')`),
+    check('connector_status', sql`${table.status} in ('connected', 'to_check')`),
+  ],
+)
+
+/** Assistant d'un espace. Son contexte n'est pas ici : il est lu dans l'espace. */
+export const assistant = pgTable(
+  'assistant',
+  {
+    id: id(),
+    organizationId: uuid('organization_id').notNull(),
+    workspaceId: uuid('workspace_id').notNull(),
+    connectorId: uuid('connector_id'),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    answerWhen: text('answer_when').notNull(),
+    answerTask: text('answer_task').notNull(),
+    answerResult: text('answer_result').notNull(),
+    answerSources: text('answer_sources').notNull(),
+    answerStorage: text('answer_storage').notNull(),
+    answerDelivery: text('answer_delivery').notNull(),
+    /** Texte corrigé à la main. Sans correction, il est composé à partir des réponses. */
+    mission: text('mission'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique().on(table.organizationId, table.id),
+    foreignKey({
+      columns: [table.organizationId, table.workspaceId],
+      foreignColumns: [workspace.organizationId, workspace.id],
+      name: 'assistant_workspace_fk',
+    }).onDelete('cascade'),
+    // La migration ne vide que connector_id : Drizzle ne sait pas l'écrire.
+    foreignKey({
+      columns: [table.organizationId, table.connectorId],
+      foreignColumns: [connector.organizationId, connector.id],
+      name: 'assistant_connector_fk',
+    }).onDelete('set null'),
+    index().on(table.organizationId, table.connectorId),
+    uniqueIndex('assistant_name_unique').on(table.workspaceId, sql`lower(${table.name})`),
+  ],
+)
+
+/** Copie d'un assistant chez un fournisseur. */
+export const assistantUpload = pgTable(
+  'assistant_upload',
+  {
+    organizationId: uuid('organization_id').notNull(),
+    assistantId: uuid('assistant_id').notNull(),
+    connectorId: uuid('connector_id').notNull(),
+    remoteId: text('remote_id').notNull(),
+    remoteVersion: text('remote_version').notNull(),
+    /** Fixé au premier envoi : une nouvelle version doit garder le même nom. */
+    skillName: text('skill_name').notNull(),
+    /** Empreinte du contenu envoyé. Si elle diffère du contenu actuel, l'assistant est à renvoyer. */
+    fingerprint: text('fingerprint').notNull(),
+    uploadedAt: date('uploaded_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.assistantId, table.connectorId] }),
+    foreignKey({
+      columns: [table.organizationId, table.assistantId],
+      foreignColumns: [assistant.organizationId, assistant.id],
+      name: 'assistant_upload_assistant_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.organizationId, table.connectorId],
+      foreignColumns: [connector.organizationId, connector.id],
+      name: 'assistant_upload_connector_fk',
+    }).onDelete('cascade'),
+    index().on(table.organizationId, table.connectorId),
+  ],
+)
+
+/** Travail confié à une IA, avec son résultat. */
+export const run = pgTable(
+  'run',
+  {
+    id: id(),
+    organizationId: uuid('organization_id').notNull(),
+    assistantId: uuid('assistant_id').notNull(),
+    userId: uuid('user_id').references(() => user.id, { onDelete: 'set null' }),
+    // Copiés au lancement : le résultat reste lisible si le connecteur change ou disparaît.
+    connectorName: text('connector_name').notNull(),
+    provider: text('provider').$type<'anthropic' | 'openai'>().notNull(),
+    modelLabel: text('model_label').notNull(),
+    request: text('request').notNull(),
+    status: text('status').$type<'running' | 'done' | 'failed'>().notNull().default('running'),
+    failure: text('failure'),
+    answer: text('answer'),
+    /** Fichiers produits, mais trop gros ou trop nombreux pour être gardés. */
+    filesSkipped: integer('files_skipped').notNull().default(0),
+    createdAt: createdAt(),
+    finishedAt: date('finished_at'),
+  },
+  (table) => [
+    unique().on(table.organizationId, table.id),
+    foreignKey({
+      columns: [table.organizationId, table.assistantId],
+      foreignColumns: [assistant.organizationId, assistant.id],
+      name: 'run_assistant_fk',
+    }).onDelete('cascade'),
+    index().on(table.assistantId, table.createdAt),
+    index().on(table.userId),
+    index('run_running_index').on(table.organizationId).where(sql`${table.status} = 'running'`),
+    check('run_status', sql`${table.status} in ('running', 'done', 'failed')`),
+    check('run_failure', sql`(${table.status} = 'failed') = (${table.failure} is not null)`),
+    check('run_finished', sql`(${table.status} = 'running') = (${table.finishedAt} is null)`),
+  ],
+)
+
+export const runFile = pgTable(
+  'run_file',
+  {
+    id: id(),
+    organizationId: uuid('organization_id').notNull(),
+    runId: uuid('run_id').notNull(),
+    kind: text('kind').$type<'input' | 'output'>().notNull(),
+    name: text('name').notNull(),
+    size: integer('size').notNull(),
+    content: bytes('content').notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.runId],
+      foreignColumns: [run.organizationId, run.id],
+      name: 'run_file_run_fk',
+    }).onDelete('cascade'),
+    index().on(table.runId),
+    check('run_file_kind', sql`${table.kind} in ('input', 'output')`),
   ],
 )

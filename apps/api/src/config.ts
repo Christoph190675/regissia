@@ -5,6 +5,10 @@ export type Config = {
   /** Adresse publique de l'application, sans barre finale. */
   appUrl: string
   authSecret: string
+  /** Chiffre les clés d'API des connecteurs. Le changer les rend illisibles. */
+  connectorSecret: string
+  /** Fausse IA locale, pour les tests seulement. */
+  aiTestUrl?: string
   smtpUrl: string
   mailFrom: string
   /** Nombre de serveurs intermédiaires de confiance devant l'application. */
@@ -45,6 +49,14 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   if (authSecret.length < 32) {
     throw new Error('AUTH_SECRET doit être une clé aléatoire d’au moins 32 caractères.')
   }
+  const connectorSecret = read('CONNECTOR_SECRET')
+  if (connectorSecret.length < 32) {
+    throw new Error('CONNECTOR_SECRET doit être une clé aléatoire d’au moins 32 caractères.')
+  }
+  const aiTestUrl = env.AI_TEST_URL
+  if (production && aiTestUrl) {
+    throw new Error('AI_TEST_URL est réservé aux tests : retirez-le en production.')
+  }
 
   return {
     production,
@@ -52,6 +64,8 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     databaseUrl: databaseUrl.href,
     appUrl: appUrl.origin,
     authSecret,
+    connectorSecret,
+    ...(aiTestUrl ? { aiTestUrl } : {}),
     smtpUrl: read('SMTP_URL'),
     mailFrom: read('MAIL_FROM'),
     trustedProxies: readInteger('TRUSTED_PROXIES', 0, 10),
