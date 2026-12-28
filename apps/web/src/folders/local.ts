@@ -1,5 +1,5 @@
 import type { Space } from '../tree.ts'
-import { safeName } from './names.ts'
+import { freeName, safeName } from './names.ts'
 import { readLink, saveLink } from './storage.ts'
 
 export type Directory = FileSystemDirectoryHandle
@@ -85,19 +85,70 @@ async function childOf(directory: Directory, name: string): Promise<Directory | 
   }
 }
 
-/** Sous-dossiers directs, par ordre alphabétique. Les fichiers sont ignorés. */
-export async function readFolders(directory: Directory): Promise<Directory[]> {
-  const folders: Directory[] = []
+export type Content = { folders: Directory[]; files: FileSystemFileHandle[] }
+
+/** Contenu d'un dossier, sans celui de ses sous-dossiers, par ordre alphabétique. Aucun fichier n'est lu. */
+export async function readContent(directory: Directory): Promise<Content> {
+  const content: Content = { folders: [], files: [] }
   for await (const entry of directory.values()) {
-    if (entry.kind === 'directory') folders.push(entry)
+    if (entry.kind === 'directory') content.folders.push(entry)
+    else content.files.push(entry)
   }
   const { compare } = new Intl.Collator('fr', { numeric: true })
-  return folders.sort((a, b) => compare(a.name, b.name))
+  const byName = (a: FileSystemHandle, b: FileSystemHandle) => compare(a.name, b.name)
+  content.folders.sort(byName)
+  content.files.sort(byName)
+  return content
 }
+
+/** Sous-dossiers directs, par ordre alphabétique. */
+export const readFolders = async (directory: Directory) => (await readContent(directory)).folders
 
 /** Sous-dossier de ce nom, créé s'il n'existe pas. */
 export const ensureDirectory = (parent: Directory, name: string) =>
   parent.getDirectoryHandle(safeName(name), { create: true })
+
+/** Copie d'un fichier : ce qui part est ce qui a été contrôlé, même s'il change ensuite. */
+export async function copyFile(file: File): Promise<File> {
+  return new File([await file.arrayBuffer()], file.name, { type: file.type })
+}
+
+/** Fichiers écrits avant un échec, et celui qui a échoué. */
+export class StoreError extends Error {
+  readonly saved: string[]
+  readonly failed: string
+  constructor(saved: string[], failed: string, cause: unknown) {
+    super('rangement interrompu', { cause })
+    this.saved = saved
+    this.failed = failed
+  }
+}
+
+/** Écrit chaque fichier sous un nom libre et renvoie ces noms. Aucun fichier existant n'est touché. */
+export async function storeFiles(directory: Directory, files: { name: string; content: Blob }[]): Promise<string[]> {
+  const saved: string[] = []
+  for (const { name, content } of files) {
+    let free = safeName(name)
+    try {
+      // Relu avant chaque fichier : un autre logiciel a pu en ajouter un entre-temps.
+      const { folders, files: present } = await readContent(directory)
+      free = freeName(free, [...folders, ...present].map((entry) => entry.name))
+      const handle = await directory.getFileHandle(free, { create: true })
+      const writable = await handle.createWritable()
+      try {
+        await writable.write(content)
+        await writable.close()
+      } catch (error) {
+        await writable.abort().catch(() => {})
+        throw error
+      }
+    } catch (error) {
+      throw new StoreError(saved, free, error)
+    }
+    saved.push(free)
+  }
+  return saved
+}
 
 const nameOf = (error: unknown) => (error instanceof Error || error instanceof DOMException ? error.name : '')
 /** Rien à ce nom, ou un fichier à la place d'un dossier. */
@@ -105,7 +156,7 @@ const isAbsent = (error: unknown) => ['NotFoundError', 'TypeMismatchError'].incl
 
 /** Raison d'un échec, en mots simples. */
 export function explainFolder(error: unknown): string {
-  switch (nameOf(error)) {
+  switch (nameOf(error instanceof StoreError ? error.cause : error)) {
     case 'NotFoundError':
       return 'Le dossier n’est plus à sa place.'
     case 'NotAllowedError':
@@ -116,6 +167,8 @@ export function explainFolder(error: unknown): string {
       return 'Il n’y a plus assez de place sur le disque.'
     case 'NoModificationAllowedError':
       return 'Ce dossier est protégé : rien ne peut y être ajouté.'
+    case 'AbortError':
+      return 'Le navigateur juge ce fichier dangereux et refuse de l’enregistrer.'
     default:
       return 'Le dossier n’a pas pu être utilisé.'
   }

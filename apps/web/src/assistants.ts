@@ -107,7 +107,7 @@ export const missionQuestions: {
   {
     name: 'storage',
     label: 'Où doit-il ranger les résultats ?',
-    hint: 'Un travail lancé depuis Regissia n’a pas accès à votre ordinateur : ses fichiers sont à télécharger.',
+    hint: 'Un travail lancé depuis Regissia n’a pas accès à votre ordinateur : vous téléchargerez ses fichiers, ou les rangerez dans le dossier de l’espace.',
     max: 1_000,
     examples: ['Dans un fichier à télécharger', 'Nulle part, la réponse suffit'],
   },

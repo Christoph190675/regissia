@@ -8,8 +8,11 @@ import { PageCard } from '../components/PageCard.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { RunPanel } from '../components/RunPanel.tsx'
 import { SubmitForm, type Notice } from '../components/SubmitForm.tsx'
+import { canUseFolders } from '../folders/local.ts'
+import { useFolder } from '../folders/useFolder.ts'
 import { useListing } from '../listing.ts'
 import { useOrganization, useUser } from '../session.tsx'
+import { buildTree, pathTo, type Space, type Workspace } from '../tree.ts'
 
 export function AssistantPage() {
   const { id } = useParams()
@@ -49,6 +52,8 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
   )
   const hasConnectors = useHasConnectors()
   const { workspace, context } = assistant
+  const path = useSpacePath(workspace.id)
+  const folder = useFolder(path)
   const back = `/espaces/${workspace.id}`
 
   function open(next: 'edit' | 'delete' | undefined) {
@@ -140,7 +145,7 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
       )}
       <div className="assistant-page">
         <div>
-          <RunPanel assistant={assistant} onFinished={load} />
+          <RunPanel assistant={assistant} folder={path.length > 0 ? folder : undefined} onFinished={load} />
         </div>
         <div className="assistant-side">
           <ExportPanel
@@ -161,6 +166,25 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
       </div>
     </PageCard>
   )
+}
+
+const noPath: Space[] = []
+
+/** De l'espace de premier niveau à celui de l'assistant, pour trouver son dossier. Vide tant qu'il est inconnu. */
+function useSpacePath(id: string) {
+  const enabled = useUser().claims.includes('WORKSPACE:READ') && canUseFolders()
+  const [path, setPath] = useState(noPath)
+  useEffect(() => {
+    if (!enabled) return
+    let left = false
+    void ask<{ workspaces: Workspace[] }>('GET', '/api/workspaces').then((answer) => {
+      if (!left && answer.result === 'ok') setPath(pathTo(buildTree(answer.data.workspaces), id))
+    })
+    return () => {
+      left = true
+    }
+  }, [enabled, id])
+  return path
 }
 
 function useHasConnectors() {

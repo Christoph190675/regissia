@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ask, download, send, UNAVAILABLE } from '../api.ts'
 import { POLL, runStatusLabels, type Assistant, type RunStatus } from '../assistants.ts'
+import { copyFile } from '../folders/local.ts'
+import { freeName } from '../folders/names.ts'
+import type { Folder } from '../folders/useFolder.ts'
 import { useUser } from '../session.tsx'
 import { AiIcon } from './AiIcon.tsx'
 import { explainAssistant } from './AssistantWizard.tsx'
 import { isUsable } from './ExportPanel.tsx'
+import type { PickedFile } from './FilePicker.tsx'
+import { FolderFiles, FolderHint } from './FolderFiles.tsx'
+import { StoreRun } from './StoreRun.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
 import { TextArea } from './TextArea.tsx'
 
@@ -12,7 +18,7 @@ const MAX_REQUEST = 10_000
 const MAX_FILES = 5
 const MAX_FILE_SIZE = 10 * 1_024 * 1_024
 
-type RunFile = { id: string; kind: 'input' | 'output'; name: string; size: number }
+export type RunFile = { id: string; kind: 'input' | 'output'; name: string; size: number }
 export type Run = {
   id: string
   author: string | null
@@ -36,22 +42,25 @@ export type Run = {
 
 type RunPanelProps = {
   assistant: Assistant
+  /** Dossier de l'espace de l'assistant, s'il est connu. */
+  folder: Folder | undefined
   /** Un travail terminé peut changer l'état de l'envoi ou du connecteur. */
   onFinished: () => Promise<unknown>
 }
 
 /** Demande à confier à l'assistant, et résultats de ses travaux. */
-export function RunPanel({ assistant, onFinished }: RunPanelProps) {
+export function RunPanel({ assistant, folder, onFinished }: RunPanelProps) {
   const { claims } = useUser()
   const { runs, failed, load } = useRuns(assistant.id, onFinished)
   const running = runs?.some(({ status }) => status === 'running')
   const obstacle = obstacleTo(assistant)
+  const canLaunch = claims.includes('ASSISTANT:EXPORT')
   return (
     <>
-      {claims.includes('ASSISTANT:EXPORT') && (
+      {canLaunch && (
         <section aria-labelledby="lancer">
           <h2 id="lancer">Lancer l’assistant</h2>
-          {obstacle ? <p>{obstacle}</p> : <LaunchForm assistant={assistant} onLaunched={load} />}
+          {obstacle ? <p>{obstacle}</p> : <LaunchForm assistant={assistant} folder={folder} onLaunched={load} />}
         </section>
       )}
       <section className="section" aria-labelledby="resultats">
@@ -61,10 +70,14 @@ export function RunPanel({ assistant, onFinished }: RunPanelProps) {
           {!runs && (failed ? UNAVAILABLE : 'Chargement…')}
           {runs?.length === 0 && 'Aucun résultat pour l’instant.'}
         </p>
+        {/* Sans le formulaire de lancement, qui le dit déjà. */}
+        {folder && (!canLaunch || obstacle) && runs?.some(hasResult) && (
+          <FolderHint folder={folder} space={assistant.workspace} />
+        )}
         <ul className="runs">
           {runs?.map((run, index) => (
             <li key={run.id}>
-              <RunDetails run={run} first={index === 0} onDeleted={load} />
+              <RunDetails run={run} assistantName={assistant.name} folder={folder} first={index === 0} onDeleted={load} />
             </li>
           ))}
         </ul>
@@ -72,6 +85,10 @@ export function RunPanel({ assistant, onFinished }: RunPanelProps) {
     </>
   )
 }
+
+/** Une réponse ou un fichier à garder. */
+const hasResult = ({ status, answer, files }: Run) =>
+  status === 'done' && (Boolean(answer) || files.some(({ kind }) => kind === 'output'))
 
 /** Ce qu'il faut faire avant de pouvoir lancer l'assistant, ou rien s'il est prêt. */
 function obstacleTo({ connector, upload }: Assistant): string | undefined {
@@ -116,11 +133,12 @@ function useRuns(id: string, onFinished: () => Promise<unknown>) {
   return { runs, failed, load }
 }
 
-type LaunchFormProps = { assistant: Assistant; onLaunched: () => Promise<void> }
+type LaunchFormProps = { assistant: Assistant; folder: Folder | undefined; onLaunched: () => Promise<void> }
 
-function LaunchForm({ assistant, onLaunched }: LaunchFormProps) {
+function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
   const id = useId()
   const [request, setRequest] = useState('')
+  const [picked, setPicked] = useState<PickedFile[]>([])
   const [errors, setErrors] = useState<{ request?: string; files?: string }>({})
   const field = useRef<HTMLInputElement>(null)
   const { company, notice } = assistant.connector!
@@ -133,19 +151,39 @@ function LaunchForm({ assistant, onLaunched }: LaunchFormProps) {
       ...(text.length > MAX_REQUEST && {
         request: `Votre demande compte ${text.length} caractères, pour ${MAX_REQUEST} au maximum.`,
       }),
-      ...(files.length > MAX_FILES && { files: `Joignez ${MAX_FILES} fichiers au maximum.` }),
+      ...(files.length + picked.length > MAX_FILES && { files: `Joignez ${MAX_FILES} fichiers au maximum.` }),
       ...(files.some(({ size }) => size > MAX_FILE_SIZE) && { files: 'Un fichier dépasse 10 Mo.' }),
     }
     setErrors(found)
     if (Object.keys(found).length > 0) return undefined
 
+    // Tout est lu et contrôlé avant l'envoi : un seul fichier manquant, et rien ne part.
+    for (const { path, handle } of picked) {
+      const file = await readPicked(handle)
+      if (typeof file !== 'string') {
+        files.push(file)
+        continue
+      }
+      setErrors({ files: `« ${path} » ${file}` })
+      // Le dossier entier a pu disparaître, ou son accord être retiré.
+      void folder?.refresh()
+      return undefined
+    }
+
     const body = new FormData()
     body.set('request', text)
-    for (const file of files) body.append('files', file)
+    // Deux dossiers peuvent contenir le même nom, et l'IA ne reçoit pas l'emplacement.
+    const names: string[] = []
+    for (const file of files) {
+      const name = freeName(file.name, names)
+      names.push(name)
+      body.append('files', file, name)
+    }
     const { result } = await ask('POST', `/api/assistants/${assistant.id}/runs`, body)
     await onLaunched()
     if (result !== 'ok') return { ok: false, text: explainAssistant(result) }
     setRequest('')
+    setPicked([])
     form.reset()
     return undefined
   }
@@ -172,13 +210,15 @@ function LaunchForm({ assistant, onLaunched }: LaunchFormProps) {
         />
         <p id={`${id}-aide`} className="hint">
           L’IA n’a pas accès à votre ordinateur : joignez les fichiers dont elle a besoin, {MAX_FILES} au maximum, de
-          10 Mo chacun. Ceux qu’elle produit seront à télécharger ici.
+          10 Mo chacun. Seuls ces fichiers lui sont envoyés. Ils sont conservés avec le résultat : les membres de votre
+          organisation qui peuvent consulter cet assistant pourront les télécharger.
         </p>
         {errors.files && (
           <p id={`${id}-erreur`} className="error">
             {errors.files}
           </p>
         )}
+        {folder && <FolderFiles folder={folder} space={assistant.workspace} picked={picked} onChange={setPicked} />}
       </div>
       {notice && <p className="notice notice-warning">{notice}</p>}
       {assistant.upload.state === 'not_needed' && (
@@ -192,9 +232,25 @@ function LaunchForm({ assistant, onLaunched }: LaunchFormProps) {
   )
 }
 
-type RunDetailsProps = { run: Run; first: boolean; onDeleted: () => Promise<void> }
+/** Copie du fichier dans sa version du moment, ou la raison de ne pas l'envoyer. */
+async function readPicked(handle: FileSystemFileHandle): Promise<File | string> {
+  try {
+    const file = await handle.getFile()
+    return file.size > MAX_FILE_SIZE ? 'dépasse 10 Mo.' : await copyFile(file)
+  } catch {
+    return 'n’est plus dans le dossier, ou ne peut pas être lu. Retirez-le, puis relancez.'
+  }
+}
 
-function RunDetails({ run, first, onDeleted }: RunDetailsProps) {
+type RunDetailsProps = {
+  run: Run
+  assistantName: string
+  folder: Folder | undefined
+  first: boolean
+  onDeleted: () => Promise<void>
+}
+
+function RunDetails({ run, assistantName, folder, first, onDeleted }: RunDetailsProps) {
   const { claims } = useUser()
   const [notice, setNotice] = useState<string>()
   const date = new Date(run.createdAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
@@ -231,6 +287,7 @@ function RunDetails({ run, first, onDeleted }: RunDetailsProps) {
       {run.status === 'failed' && <p className="notice notice-error">{explainFailure(run)}</p>}
       {run.status === 'done' && !run.answer && outputs.length === 0 && <p>L’IA a terminé sans rien répondre.</p>}
       {renderFiles('Fichiers produits', outputs)}
+      {folder && hasResult(run) && <StoreRun run={run} outputs={outputs} assistantName={assistantName} folder={folder} />}
       {run.filesSkipped > 0 && (
         <p className="notice notice-warning">
           {run.filesSkipped === 1 ? 'Un fichier produit n’a pas été gardé' : `${run.filesSkipped} fichiers produits n’ont pas été gardés`}{' '}
