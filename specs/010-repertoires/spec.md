@@ -8,9 +8,9 @@
 
 **Input**: User description: "On va ajouter une nouvelle fonctionnalité pour les workspaces : chaque workspace va être associé à un répertoire. Ce répertoire peut être local. Puis : « on aura la possibilité d'avoir un répertoire sur le cloud » et « la hiérarchie des workspaces suit la hiérarchie des répertoires »."
 
-Aujourd'hui, une personne joint ses fichiers un par un à chaque lancement d'un assistant, puis
-télécharge les résultats un par un. Avec un répertoire associé à l'espace, elle choisit les fichiers
-directement dedans et y range les résultats.
+Aujourd'hui, l'organisation des espaces dans Regissia n'a aucun lien avec celle des documents. Avec un
+répertoire associé, les espaces reprennent l'arborescence des dossiers, et un nouveau sous-espace crée
+son sous-dossier.
 
 Dans l'interface, on dit « dossier ». L'arborescence des espaces suit celle des dossiers : un
 sous-espace correspond à un sous-dossier du dossier de son espace parent.
@@ -24,8 +24,12 @@ sous-espace correspond à un sous-dossier du dossier de son espace parent.
 | Navigateurs | Chrome, Edge et proches. Ni Firefox ni Safari | Tous, téléphone compris |
 | Accord à donner | Par chaque personne, dans son navigateur | Une fois, par la personne qui relie son compte cloud |
 
-Dans les deux cas, l'IA ne voit jamais le dossier. Elle ne reçoit que les fichiers choisis pour un
-lancement.
+Dans les deux cas, Regissia ne lit pas le contenu des fichiers et n'en transmet aucun à une IA.
+
+**Hors périmètre** : l'usage du dossier par les assistants, c'est-à-dire lui confier des fichiers du
+dossier et y ranger ses résultats. Décision de Christoph du 2026-12-28 : ce sera une autre
+fonctionnalité. Les numéros des éléments retirés ne sont pas réutilisés (US3, US4, FR-011, FR-012,
+SC-002, SC-004).
 
 ## Clarifications
 
@@ -34,7 +38,8 @@ lancement.
 - Q: Quels types de répertoires en dehors du local ? → A: Un répertoire sur le cloud est aussi possible.
 - Précision de Christoph : la hiérarchie des workspaces suit la hiérarchie des répertoires.
 - Q: Que deviennent les sous-dossiers déjà présents quand on associe un dossier ? → A: Regissia les liste, et la personne choisit ceux qui deviennent des sous-espaces.
-- Q: À quoi sert le dossier ? → A: Usage proposé dans la spécification et validé par Christoph : y prendre les fichiers à confier aux assistants et y ranger leurs résultats.
+- Q: À quoi sert le dossier ? → A: Usage proposé dans la spécification et validé par Christoph : y prendre les fichiers à confier aux assistants et y ranger leurs résultats. Retiré ensuite, voir ci-dessous.
+- Précision de Christoph, après le code du dossier local : les assistants seront traités dans une autre fonctionnalité. Le choix de fichiers et le rangement des résultats sont retirés.
 - Q: Quels services cloud ? → A: Google Drive et OneDrive, après le dossier local, proposé dans la spécification et validé par Christoph.
 - Q: Google Drive impose un audit annuel pour voir tout un dossier. Que faire ? → A: Google Drive en accès limité. Regissia n'y voit pas les fichiers déjà présents, sauf ceux que la personne lui désigne.
 
@@ -87,44 +92,6 @@ que deux sous-espaces sont créés, puis créer un nouveau sous-espace et trouve
 
 ---
 
-### User Story 3 - Confier des fichiers du dossier à un assistant (Priority: P1)
-
-Au moment de lancer un assistant, la personne voit les fichiers du dossier et coche ceux dont il a
-besoin.
-
-**Why this priority**: c'est ce qui évite de rechercher ses fichiers à chaque lancement.
-
-**Independent Test**: lancer un assistant avec deux fichiers du dossier et vérifier que l'IA a reçu
-ces deux-là et aucun autre.
-
-**Acceptance Scenarios**:
-
-1. **Given** un dossier associé, **When** la personne prépare une demande, **Then** elle voit les fichiers et sous-dossiers du dossier, et peut cocher des fichiers.
-2. **Given** des fichiers cochés, **When** elle lance l'assistant, **Then** eux seuls sont transmis, dans leur version du moment.
-3. **Given** un fichier situé ailleurs, **When** elle prépare sa demande, **Then** elle peut toujours le joindre comme aujourd'hui.
-4. **Given** des fichiers trop nombreux ou trop lourds, **When** elle lance l'assistant, **Then** un message indique la limite et rien n'est transmis.
-5. **Given** un fichier coché puis supprimé ou déplacé, **When** elle lance l'assistant, **Then** un message nomme ce fichier et rien n'est transmis.
-
----
-
-### User Story 4 - Ranger un résultat dans le dossier (Priority: P1)
-
-Quand un travail est terminé, la personne range le résultat dans le dossier en un clic.
-
-**Why this priority**: les résultats rejoignent les documents de travail, sans téléchargements à trier.
-
-**Independent Test**: ranger deux fois le même résultat, puis vérifier dans le dossier que la réponse
-et les fichiers y sont, et que rien n'a été remplacé.
-
-**Acceptance Scenarios**:
-
-1. **Given** un travail terminé et un dossier associé, **When** la personne choisit « Ranger dans le dossier », **Then** la réponse et les fichiers produits sont enregistrés dans un sous-dossier au nom de l'assistant.
-2. **Given** un fichier du même nom déjà présent, **When** elle range le résultat, **Then** le nouveau reçoit un numéro et l'ancien est intact.
-3. **Given** un rangement réussi, **When** il se termine, **Then** l'écran indique où se trouvent les fichiers.
-4. **Given** un disque plein ou un accord retiré, **When** elle range le résultat, **Then** un message l'explique et le résultat reste disponible dans Regissia.
-
----
-
 ### User Story 5 - Associer un dossier cloud (Priority: P2)
 
 Une personne qui peut modifier l'espace relie son compte Google Drive ou OneDrive et y choisit un
@@ -135,19 +102,19 @@ les navigateurs. Elle passe après le dossier local, car elle dépend d'une insc
 chez Google et Microsoft.
 
 **Independent Test**: associer un dossier cloud, puis, avec le compte d'un collègue et dans Firefox,
-confier un de ses fichiers à un assistant et y ranger le résultat.
+créer un sous-espace et trouver son sous-dossier dans le cloud.
 
 **Acceptance Scenarios**:
 
 1. **Given** le droit de modifier l'espace, **When** la personne choisit « Dossier cloud », **Then** elle se connecte chez Google ou Microsoft, sur leur page, et choisit un dossier.
-2. **Given** ce choix, **When** elle valide, **Then** l'écran a annoncé que les membres qui ont accès à l'espace pourront utiliser les fichiers de ce dossier par Regissia.
+2. **Given** ce choix, **When** elle valide, **Then** l'écran a annoncé que les membres qui ont accès à l'espace verront les noms de ses sous-dossiers par Regissia et pourront y en créer.
 3. **Given** un dossier cloud associé, **When** un collègue ouvre l'espace, **Then** il utilise ce dossier selon ses droits, dans n'importe quel navigateur.
 4. **Given** un espace qui a un dossier cloud, **When** une personne veut lui associer un dossier local, **Then** l'écran explique que le dossier cloud doit d'abord être dissocié.
 5. **Given** l'accord retiré chez Google ou Microsoft, **When** l'espace s'ouvre, **Then** il indique que le dossier est à relier de nouveau et les assistants restent utilisables.
 6. **Given** une personne sans le droit de modifier l'espace, **When** elle l'ouvre, **Then** elle ne peut ni changer ni dissocier le dossier cloud.
 7. **Given** un dossier cloud dissocié, **When** plus aucun espace n'utilise ce compte, **Then** l'accès conservé par Regissia est effacé.
-8. **Given** un dossier Google Drive, **When** l'espace ou le choix des fichiers l'affiche, **Then** l'écran précise que seuls les éléments ajoutés à Regissia ou rangés par lui sont visibles, sans jamais présenter le dossier comme vide.
-9. **Given** un dossier Google Drive, **When** la personne qui a relié le compte choisit « Ajouter depuis Google Drive », **Then** elle désigne des fichiers ou des sous-dossiers de ce dossier dans la fenêtre de Google, et ils deviennent visibles pour les membres qui utilisent l'espace.
+8. **Given** un dossier Google Drive, **When** l'espace propose ses sous-dossiers, **Then** l'écran précise que seuls ceux ajoutés à Regissia ou créés par lui sont visibles, sans jamais présenter le dossier comme vide.
+9. **Given** un dossier Google Drive, **When** la personne qui a relié le compte choisit « Ajouter depuis Google Drive », **Then** elle désigne des sous-dossiers de ce dossier dans la fenêtre de Google, et ils deviennent visibles pour les membres qui utilisent l'espace.
 10. **Given** un élément désigné hors du dossier associé, **When** elle valide, **Then** il est refusé avec une explication.
 
 ---
@@ -161,29 +128,29 @@ et ses assistants comme aujourd'hui.
 de Safari, dont ceux d'iPhone.
 
 **Independent Test**: dans Firefox et dans Safari pour iPhone, ouvrir un espace, lire l'explication,
-puis lancer un assistant avec un fichier joint et télécharger le résultat.
+puis créer un sous-espace.
 
 **Acceptance Scenarios**:
 
 1. **Given** un navigateur qui ne le permet pas, **When** la personne ouvre un espace, **Then** un message le dit simplement, cite des navigateurs compatibles et rappelle qu'un dossier cloud est possible, sans bouton inutilisable.
-2. **Given** l'absence de dossier, quelle qu'en soit la raison, **When** elle utilise un assistant, **Then** elle peut joindre des fichiers et télécharger les résultats.
+2. **Given** l'absence de dossier, quelle qu'en soit la raison, **When** elle utilise ses espaces et ses assistants, **Then** tout fonctionne comme aujourd'hui.
 
 ### Edge Cases
 
 - Le dossier a été renommé, déplacé ou supprimé : l'espace le signale et propose d'en choisir un autre.
 - Le dossier est sur un disque externe débranché : même message, et l'association est conservée.
 - Le navigateur refuse un dossier sensible, comme ceux du système : un message invite à en choisir un autre.
-- Le dossier est vide : l'écran le dit et permet de joindre d'autres fichiers.
-- Le dossier contient des milliers de fichiers : la liste s'ouvre dossier par dossier.
+- Le dossier n'a pas de sous-dossier : l'écran le dit, et un nouveau sous-espace crée le sien.
+- Le dossier contient des milliers d'éléments : la liste des sous-dossiers s'ouvre niveau par niveau.
 - Les données du navigateur sont effacées : l'association est perdue, pas les fichiers. L'espace propose d'en associer un de nouveau.
 - Le parent est dissocié : ses sous-espaces ne sont plus reliés, et aucun fichier n'est touché.
 - Un sous-dossier porte un nom refusé pour un espace ou déjà pris : il est signalé et n'est pas créé, les autres le sont.
 - Les sous-dossiers cochés dépassent les limites de l'arborescence (10 niveaux, 1 000 espaces) : un message l'indique avant la création.
 - La personne qui a relié le dossier cloud quitte l'organisation : son accès est effacé, et l'espace propose de relier un dossier.
-- Le stockage cloud est plein ou ne répond pas : le résultat reste disponible dans Regissia et peut être rangé plus tard.
+- Le stockage cloud est plein ou ne répond pas : le sous-espace est créé, et son sous-dossier est proposé plus tard.
 - L'espace est supprimé : l'association disparaît, le dossier et ses fichiers restent. La confirmation le précise.
 - Deux comptes utilisent le même navigateur : aucun ne voit ni n'utilise le dossier associé par l'autre.
-- Le nom de l'assistant contient des caractères interdits dans un nom de dossier : ils sont remplacés.
+- Le nom d'un sous-espace contient des caractères interdits dans un nom de dossier : ils sont remplacés.
 - Le dossier est synchronisé par un logiciel de l'ordinateur, comme OneDrive : il s'utilise comme un dossier local.
 
 ## Requirements *(mandatory)*
@@ -198,7 +165,7 @@ puis lancer un assistant avec un fichier joint et télécharger le résultat.
 - **FR-004**: Une personne qui peut modifier un espace de premier niveau DOIT pouvoir lui associer un dossier Google Drive ou OneDrive, commun à l'organisation. Un espace a soit un dossier cloud, soit des dossiers locaux.
 - **FR-005**: Le dossier est proposé pour chaque espace, mais son absence NE DOIT rien bloquer.
 
-- **FR-006**: Avec Google Drive, Regissia NE DOIT demander que l'accès limité aux éléments qu'il crée ou que la personne lui désigne. La reprise des sous-dossiers et le choix des fichiers portent sur ces seuls éléments. OneDrive n'a pas cette limite.
+- **FR-006**: Avec Google Drive, Regissia NE DOIT demander que l'accès limité aux éléments qu'il crée ou que la personne lui désigne. La reprise des sous-dossiers porte sur ces seuls éléments. OneDrive n'a pas cette limite.
 
 **Arborescence**
 
@@ -209,15 +176,13 @@ puis lancer un assistant avec un fichier joint et télécharger le résultat.
 
 **Fichiers**
 
-- **FR-011**: La personne DOIT pouvoir parcourir le dossier et choisir des fichiers à joindre à une demande. Les limites actuelles s'appliquent au total des fichiers joints : 5 fichiers, 10 Mo chacun.
-- **FR-012**: La personne DOIT pouvoir ranger la réponse et les fichiers d'un travail terminé dans le dossier, dans un sous-dossier au nom de l'assistant.
 - **FR-013**: Regissia NE DOIT JAMAIS supprimer, déplacer ni remplacer un fichier du dossier.
 
 **Confidentialité et droits**
 
-- **FR-014**: Aucun fichier NE DOIT être transmis à Regissia ou à l'IA sans avoir été choisi pour un lancement. L'écran le dit avant l'association.
-- **FR-015**: Pour un dossier local, Regissia NE DOIT conserver sur ses serveurs ni le nom du dossier, ni son emplacement, ni la liste de ses fichiers. Seuls les noms des sous-dossiers cochés y arrivent, comme noms de sous-espaces. Les fichiers joints à un lancement sont conservés avec son résultat, comme aujourd'hui.
-- **FR-016**: Choisir des fichiers pour un lancement demande le droit d'exporter des assistants, comme le lancement. Ranger un résultat demande le droit de consulter l'assistant, comme son téléchargement. Créer des sous-espaces à partir de sous-dossiers demande le droit de créer des espaces.
+- **FR-014**: Aucun fichier du dossier NE DOIT être lu ni transmis, à Regissia ou à une IA. L'écran le dit avant l'association.
+- **FR-015**: Pour un dossier local, Regissia NE DOIT conserver sur ses serveurs ni le nom du dossier, ni son emplacement, ni la liste de ses fichiers. Seuls les noms des sous-dossiers cochés y arrivent, comme noms de sous-espaces.
+- **FR-016**: Créer des sous-espaces à partir de sous-dossiers demande le droit de créer des espaces.
 - **FR-017**: Les autres membres de l'organisation, ADMIN et SUPER_ADMIN compris, NE DOIVENT voir ni le dossier local associé par une personne, ni son contenu.
 - **FR-018**: Regissia NE DOIT JAMAIS demander le mot de passe d'un compte cloud. L'accès accordé DOIT être chiffré, jamais affiché ni écrit dans un journal, et limité à l'organisation et au dossier choisi : aucun écran NE DOIT permettre d'en sortir.
 
@@ -231,9 +196,7 @@ puis lancer un assistant avec un fichier joint et télécharger le résultat.
 ### Measurable Outcomes
 
 - **SC-001**: Une personne qui découvre l'écran associe un dossier en moins d'une minute.
-- **SC-002**: Avec un dossier associé, ranger un résultat complet demande un seul clic, plus l'accord du navigateur s'il le redemande.
 - **SC-003**: Aucun fichier existant n'est modifié ni perdu, dans 100 % des cas.
-- **SC-004**: Seuls les fichiers choisis sont transmis, dans 100 % des lancements.
 - **SC-005**: Tout ce qui est possible aujourd'hui sans dossier le reste, dans tous les navigateurs pris en charge.
 - **SC-006**: Après l'association, chaque sous-espace relié se trouve à la même place que son sous-dossier, dans 100 % des cas.
 - **SC-007**: Les parcours se font au clavier et sur téléphone, sans erreur d'accessibilité détectée par les contrôles automatiques.
@@ -242,7 +205,6 @@ puis lancer un assistant avec un fichier joint et télécharger le résultat.
 
 - État vérifié le 2026-12-28, à revérifier au moment du plan : l'accès à un dossier choisi par la personne existe dans Chrome et Edge, y compris Chrome pour Android, mais pas dans Firefox ni Safari (https://caniuse.com/mdn-api_window_showdirectorypicker). Le navigateur peut redemander l'accord à une visite suivante (https://developer.chrome.com/articles/file-system-access/).
 - « Chaque workspace va être associé à un répertoire » est compris comme : chaque espace peut en avoir un, et l'application y invite. Une obligation exclurait Firefox et Safari.
-- Le rangement se fait à la demande, pour les deux sortes de dossiers : un travail peut finir alors que la page est fermée, et Regissia n'a alors aucun accès à un dossier local.
 - Un accès permanent à un dossier local, page fermée ou dans tous les navigateurs, demanderait un logiciel à installer sur chaque ordinateur. Il n'est pas prévu.
 - Le contenu du dossier n'est ni copié ni synchronisé avec Regissia.
 - Google Drive, vérifié le 2026-12-28 (https://developers.google.com/workspace/drive/api/guides/api-specific-auth) : l'accès simple ne porte que sur les fichiers que la personne choisit ou que Regissia crée. Lire tout un dossier existant demande un accès dit restreint, soumis à une vérification par Google et, si les données passent par un serveur, à un audit de sécurité. Christoph a choisi l'accès simple le 2026-12-28 : voir research.md.

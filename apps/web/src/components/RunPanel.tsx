@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { ask, download, request as fetchFile, send, UNAVAILABLE } from '../api.ts'
+import { ask, download, send, UNAVAILABLE } from '../api.ts'
 import { POLL, runStatusLabels, type Assistant, type RunStatus } from '../assistants.ts'
-import { ensureDirectory, explainFolder, readFile, storeFiles, StoreError } from '../folders/local.ts'
-import type { Folder } from '../folders/useFolder.ts'
 import { useUser } from '../session.tsx'
 import { AiIcon } from './AiIcon.tsx'
 import { explainAssistant } from './AssistantWizard.tsx'
 import { isUsable } from './ExportPanel.tsx'
-import { FilePicker, type PickedFile } from './FilePicker.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
 import { TextArea } from './TextArea.tsx'
 
@@ -40,14 +36,12 @@ export type Run = {
 
 type RunPanelProps = {
   assistant: Assistant
-  /** Dossier de l'espace de l'assistant. */
-  folder: Folder
   /** Un travail terminé peut changer l'état de l'envoi ou du connecteur. */
   onFinished: () => Promise<unknown>
 }
 
 /** Demande à confier à l'assistant, et résultats de ses travaux. */
-export function RunPanel({ assistant, folder, onFinished }: RunPanelProps) {
+export function RunPanel({ assistant, onFinished }: RunPanelProps) {
   const { claims } = useUser()
   const { runs, failed, load } = useRuns(assistant.id, onFinished)
   const running = runs?.some(({ status }) => status === 'running')
@@ -57,7 +51,7 @@ export function RunPanel({ assistant, folder, onFinished }: RunPanelProps) {
       {claims.includes('ASSISTANT:EXPORT') && (
         <section aria-labelledby="lancer">
           <h2 id="lancer">Lancer l’assistant</h2>
-          {obstacle ? <p>{obstacle}</p> : <LaunchForm assistant={assistant} folder={folder} onLaunched={load} />}
+          {obstacle ? <p>{obstacle}</p> : <LaunchForm assistant={assistant} onLaunched={load} />}
         </section>
       )}
       <section className="section" aria-labelledby="resultats">
@@ -70,7 +64,7 @@ export function RunPanel({ assistant, folder, onFinished }: RunPanelProps) {
         <ul className="runs">
           {runs?.map((run, index) => (
             <li key={run.id}>
-              <RunDetails run={run} assistantName={assistant.name} folder={folder} first={index === 0} onDeleted={load} />
+              <RunDetails run={run} first={index === 0} onDeleted={load} />
             </li>
           ))}
         </ul>
@@ -122,13 +116,12 @@ function useRuns(id: string, onFinished: () => Promise<unknown>) {
   return { runs, failed, load }
 }
 
-type LaunchFormProps = { assistant: Assistant; folder: Folder; onLaunched: () => Promise<void> }
+type LaunchFormProps = { assistant: Assistant; onLaunched: () => Promise<void> }
 
-function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
+function LaunchForm({ assistant, onLaunched }: LaunchFormProps) {
   const id = useId()
   const [request, setRequest] = useState('')
   const [errors, setErrors] = useState<{ request?: string; files?: string }>({})
-  const [picked, setPicked] = useState<PickedFile[]>([])
   const field = useRef<HTMLInputElement>(null)
   const { company, notice } = assistant.connector!
 
@@ -140,23 +133,11 @@ function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
       ...(text.length > MAX_REQUEST && {
         request: `Votre demande compte ${text.length} caractères, pour ${MAX_REQUEST} au maximum.`,
       }),
-      ...(files.length + picked.length > MAX_FILES && { files: `Joignez ${MAX_FILES} fichiers au maximum.` }),
+      ...(files.length > MAX_FILES && { files: `Joignez ${MAX_FILES} fichiers au maximum.` }),
       ...(files.some(({ size }) => size > MAX_FILE_SIZE) && { files: 'Un fichier dépasse 10 Mo.' }),
     }
     setErrors(found)
     if (Object.keys(found).length > 0) return undefined
-    // Lus maintenant, dans leur version du moment. Un seul fichier absent, et rien ne part.
-    for (const { path, handle } of picked) {
-      const file = await readFile(handle).catch(() => undefined)
-      const problem = !file
-        ? `« ${path} » n’est plus dans le dossier, ou ne peut plus être lu. Retirez-le, puis relancez.`
-        : file.size > MAX_FILE_SIZE && `« ${path} » dépasse 10 Mo.`
-      if (problem) {
-        setErrors({ files: problem })
-        return undefined
-      }
-      files.push(file!)
-    }
 
     const body = new FormData()
     body.set('request', text)
@@ -165,7 +146,6 @@ function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
     await onLaunched()
     if (result !== 'ok') return { ok: false, text: explainAssistant(result) }
     setRequest('')
-    setPicked([])
     form.reset()
     return undefined
   }
@@ -199,7 +179,6 @@ function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
             {errors.files}
           </p>
         )}
-        <FolderFiles folder={folder} space={assistant.workspace} picked={picked} onChange={setPicked} />
       </div>
       {notice && <p className="notice notice-warning">{notice}</p>}
       {assistant.upload.state === 'not_needed' && (
@@ -213,49 +192,9 @@ function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
   )
 }
 
-type FolderFilesProps = {
-  folder: Folder
-  space: { id: string; name: string }
-  picked: PickedFile[]
-  onChange: (picked: PickedFile[]) => void
-}
+type RunDetailsProps = { run: Run; first: boolean; onDeleted: () => Promise<void> }
 
-/** Accès aux fichiers du dossier de l'espace, selon son état. Rien si le navigateur ne le permet pas. */
-function FolderFiles({ folder, space, picked, onChange }: FolderFilesProps) {
-  const { state } = folder
-  switch (state.status) {
-    case 'loading':
-    case 'unsupported':
-      return null
-    case 'ready':
-      return <FilePicker directory={state.directory} picked={picked} onChange={onChange} />
-    case 'locked':
-      return (
-        <div>
-          <button type="button" className="link-button" onClick={() => void folder.open()}>
-            Donner accès au dossier « {state.name} »
-          </button>
-        </div>
-      )
-    case 'none':
-      return (
-        <p className="hint">
-          Pour choisir des fichiers sans les chercher, associez un dossier à l’espace{' '}
-          <Link to={`/espaces/${space.id}`}>{space.name}</Link>.
-        </p>
-      )
-    default:
-      return (
-        <p className="hint">
-          Le dossier de l’espace <Link to={`/espaces/${space.id}`}>{space.name}</Link> est introuvable ou reste à créer.
-        </p>
-      )
-  }
-}
-
-type RunDetailsProps = { run: Run; assistantName: string; folder: Folder; first: boolean; onDeleted: () => Promise<void> }
-
-function RunDetails({ run, assistantName, folder, first, onDeleted }: RunDetailsProps) {
+function RunDetails({ run, first, onDeleted }: RunDetailsProps) {
   const { claims } = useUser()
   const [notice, setNotice] = useState<string>()
   const date = new Date(run.createdAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
@@ -298,9 +237,6 @@ function RunDetails({ run, assistantName, folder, first, onDeleted }: RunDetails
           : un résultat est limité à 20 fichiers et 50 Mo.
         </p>
       )}
-      {run.status === 'done' && (run.answer || outputs.length > 0) && (
-        <StoreRun run={run} outputs={outputs} assistantName={assistantName} folder={folder} />
-      )}
       {inputs.length > 0 && <h3>Fichiers joints</h3>}
       {renderFiles('Fichiers joints', inputs)}
       <p className="hint with-icon">
@@ -318,60 +254,6 @@ function RunDetails({ run, assistantName, folder, first, onDeleted }: RunDetails
       )}
       {deletable && <DeleteRun run={run} onDeleted={onDeleted} />}
     </details>
-  )
-}
-
-type StoreRunProps = { run: Run; outputs: RunFile[]; assistantName: string; folder: Folder }
-
-/** Range la réponse et les fichiers dans le dossier de l'espace, sous le nom de l'assistant. */
-function StoreRun({ run, outputs, assistantName, folder }: StoreRunProps) {
-  const [storing, setStoring] = useState(false)
-  const [notice, setNotice] = useState<Notice>()
-  if (folder.state.status !== 'ready' && folder.state.status !== 'locked') return null
-
-  async function store(): Promise<Notice> {
-    const state = await folder.open()
-    if (state.status === 'locked') return { ok: false, text: 'Le navigateur n’a pas reçu votre accord. Le résultat reste ici.' }
-    if (state.status !== 'ready') return { ok: false, text: 'Le dossier de l’espace est introuvable. Le résultat reste ici.' }
-    // Tout est reçu avant d'écrire : une panne du service ne laisse pas un rangement à moitié fait.
-    const day = new Date(run.createdAt).toLocaleDateString('sv-SE')
-    const files = run.answer ? [{ name: `Réponse du ${day}.txt`, content: new Blob([run.answer]) }] : []
-    for (const { id, name } of outputs) {
-      const response = await fetchFile(`/api/runs/${run.id}/files/${id}`).catch(() => undefined)
-      const content = response?.ok && (await response.blob().catch(() => undefined))
-      if (!content) return { ok: false, text: UNAVAILABLE }
-      files.push({ name, content })
-    }
-    try {
-      const target = await ensureDirectory(state.directory, assistantName)
-      const saved = await storeFiles(target, files)
-      return { ok: true, text: `Rangé dans « ${[...state.path, target.name].join(' / ')} » : ${saved.join(', ')}.` }
-    } catch (error) {
-      const partial = error instanceof StoreError && [
-        `« ${error.failed} » n’a pas été rangé.`,
-        ...(error.saved.length > 0 ? [`Déjà rangé : ${error.saved.join(', ')}.`] : []),
-      ]
-      return { ok: false, text: [explainFolder(error), ...(partial || []), 'Le résultat reste ici.'].join(' ') }
-    }
-  }
-
-  async function submit() {
-    if (storing) return
-    setStoring(true)
-    setNotice(undefined)
-    setNotice(await store().catch((error: unknown) => ({ ok: false, text: explainFolder(error) })))
-    setStoring(false)
-  }
-
-  return (
-    <div className="store-run">
-      <button type="button" className="link-button" aria-disabled={storing} onClick={() => void submit()}>
-        {storing ? 'Rangement…' : 'Ranger dans le dossier'}
-      </button>
-      <div role="status">
-        {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
-      </div>
-    </div>
   )
 }
 

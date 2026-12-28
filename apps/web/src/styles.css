@@ -1458,7 +1458,7 @@ a.assistant-card:hover {
   accent-color: var(--plum);
 }
 
-/* Dossier de l'ordinateur : panneau d'un espace, sous-dossiers et fichiers à cocher. */
+/* Dossier de l'ordinateur : panneau d'un espace, sous-dossiers à cocher. */
 .context h3:focus {
   outline: none;
 }
@@ -1543,36 +1543,6 @@ a.assistant-card:hover {
   cursor: pointer;
 }
 
-.folder-open {
-  width: 100%;
-  min-height: 44px;
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-button.folder-toggle:hover,
-.folder-open:hover {
+button.folder-toggle:hover {
   background: #f8eef4;
-}
-
-.file-picker {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-}
-
-.file-picker > .folder-tree {
-  width: 100%;
-}
-
-.file-picker .files {
-  margin: 0;
-  overflow-wrap: anywhere;
 }

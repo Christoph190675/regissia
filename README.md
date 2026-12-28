@@ -81,11 +81,11 @@ Un espace a une apparence (description, icône, couleur) et un contexte : trois 
 
 ### Dossier de l'ordinateur
 
-Chaque personne peut associer un dossier de son ordinateur à un espace de premier niveau, pour y choisir les fichiers d'un lancement et y ranger les résultats. Un sous-espace utilise un sous-dossier de celui de son parent.
+Chaque personne peut associer un dossier de son ordinateur à un espace de premier niveau. Un sous-espace utilise un sous-dossier de celui de son parent.
 
-Tout se passe dans le navigateur (`apps/web/src/folders/`) : l'accès au dossier est gardé dans sa base IndexedDB, pour le compte connecté, et le serveur n'en sait rien. Il ne reçoit que les fichiers choisis pour un lancement et les noms des sous-dossiers à reprendre comme sous-espaces (`POST /api/workspaces/:id/import`, claim `CREATE`). Regissia ne supprime, ne déplace et ne remplace aucun fichier : un nom déjà pris reçoit un numéro.
+Tout se passe dans le navigateur (`apps/web/src/folders/`) : l'accès au dossier est gardé dans sa base IndexedDB, pour le compte connecté, et le serveur n'en sait rien. Il ne reçoit que les noms des sous-dossiers à reprendre comme sous-espaces (`POST /api/workspaces/:id/import`, claim `CREATE`). Regissia ne lit aucun fichier, et ne supprime, ne déplace et ne remplace rien : il crée seulement les sous-dossiers des nouveaux sous-espaces.
 
-Chrome et Edge le permettent, pas Firefox ni Safari : on y joint ses fichiers et on télécharge les résultats.
+Chrome et Edge le permettent, pas Firefox ni Safari : les espaces y fonctionnent sans dossier.
 
 ## Assistants
 

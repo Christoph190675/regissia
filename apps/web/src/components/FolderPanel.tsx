@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ensureDirectory, explainFolder, pickDirectory, readContent, type Directory, type FolderState } from '../folders/local.ts'
+import { ensureDirectory, explainFolder, pickDirectory, readFolders, type Directory, type FolderState } from '../folders/local.ts'
 import { safeName } from '../folders/names.ts'
 import type { Folder } from '../folders/useFolder.ts'
 import { useUser } from '../session.tsx'
@@ -47,7 +47,7 @@ export function FolderPanel({ folder, path, onCreateSpaces }: FolderPanelProps) 
       const chosen = await pickDirectory()
       if (!chosen) return undefined
       await folder.link(chosen)
-      const { folders } = await readContent(chosen)
+      const folders = await readFolders(chosen)
       setImporting(canCreate && folders.length > 0)
       return { ok: true, text: `Le dossier « ${chosen.name} » est associé à cet espace.` }
     })
@@ -97,7 +97,7 @@ export function FolderPanel({ folder, path, onCreateSpaces }: FolderPanelProps) 
         return (
           <p>
             Ce navigateur ne permet pas d’associer un dossier de votre appareil. Sur ordinateur, Chrome et Edge le
-            permettent. Ici, vous pouvez toujours joindre vos fichiers et télécharger les résultats.
+            permettent. Ici, vos espaces fonctionnent sans dossier.
           </p>
         )
       case 'none':
@@ -112,12 +112,12 @@ export function FolderPanel({ folder, path, onCreateSpaces }: FolderPanelProps) 
         return (
           <>
             <p>
-              Associez un dossier de cet ordinateur : vous y choisirez les fichiers à confier à vos assistants, et vous
-              y rangerez leurs résultats.
+              Associez un dossier de cet ordinateur : ses sous-dossiers pourront devenir des sous-espaces, et chaque
+              nouveau sous-espace y aura son dossier.
             </p>
             <p className="hint">
-              Aucun fichier n’est envoyé sans que vous l’ayez choisi. Vos collègues ne voient pas votre dossier : chacun
-              associe le sien.
+              Regissia ne lit pas vos fichiers et ne les modifie jamais. Vos collègues ne voient pas votre dossier :
+              chacun associe le sien.
             </p>
             <div className="panel-links">
               <button type="button" className="button" aria-disabled={busy} onClick={() => void associate()}>
@@ -232,7 +232,7 @@ function Unlinked({ state: { space, parent }, busy, onAdopt }: UnlinkedProps) {
           <button
             type="button"
             className="link-button"
-            onClick={() => void readContent(parent).then((content) => setFolders(content.folders), () => setFolders([]))}
+            onClick={() => void readFolders(parent).then(setFolders, () => setFolders([]))}
           >
             En choisir un autre
           </button>

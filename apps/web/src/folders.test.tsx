@@ -3,8 +3,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
 import type { FolderInput } from './components/SubfolderImport.tsx'
-import { FakeDirectory, FakeFile } from './folders/fake-directory.ts'
-import { numbered, safeName } from './folders/names.ts'
+import { FakeDirectory } from './folders/fake-directory.ts'
+import { safeName } from './folders/names.ts'
 import type { Link } from './folders/storage.ts'
 import type { Workspace } from './tree.ts'
 
@@ -28,7 +28,6 @@ let claims: string[]
 let workspaces: Workspace[]
 let calls: { method: string; url: string; body: unknown }[]
 let refusal: { url: string; code: number; status: string } | undefined
-let runs: object[]
 let folder: FakeDirectory
 let picker: ReturnType<typeof vi.fn>
 
@@ -41,39 +40,6 @@ const space = (id: string, name: string, parentId: string | null = null): Worksp
   color: 'plum',
   assistants: 0,
 })
-const done = {
-  id: 'r1',
-  author: 'Camille',
-  mine: true,
-  connectorName: 'Boutique',
-  app: 'Claude',
-  company: 'Anthropic',
-  icon: null,
-  modelLabel: 'Claude Essai',
-  request: 'Un devis',
-  status: 'done',
-  failure: null,
-  answer: 'Voici le devis.',
-  filesSkipped: 0,
-  createdAt: '2026-12-28T10:00:00Z',
-  finishedAt: '2026-12-28T10:01:00Z',
-  files: [
-    { id: 'f1', kind: 'input', name: 'prix.txt', size: 3 },
-    { id: 'f2', kind: 'output', name: 'devis.pdf', size: 3 },
-  ],
-}
-const assistant = {
-  id: 'a1',
-  name: 'Devis : mariage',
-  description: 'Prépare les devis',
-  workspace: { id: 'w1', name: 'Clients' },
-  context: { text: '', complete: true },
-  answers: {},
-  mission: 'Mission',
-  correctedFrom: null,
-  connector: { id: 'c1', name: 'Boutique', provider: 'anthropic', app: 'Claude', company: 'Anthropic', icon: null, installed: false, notice: null, modelLabel: 'Essai', status: 'connected' },
-  upload: { state: 'up_to_date', uploadedAt: '2026-12-26T09:00:00Z' },
-}
 
 /** Fait ce que ferait le backend : un espace par dossier, sauf ceux qui existent. */
 function importInto(parentId: string, folders: FolderInput[]): object[] {
@@ -90,13 +56,10 @@ function importInto(parentId: string, folders: FolderInput[]): object[] {
 beforeEach(() => {
   links.clear()
   userId = 'camille'
-  claims = ['READ', 'CREATE', 'WRITE', 'DELETE'].flatMap((claim) => [`WORKSPACE:${claim}`, `ASSISTANT:${claim}`])
-  claims.push('ASSISTANT:EXPORT')
+  claims = ['READ', 'CREATE', 'WRITE', 'DELETE'].map((claim) => `WORKSPACE:${claim}`)
   workspaces = [space('w1', 'Clients'), space('w9', 'Autre')]
   calls = []
   refusal = undefined
-  runs = [done]
-  FakeFile.writeError = undefined
   folder = new FakeDirectory('Mes clients', {
     Dupont: { 'devis.txt': 'Roses 3 €', Archives: { '2025': {} } },
     Durand: {},
@@ -115,21 +78,14 @@ beforeEach(() => {
       if (url === '/api/account/me') {
         return Response.json({ user: { id: userId, name: 'Camille', email: 'c@example.com', organization, roles: [], claims } })
       }
-      if (refusal?.url === url) return Response.json({ status: refusal.status }, { status: refusal.code })
       if (url === '/api/workspaces') return Response.json({ organization, workspaces })
       if (url.endsWith('/context')) {
         const inherited = { identity: [], audience: [], priority: [] }
         return Response.json({ context: { answers, inherited, instructions: 'Texte', correctedFrom: null, outdated: false, complete: true } })
       }
-      if (url === '/api/assistants/a1') return Response.json({ organization, assistant })
-      if (url.endsWith('/assistants')) return Response.json({ assistants: [] })
-      if (url.includes('/runs')) return url.includes('/files/') ? new Response('PDF') : Response.json({ runs })
       return Response.json({ connectors: [] })
     }
-    const body =
-      init.body instanceof FormData
-        ? await Promise.all([...init.body].map(async ([key, value]) => (typeof value === 'string' ? [key, value] : [key, value.name, await value.text()])))
-        : init.body && JSON.parse(String(init.body))
+    const body = init.body && JSON.parse(String(init.body))
     calls.push({ method, url, body })
     if (refusal?.url === url) return Response.json({ status: refusal.status }, { status: refusal.code })
     if (url.endsWith('/import')) return Response.json({ status: 'ok', folders: importInto(url.split('/')[3]!, body.folders) })
@@ -137,7 +93,7 @@ beforeEach(() => {
     if (url === '/api/workspaces') workspaces = [...workspaces, space(`n-${body.name}`, body.name, body.parentId)]
     if (method === 'PATCH') workspaces = workspaces.map((row) => (url.endsWith(`/${row.id}`) ? { ...row, ...body } : row))
     if (method === 'DELETE') workspaces = workspaces.filter(({ id }) => !url.includes(`/${id}?`))
-    return Response.json({ status: 'ok', id: 'r2' })
+    return Response.json({ status: 'ok' })
   })
 })
 afterEach(() => {
@@ -174,7 +130,7 @@ test('associer un dossier, le retrouver, en changer, puis le dissocier', async (
   const first = folder
   const before = folder.tree()
   open('/espaces/w1')
-  expect(await screen.findByText(/Aucun fichier n’est envoyé/)).toBeDefined()
+  expect(await screen.findByText(/Regissia ne lit pas vos fichiers/)).toBeDefined()
   await click('Associer un dossier')
   expect(await screen.findByText('Le dossier « Mes clients » est associé à cet espace.')).toBeDefined()
   expect(picker).toHaveBeenCalledWith({ mode: 'readwrite', id: 'regissia' })
@@ -205,7 +161,7 @@ test('renoncer au choix ne change rien, et un dossier refusé est expliqué', as
   expect(screen.queryByText(/refuse/)).toBeNull()
   picker.mockRejectedValueOnce(new DOMException('', 'SecurityError'))
   await click('Associer un dossier')
-  expect(await screen.findByText('Le navigateur refuse ce dossier ou ce fichier.')).toBeDefined()
+  expect(await screen.findByText('Le navigateur refuse ce dossier.')).toBeDefined()
   expect(links.size).toBe(0)
 })
 
@@ -245,10 +201,6 @@ test('un navigateur sans accès aux dossiers l’explique, sans bouton', async (
   open('/espaces/w1')
   expect(await screen.findByText(/Chrome et Edge le permettent/)).toBeDefined()
   expect((await panel()).queryByRole('button')).toBeNull()
-  cleanup()
-  open('/espaces/w1/assistants/a1')
-  expect(await button('Télécharger devis.pdf')).toBeDefined()
-  expect(screen.queryByText(/associez un dossier/)).toBeNull()
 })
 
 test('les sous-dossiers cochés deviennent des sous-espaces, à la même place', async () => {
@@ -388,99 +340,6 @@ test('supprimer un espace rappelle que ses fichiers restent, et oublie l’assoc
   expect(folder.tree()).toEqual(before)
 })
 
-const launch = async (text = 'Un devis') => {
-  fireEvent.change(await screen.findByLabelText('Votre demande'), { target: { value: text } })
-  await click('Lancer l’assistant')
-}
-
-test('seuls les fichiers cochés partent, dans leur version du moment', async () => {
-  link('w1', 'Mes clients', folder)
-  open('/espaces/w1/assistants/a1')
-  await click('Choisir dans le dossier « Mes clients »')
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'prix.txt' }))
-  fireEvent.click(box('notes.txt'))
-  await click(/Ouvrir le dossier Dupont/)
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'devis.txt' }))
-  await click('Retirer notes.txt')
-  await click('← Dossier parent')
-  expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: 'prix.txt' })).checked).toBe(true)
-  ;(folder.entries.get('prix.txt') as FakeFile).content = 'Tulipes 4 €'
-  await launch()
-  await waitFor(() => expect(calls).toHaveLength(1))
-  expect(calls[0]).toMatchObject({
-    url: '/api/assistants/a1/runs',
-    body: [
-      ['request', 'Un devis'],
-      ['files', 'prix.txt', 'Tulipes 4 €'],
-      ['files', 'devis.txt', 'Roses 3 €'],
-    ],
-  })
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Retirer prix.txt' })).toBeNull())
-})
-
-test('un fichier disparu, trop lourd ou de trop empêche le lancement', async () => {
-  for (const name of ['1', '2', '3', '4']) folder.entries.set(name, new FakeFile(name, name))
-  link('w1', 'Mes clients', folder)
-  open('/espaces/w1/assistants/a1')
-  await click('Choisir dans le dossier « Mes clients »')
-  for (const name of ['1', '2', '3', '4', 'prix.txt', 'notes.txt']) fireEvent.click(await screen.findByRole('checkbox', { name }))
-  await launch()
-  expect(await screen.findByText('Joignez 5 fichiers au maximum.')).toBeDefined()
-  fireEvent.click(box('4'))
-  const price = folder.entries.get('prix.txt') as FakeFile
-  price.gone = true
-  await click('Lancer l’assistant')
-  expect(await screen.findByText(/« prix.txt » n’est plus dans le dossier/)).toBeDefined()
-  price.gone = false
-  price.content = 'x'.repeat(10 * 1_024 * 1_024 + 1)
-  await click('Lancer l’assistant')
-  expect(await screen.findByText('« prix.txt » dépasse 10 Mo.')).toBeDefined()
-  expect(calls).toEqual([])
-})
-
-test('ranger deux fois un résultat ne remplace rien', async () => {
-  link('w1', 'Mes clients', folder)
-  open('/espaces/w1/assistants/a1')
-  await click('Ranger dans le dossier')
-  expect(await screen.findByText('Rangé dans « Mes clients / Devis - mariage » : Réponse du 2026-12-28.txt, devis.pdf.')).toBeDefined()
-  await click('Ranger dans le dossier')
-  expect(await screen.findByText(/Réponse du 2026-12-28 \(2\).txt, devis \(2\).pdf/)).toBeDefined()
-  const stored = { 'Réponse du 2026-12-28.txt': 'Voici le devis.', 'devis.pdf': 'PDF' }
-  expect(folder.tree()['Devis - mariage']).toEqual({
-    ...stored,
-    'Réponse du 2026-12-28 (2).txt': 'Voici le devis.',
-    'devis (2).pdf': 'PDF',
-  })
-})
-
-test('un rangement impossible est expliqué, et le résultat reste', async () => {
-  link('w1', 'Mes clients', folder)
-  folder.permission = 'prompt'
-  folder.answer = 'denied'
-  open('/espaces/w1/assistants/a1')
-  await click('Ranger dans le dossier')
-  expect(await screen.findByText(/n’a pas reçu votre accord. Le résultat reste ici/)).toBeDefined()
-  folder.answer = 'granted'
-  refusal = { url: '/api/runs/r1/files/f2', code: 500, status: 'internal_error' }
-  await click('Ranger dans le dossier')
-  expect(await screen.findByText(/Le service ne répond pas/)).toBeDefined()
-  expect(folder.entries.has('Devis - mariage')).toBe(false)
-  refusal = undefined
-  FakeFile.writeError = 'QuotaExceededError'
-  await click('Ranger dans le dossier')
-  expect(await screen.findByText(/plus assez de place sur le disque. « Réponse du 2026-12-28.txt » n’a pas été rangé/)).toBeDefined()
-  expect(screen.getByText('Voici le devis.')).toBeDefined()
-})
-
-test('sans dossier, l’assistant s’utilise comme avant', async () => {
-  open('/espaces/w1/assistants/a1')
-  expect(await screen.findByText(/associez un dossier à l’espace/)).toBeDefined()
-  expect(screen.queryByRole('button', { name: 'Ranger dans le dossier' })).toBeNull()
-  expect(await button('Télécharger devis.pdf')).toBeDefined()
-  await launch()
-  await waitFor(() => expect(calls).toHaveLength(1))
-})
-
 test.each([
   ['Été 2026', 'Été 2026'],
   ['a/b\\c:d*e?"<>|', 'a-b-c-d-e-----'],
@@ -489,12 +348,7 @@ test.each([
   ['CON', 'CON-'],
   ['aux.txt', 'aux-.txt'],
   ['Console', 'Console'],
-  [`${'x'.repeat(200)}.pdf`, `${'x'.repeat(96)}.pdf`],
+  [`${'x'.repeat(99)}. suite`, 'x'.repeat(99)],
 ])('le nom « %s » devient « %s »', (name, expected) => {
   expect(safeName(name)).toBe(expected)
-})
-
-test('un numéro se place avant l’extension', () => {
-  expect(numbered('devis.pdf', 2)).toBe('devis (2).pdf')
-  expect(numbered('LISEZMOI', 3)).toBe('LISEZMOI (3)')
 })

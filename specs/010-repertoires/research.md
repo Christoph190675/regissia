@@ -28,20 +28,18 @@ Les tests Playwright remplacent la fenêtre de choix par ce dossier privé. Le r
 - **Rationale**: la hiérarchie est respectée par construction, et un seul accord couvre tout. Un collègue qui a la même organisation de dossiers n'a rien à relier.
 - **Conséquence** : un sous-dossier renommé hors de Regissia devient introuvable, et l'écran propose d'en choisir un autre. Côté cloud, l'identifiant du dossier est gardé, donc le lien survit.
 
-## Nommer et ranger
+## Nommer un sous-dossier
 
-- **Decision**: `<dossier de l'espace>/<nom de l'assistant>/`, avec la réponse dans `Réponse du 2026-12-28.txt` et les fichiers produits à côté. Un nom déjà pris devient `nom (2).ext`.
 - **Nettoyage** : `< > : " / \ | ? *` et les caractères de contrôle sont remplacés par un tiret. Points et espaces finaux retirés, noms réservés de Windows complétés, 100 caractères au maximum.
-- **Ordre** : les noms libres sont cherchés avant d'écrire, puis chaque fichier est écrit. Un échec en cours nomme ce qui a été rangé.
 
 ## Google Drive
 
 - **Constat** : avec l'accès simple (`drive.file`), choisir un dossier donne accès au dossier, pas aux fichiers qu'il contient. La liste revient vide, sans erreur.
 - **Pour tout voir** : il faudrait l'accès complet (`drive`), dit restreint : vérification par Google, estimée à 6 semaines environ, et audit de sécurité par un organisme agréé, à renouveler tous les 12 mois, car les fichiers passent par le serveur. Le prix se négocie avec l'organisme. Google réserve cet accès à certains types d'applications, dont la productivité.
 - **Decision** (Christoph, 2026-12-28) : accès simple, `drive.file`. Regissia voit ce qu'il a créé et ce que la personne désigne.
-- **Désigner** : la fenêtre de choix de Google (Google Picker), pour le dossier d'abord, puis pour y ajouter des fichiers ou des sous-dossiers. Regissia ne peut pas lister lui-même les dossiers du compte.
+- **Désigner** : la fenêtre de choix de Google (Google Picker), pour le dossier d'abord, puis pour y ajouter des sous-dossiers. Regissia ne peut pas lister lui-même les dossiers du compte.
 - **Mise en œuvre** : script chargé chez Google après un clic. La fenêtre reçoit un accès de courte durée, donné seulement à la personne qui a relié le compte. L'accès durable reste sur le serveur.
-- **À vérifier avec un vrai compte** : créer un élément dans un dossier désigné, lire le dossier parent d'un fichier désigné, et ce que voit Regissia d'un sous-dossier désigné.
+- **À vérifier avec un vrai compte** : créer un élément dans un dossier désigné, lire le dossier parent d'un sous-dossier désigné, et ce que voit Regissia d'un sous-dossier désigné.
 - **Alternatives considered**:
   - Accès complet : audit annuel, écarté par Christoph.
   - Le parcours de choix par redirection, sans script : Google le réserve aux applications de bureau et mobiles.

@@ -6,8 +6,10 @@
 
 Le dossier local est géré entièrement dans le navigateur : il garde l'accès au dossier choisi, et le
 serveur n'en sait rien. Le dossier cloud est géré entièrement par le backend, qui garde un accès
-chiffré et sert d'intermédiaire. Les écrans utilisent les deux par une même interface : lister, lire,
-créer un sous-dossier, écrire. Le local est livré et essayé en premier.
+chiffré et sert d'intermédiaire. Les écrans utilisent les deux par une même interface : lister
+les sous-dossiers et en créer un. Le local est livré et essayé en premier.
+
+L'usage du dossier par les assistants a été retiré le 2026-12-28, pour une autre fonctionnalité.
 
 ## Technical Context
 
@@ -23,11 +25,11 @@ créer un sous-dossier, écrire. Le local est livré et essayé en premier.
 
 **Project Type**: Application web (`apps/api`, `apps/web`, `e2e`)
 
-**Performance Goals**: Le contenu d'un dossier de 1 000 fichiers s'affiche en moins de 2 secondes
+**Performance Goals**: Les sous-dossiers d'un dossier de 1 000 éléments s'affichent en moins de 2 secondes
 
-**Constraints**: Dépôt public. Aucun nom ni contenu d'un dossier local envoyé au serveur, sauf les sous-dossiers cochés et les fichiers choisis
+**Constraints**: Dépôt public. Aucun nom ni contenu d'un dossier local envoyé au serveur, sauf les noms des sous-dossiers cochés
 
-**Scale/Scope**: Limites existantes : 10 niveaux, 1 000 espaces, 5 fichiers de 10 Mo par lancement
+**Scale/Scope**: Limites existantes : 10 niveaux, 1 000 espaces
 
 ## Constitution Check
 
@@ -62,16 +64,15 @@ specs/010-repertoires/
 ```text
 apps/web/src/
 ├── folders/
-│   ├── folder.ts              # interface commune et erreurs
-│   ├── local.ts               # accès du navigateur, association dans IndexedDB
+│   ├── names.ts               # noms acceptés par Windows
+│   ├── storage.ts             # association gardée dans IndexedDB
+│   ├── local.ts               # accès du navigateur
 │   ├── cloud.ts               # mêmes actions, par les routes du backend
-│   ├── store.ts               # nom de fichier libre, rangement d'un résultat
 │   └── useFolder.ts           # dossier d'un espace, déduit de celui de son parent
 ├── components/FolderPanel.tsx       # associer, état, changer, dissocier
 ├── components/SubfolderImport.tsx   # cocher les sous-dossiers à reprendre
 ├── components/GooglePicker.tsx      # fenêtre de Google, chargée à la demande
-├── components/FilePicker.tsx        # parcourir et cocher des fichiers
-└── components/RunPanel.tsx, pages/WorkspacesPage.tsx, pages/AssistantPage.tsx   # modifiés
+└── pages/WorkspacesPage.tsx         # modifié
 
 apps/api/
 ├── migrations/0016_dossiers-cloud.sql
@@ -81,23 +82,22 @@ apps/api/
 ├── src/cloud/google-drive.ts     # accès limité aux éléments créés ou désignés
 ├── src/cloud-accounts.ts         # connexion, renouvellement et retrait de l'accès
 ├── src/cloud-folders.ts, cloud-routes.ts
-├── src/secret-box.ts, config.ts, run-routes.ts, schema.ts   # modifiés
+├── src/secret-box.ts, config.ts, schema.ts   # modifiés
 └── test/                         # workspace-import, cloud, fake-cloud
 
 e2e/repertoires.e2e.ts
 ```
 
 **Structure Decision**: structure existante conservée. Une seule interface côté écran évite d'écrire deux
-fois le choix des fichiers, le rangement et la reprise des sous-dossiers.
+fois la reprise des sous-dossiers.
 
 ## Ordre de réalisation
 
 1. Associer un dossier local, avec son état et le repli sans dossier (US1, US6).
 2. Reprise des sous-dossiers et arborescence (US2).
-3. Choix des fichiers au lancement (US3), puis rangement des résultats (US4).
-4. **Essai par Christoph sur son PC.** Le dossier local est complet.
-5. Connexion à un compte cloud et OneDrive (US5).
-6. Google Drive en accès limité (US5).
+3. **Essai par Christoph sur son PC.** Le dossier local est complet.
+4. Connexion à un compte cloud et OneDrive (US5).
+5. Google Drive en accès limité (US5).
 
 ## Décision de Christoph
 
@@ -106,7 +106,7 @@ que ce qu'il a créé et ce que la personne lui désigne dans la fenêtre de Goo
 
 ## Risques
 
-- **Google Drive partiel** : une personne peut croire que ses fichiers ont disparu. L'écran le dit à chaque endroit où le dossier s'affiche.
+- **Google Drive partiel** : une personne peut croire que ses sous-dossiers ont disparu. L'écran le dit à chaque endroit où le dossier s'affiche.
 - **Script de Google** : la fenêtre de choix est un script chargé chez Google. Il n'est chargé qu'après un clic, et la politique de sécurité des pages n'autorise que ses adresses.
 - **Accès large chez Microsoft** : l'accord donné par la personne porte sur tous ses fichiers. Regissia doit donc vérifier à chaque appel que l'élément demandé est dans le dossier associé. C'est la partie la plus testée.
 - **Comptes professionnels Microsoft** : une organisation peut refuser une application dont l'éditeur n'est pas vérifié. La vérification est gratuite, mais demande un compte partenaire Microsoft et un nom de domaine.

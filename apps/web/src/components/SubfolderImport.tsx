@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { explainFolder, readContent, type Directory } from '../folders/local.ts'
+import { explainFolder, readFolders, type Directory } from '../folders/local.ts'
 import { safeName, sameName } from '../folders/names.ts'
 import { readLink } from '../folders/storage.ts'
 import type { Folder } from '../folders/useFolder.ts'
@@ -46,7 +46,7 @@ export function SubfolderImport({ directory, space, depth, folder, onCreateSpace
   const read = useCallback(
     async (key: string, from: Directory, owner: Space | undefined) => {
       try {
-        const { folders } = await readContent(from)
+        const folders = await readFolders(from)
         const users = await Promise.all(
           (owner?.children ?? []).map(async (child) => ({
             child,

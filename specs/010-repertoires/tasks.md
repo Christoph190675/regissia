@@ -6,8 +6,9 @@
 
 **Tests**: obligatoires (constitution, principe IV).
 
-Christoph a demandé le code du dossier local le 2026-12-28. Les phases 8 et 9 (cloud) attendent son
-essai, puis son accord.
+Christoph a demandé le code du dossier local le 2026-12-28, puis a retiré l'usage du dossier par les
+assistants (T010, T011, T019), prévu dans une autre fonctionnalité. Les phases 8 et 9 (cloud)
+attendent son essai, puis son accord.
 
 ## Phase 1: Foundational
 
@@ -34,13 +35,9 @@ essai, puis son accord.
 - [x] T008 [US2] Construire `apps/web/src/components/SubfolderImport.tsx`
 - [x] T009 [US2] Créer le sous-dossier avec le sous-espace, et relier après un renommage ou un déplacement, dans `apps/web/src/pages/WorkspacesPage.tsx` et `apps/web/src/components/FolderPanel.tsx`
 
-## Phase 5: User Story 3 - Confier des fichiers (P1)
+## Phases 5 et 6: retirées
 
-- [x] T010 [US3] Parcourir et cocher dans `apps/web/src/components/FilePicker.tsx`, et joindre au lancement dans `apps/web/src/components/RunPanel.tsx`
-
-## Phase 6: User Story 4 - Ranger un résultat (P1)
-
-- [x] T011 [US4] Écrire sans rien remplacer dans `apps/web/src/folders/local.ts`, avec le bouton dans `apps/web/src/components/RunPanel.tsx`
+T010 et T011 : code retiré à la demande de Christoph.
 
 ## Phase 7: Contrôles du dossier local
 
@@ -54,7 +51,6 @@ essai, puis son accord.
 - [ ] T016 [US5] Relier, renouveler et effacer un accès dans `apps/api/src/cloud-accounts.ts`, avec `apps/api/src/secret-box.ts` et `apps/api/src/config.ts`
 - [ ] T017 [US5] Écrire le contrat et OneDrive dans `apps/api/src/cloud/service.ts` et `apps/api/src/cloud/onedrive.ts`
 - [ ] T018 [US5] Servir le dossier sans jamais en sortir dans `apps/api/src/cloud-folders.ts` et `apps/api/src/cloud-routes.ts`
-- [ ] T019 [US5] Joindre et ranger depuis le cloud dans `apps/api/src/run-routes.ts`
 - [ ] T020 [US5] Tester avec un faux service dans `apps/api/test/cloud.test.ts` et `apps/api/test/fake-cloud.ts`
 - [ ] T021 [US5] Brancher les écrans avec `apps/web/src/folders/cloud.ts`, et citer le cloud dans le repli (US6)
 
@@ -66,5 +62,5 @@ essai, puis son accord.
 
 ## Dependencies
 
-T001 et T002, puis US1, qui précède US2, US3, US4 et US6. US3 et US4 sont indépendantes. Le cloud
+T001 et T002, puis US1, qui précède US2 et US6. Le cloud
 demande tout ce qui précède, et Google Drive demande OneDrive.

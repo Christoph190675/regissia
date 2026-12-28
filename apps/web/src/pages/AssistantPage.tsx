@@ -8,11 +8,8 @@ import { PageCard } from '../components/PageCard.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { RunPanel } from '../components/RunPanel.tsx'
 import { SubmitForm, type Notice } from '../components/SubmitForm.tsx'
-import { canUseFolders } from '../folders/local.ts'
-import { useFolder } from '../folders/useFolder.ts'
 import { useListing } from '../listing.ts'
 import { useOrganization, useUser } from '../session.tsx'
-import { buildTree, pathTo, type Space, type Workspace } from '../tree.ts'
 
 export function AssistantPage() {
   const { id } = useParams()
@@ -52,7 +49,6 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
   )
   const hasConnectors = useHasConnectors()
   const { workspace, context } = assistant
-  const folder = useFolder(useSpacePath(workspace.id))
   const back = `/espaces/${workspace.id}`
 
   function open(next: 'edit' | 'delete' | undefined) {
@@ -144,7 +140,7 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
       )}
       <div className="assistant-page">
         <div>
-          <RunPanel assistant={assistant} folder={folder} onFinished={load} />
+          <RunPanel assistant={assistant} onFinished={load} />
         </div>
         <div className="assistant-side">
           <ExportPanel
@@ -165,25 +161,6 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
       </div>
     </PageCard>
   )
-}
-
-const noPath: Space[] = []
-
-/** Chemin de l'espace, pour trouver son dossier. Vide s'il n'y a pas de dossier possible. */
-function useSpacePath(id: string) {
-  const enabled = useUser().claims.includes('WORKSPACE:READ') && canUseFolders()
-  const [path, setPath] = useState(noPath)
-  useEffect(() => {
-    if (!enabled) return
-    let left = false
-    void ask<{ workspaces: Workspace[] }>('GET', '/api/workspaces').then((answer) => {
-      if (!left && answer.result === 'ok') setPath(pathTo(buildTree(answer.data.workspaces), id))
-    })
-    return () => {
-      left = true
-    }
-  }, [enabled, id])
-  return path
 }
 
 function useHasConnectors() {

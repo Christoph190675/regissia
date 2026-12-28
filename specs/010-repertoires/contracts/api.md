@@ -3,7 +3,7 @@
 Refus communs : `401 signed_out`, `403 forbidden`, `404 not_found` pour ce qui n'est pas dans
 l'organisation ou dans le dossier de l'espace, `400 invalid_request`.
 
-Le dossier local n'a aucune route : ses fichiers passent par le formulaire de lancement existant.
+Le dossier local n'a aucune route propre. Seuls les noms des sous-dossiers cochés passent par `import`.
 
 ## Sous-espaces
 
@@ -13,7 +13,7 @@ Le dossier local n'a aucune route : ses fichiers passent par le formulaire de la
 
 Corps : `folders`, une liste de `{ name, children }`, avec `folderId` en plus pour un dossier cloud.
 Un sous-espace du même nom qui existe déjà est repris, pas recréé. Réponse : les espaces concernés,
-avec leur identifiant et leur chemin.
+avec leur identifiant, dans le même ordre.
 
 Refus propres : `422 too_deep`, `422 too_many_workspaces`, `422 missing_answer`. L'écran signale les
 noms refusés avant l'envoi.
@@ -35,25 +35,20 @@ Refus propres : `409 to_renew`, `422 not_top_level`, `422 outside_folder`, `502 
 
 `GET /api/workspaces` donne en plus, pour chaque espace, `folder` : `{ service, name, status }` ou `null`.
 
-## Fichiers cloud
+## Sous-dossiers cloud
 
 | Route | Droit | Effet |
 | --- | --- | --- |
-| `GET /api/workspaces/:id/folder/items?parent=…` | `WORKSPACE:READ` | Sous-dossiers et fichiers : identifiant, nom, taille |
+| `GET /api/workspaces/:id/folder/items?parent=…` | `WORKSPACE:READ` | Sous-dossiers : identifiant et nom |
 | `POST /api/workspaces/:id/folder/subfolder` | `WORKSPACE:CREATE` ou `WORKSPACE:WRITE` | Relie le sous-espace à un sous-dossier du parent, créé au besoin |
-| `POST /api/assistants/:id/runs` | `ASSISTANT:EXPORT` | Existante. Accepte aussi `cloudFiles`, des identifiants. 5 fichiers au total |
-| `POST /api/runs/:id/store` | `ASSISTANT:READ` | Range la réponse et les fichiers, et renvoie leurs noms |
 
-Refus propres : `409 to_renew`, `409 still_running`, `409 file_missing` avec le nom du fichier,
-`413 too_large`, `502 cloud_unavailable`, `507 cloud_full`.
+Refus propres : `409 to_renew`, `502 cloud_unavailable`, `507 cloud_full`.
 
 ## Interface commune aux dossiers (écran)
 
 | Fonction | Effet |
 | --- | --- |
-| `list(path)` | Sous-dossiers et fichiers d'un niveau |
-| `pick(file)` | Fichier à joindre, ou sa référence dans le cloud |
+| `list(path)` | Sous-dossiers d'un niveau |
 | `ensureFolder(name)` | Trouve ou crée un sous-dossier |
-| `store(run)` | Range un résultat sans rien remplacer |
 
 Aucune fonction ne supprime, ne déplace ni ne remplace.
