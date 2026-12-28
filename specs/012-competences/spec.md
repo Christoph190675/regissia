@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: À valider
+**Status**: Validée le 2026-12-28
 
 **Input**: User description: "Nouvelle fonctionnalité : les compétences (skills). Pour définir une compétence, l'utilisateur doit remplir les données suivantes : un nom ; une description, qui définit quand utiliser cette compétence ; des instructions, qui définissent comment l'utiliser : activité, destinataires, vérifications, limites. Le résultat final est un fichier (ou un ensemble de fichiers) qui définit un skill utilisable par n'importe quelle IA." Puis : "Un assistant devient une entité qui peut avoir plusieurs skills."
 
