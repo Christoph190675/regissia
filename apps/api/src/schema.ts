@@ -353,14 +353,6 @@ export const assistant = pgTable(
     connectorId: uuid('connector_id'),
     name: text('name').notNull(),
     description: text('description').notNull(),
-    answerWhen: text('answer_when').notNull(),
-    answerTask: text('answer_task').notNull(),
-    answerResult: text('answer_result').notNull(),
-    answerSources: text('answer_sources').notNull(),
-    answerStorage: text('answer_storage').notNull(),
-    answerDelivery: text('answer_delivery').notNull(),
-    /** Texte corrigé à la main. Sans correction, il est composé à partir des réponses. */
-    mission: text('mission'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -379,6 +371,55 @@ export const assistant = pgTable(
     }).onDelete('set null'),
     index().on(table.organizationId, table.connectorId),
     uniqueIndex('assistant_name_unique').on(table.workspaceId, sql`lower(${table.name})`),
+  ],
+)
+
+/** Savoir-faire commun à l'organisation, que ses assistants se partagent. */
+export const competence = pgTable(
+  'competence',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Quand l'utiliser. */
+    description: text('description').notNull(),
+    activity: text('activity').notNull(),
+    // Vides seulement pour une compétence issue d'une ancienne mission, jusqu'à sa première modification.
+    audience: text('audience').notNull(),
+    checks: text('checks').notNull(),
+    limits: text('limits').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique().on(table.organizationId, table.id),
+    uniqueIndex('competence_name_unique').on(table.organizationId, sql`lower(${table.name})`),
+  ],
+)
+
+/** Compétences d'un assistant. Les deux liens portent la même organisation. */
+export const assistantCompetence = pgTable(
+  'assistant_competence',
+  {
+    organizationId: uuid('organization_id').notNull(),
+    assistantId: uuid('assistant_id').notNull(),
+    competenceId: uuid('competence_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.assistantId, table.competenceId] }),
+    foreignKey({
+      columns: [table.organizationId, table.assistantId],
+      foreignColumns: [assistant.organizationId, assistant.id],
+      name: 'assistant_competence_assistant_fk',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.organizationId, table.competenceId],
+      foreignColumns: [competence.organizationId, competence.id],
+      name: 'assistant_competence_competence_fk',
+    }).onDelete('cascade'),
+    index().on(table.organizationId, table.competenceId),
   ],
 )
 

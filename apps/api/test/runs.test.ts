@@ -7,16 +7,17 @@ import { MAX_RUNNING } from '../src/runs.ts'
 import * as schema from '../src/schema.ts'
 import { startFakeAi } from './fake-ai.ts'
 import { testConfig, testOptions } from './helpers.ts'
-import { answers, clearDatabase, createTeam, devis, type Account } from './team.ts'
+import { clearDatabase, createTeam, devis, relance, type Account } from './team.ts'
 
 const options = testOptions()
 const db = createDatabase(options.pool)
 let ai: Awaited<ReturnType<typeof startFakeAi>>
 let app: FastifyInstance
-const { headers, createAccount, restrict, call, status, addSpace } = createTeam(() => app, db)
+const { headers, createAccount, restrict, call, status, addSpace, addCompetence } = createTeam(() => app, db)
 let camille: Account
 let space: string
 let id: string
+let competenceId: string
 
 const start = () =>
   buildApp({ ...options, config: { ...testConfig, trustedProxies: 1, aiTestUrl: ai.url } })
@@ -66,7 +67,8 @@ beforeEach(async () => {
   app = await start()
   camille = await createAccount('camille')
   space = await addSpace(camille)
-  id = (await call(camille, 'POST', `/workspaces/${space}/assistants`, devis)).body.id
+  competenceId = await addCompetence(camille)
+  id = (await call(camille, 'POST', `/workspaces/${space}/assistants`, { ...devis, competenceIds: [competenceId] })).body.id
 })
 afterEach(() => app.close())
 afterAll(async () => {
@@ -77,6 +79,18 @@ afterAll(async () => {
 test('sans connecteur, ni envoi ni lancement', async () => {
   expect(await upload()).toEqual([422, 'no_connector'])
   expect(await launch('Un devis')).toEqual([422, 'no_connector'])
+})
+
+test('sans compétence, ni téléchargement, ni envoi, ni lancement', async () => {
+  const connectorId = await addConnector('anthropic', 'Claude')
+  await call(camille, 'PATCH', `/assistants/${id}`, { connectorId })
+  await upload()
+  await call(camille, 'DELETE', `/competences/${competenceId}`)
+  expect((await read()).competences).toEqual([])
+  expect(await status(camille, 'GET', `/assistants/${id}/skill`)).toEqual([422, 'no_competence'])
+  expect(await upload()).toEqual([422, 'no_competence'])
+  expect(await launch('Un devis')).toEqual([422, 'no_competence'])
+  expect(await runs()).toEqual([])
 })
 
 describe.each([
@@ -104,10 +118,13 @@ describe.each([
     expect(skills()[0]!.versions[0]).toContain('Une fleuriste')
 
     const own = { identity: 'Une photographe', audience: 'Des mariés', priority: 'Vite' }
+    const second = await addCompetence(camille, relance)
     for (const change of [
       () => call(camille, 'PATCH', `/assistants/${id}`, { name: 'Autre nom' }),
       () => call(camille, 'PATCH', `/assistants/${id}`, { description: 'Autre description' }),
-      () => call(camille, 'PATCH', `/assistants/${id}`, { answers, mission: 'Fais mieux.' }),
+      () => call(camille, 'PATCH', `/competences/${competenceId}`, { limits: 'Jamais de remise' }),
+      () => call(camille, 'PATCH', `/assistants/${id}`, { competenceIds: [competenceId, second] }),
+      () => call(camille, 'PATCH', `/assistants/${id}`, { competenceIds: [second] }),
       () => call(camille, 'PATCH', `/workspaces/${space}`, { context: { answers: own, instructions: null } }),
     ]) {
       await change()
@@ -119,8 +136,11 @@ describe.each([
       expect((await read()).upload.state).toBe('up_to_date')
     }
     expect(skills()).toHaveLength(1)
-    expect(skills()[0]!.versions).toHaveLength(5)
+    expect(skills()[0]!.versions).toHaveLength(7)
+    // Chaque version est complète : le contexte, et le fichier de chaque compétence du moment.
+    expect(skills()[0]!.versions[4]).toMatch(/# Chiffrage[^]*Jamais de remise[^]*# Relance de facture[^]*Aucune menace/)
     expect(skills()[0]!.versions.at(-1)).toContain('Une photographe')
+    expect(skills()[0]!.versions.at(-1)).not.toContain('# Chiffrage')
 
     // Changer le nom ou le modèle du connecteur ne demande pas de renvoi.
     await call(camille, 'PATCH', `/connectors/${connectorId}`, { name: 'Renommé' })
@@ -265,7 +285,8 @@ describe('avec Gemini, sans envoi', () => {
       connector: { app: 'Gemini', company: 'Google', notice: expect.stringContaining('textes et les images') },
     })
     expect(await upload()).toEqual([409, 'not_needed'])
-    await call(camille, 'PATCH', `/assistants/${id}`, { name: 'Tout juste renommé' })
+    const second = await addCompetence(camille, relance)
+    await call(camille, 'PATCH', `/assistants/${id}`, { name: 'Tout juste renommé', competenceIds: [competenceId, second] })
     expect(await launch('Un devis GROS', [['prix.txt', 'Roses 3 €'], ['prix.txt', 'Lys 4 €']])).toEqual([202, 'ok'])
     const run = await finished()
     expect(run).toMatchObject({ status: 'done', app: 'Gemini', company: 'Google', filesSkipped: 1 })

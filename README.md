@@ -89,11 +89,15 @@ Chrome et Edge le permettent, pas Firefox ni Safari : on y joint ses fichiers et
 
 ## Assistants
 
-Un assistant est un skill, au [format ouvert](https://agentskills.io/specification) que lisent Claude, ChatGPT et Gemini. Il appartient à un espace, dont il reçoit le contexte. Sa mission est composée à partir de six réponses par un modèle fixe (`apps/api/src/mission.ts`), et peut être corrigée à la main. `apps/api/src/skill.ts` en fait un fichier `SKILL.md`.
+Un assistant appartient à un espace, dont il reçoit le contexte, et réunit jusqu'à 20 compétences. Une compétence appartient à l'organisation (500 au maximum) et peut servir à plusieurs de ses assistants : un nom, une description (quand l'utiliser) et des instructions (activité, destinataires, vérifications, limites), reprises telles quelles, sans IA.
+
+`apps/api/src/skill.ts` en fait des skills, au [format ouvert](https://agentskills.io/specification) que lisent Claude, ChatGPT et Gemini. Une compétence s'exporte seule, sans contexte, dans un `SKILL.md`, ou se copie en texte. Un assistant s'exporte en un seul skill : son `SKILL.md` porte le contexte et indique quand lire chaque compétence, rangée dans son propre fichier. Un composant installé reçoit le tout en un seul texte. Un assistant sans compétence ne peut être ni téléchargé, ni envoyé, ni lancé.
+
+Les mêmes claims valent pour les assistants et pour les compétences.
 
 | Claim du rôle `ASSISTANT` | Effet |
 | --- | --- |
-| `READ` | Voir les assistants, leurs consignes et leurs résultats |
+| `READ` | Voir les assistants, les compétences et les résultats |
 | `CREATE` | Créer un assistant |
 | `WRITE` | Le modifier et choisir son connecteur |
 | `DELETE` | Le supprimer, et effacer les résultats lancés par d'autres |

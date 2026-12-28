@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
-import { missionQuestions, type Assistant, type AssistantConnector, type ConnectorChoice } from './assistants.ts'
+import { type Assistant, type AssistantConnector, type ConnectorChoice } from './assistants.ts'
+import type { ListedCompetence } from './competences.ts'
 import type { AiComponent } from './components/ComponentsPanel.tsx'
 import type { Run } from './components/RunPanel.tsx'
 
@@ -14,13 +15,14 @@ let claims: string[]
 let roles: { name: string; label: string; claims: string[] }[]
 let connectors: (ConnectorChoice & object)[]
 let assistant: Assistant
+let competences: ListedCompetence[]
 let cards: object[]
 let runs: Run[]
 let recent: object[]
 let space: { id: string; parentId: null; name: string; assistants: number }
 
 const all = ['READ', 'CREATE', 'WRITE', 'DELETE', 'EXPORT'].map((claim) => `ASSISTANT:${claim}`)
-const answers = { when: 'Au besoin', task: 'Un devis', result: 'Juste', sources: 'Le web', storage: 'Ici', delivery: 'Un PDF' }
+const chiffrage = { id: 's1', name: 'Chiffrage', description: 'Pour un prix', complete: true, assistants: 1 }
 const claude: AssistantConnector = {
   id: 'c1',
   name: 'Boutique',
@@ -73,12 +75,11 @@ beforeEach(() => {
     description: 'Prépare les devis',
     workspace: { id: 'w1', name: 'Clients' },
     context: { text: 'Une fleuriste', complete: true },
-    answers,
-    mission: 'Mission composée',
-    correctedFrom: null,
+    competences: [chiffrage],
     connector: claude,
     upload: { state: 'up_to_date', uploadedAt: '2026-12-26T09:00:00Z' },
   }
+  competences = [chiffrage, { ...chiffrage, id: 's2', name: 'Rélance', assistants: 0 }]
   cards = []
   runs = []
   recent = []
@@ -97,6 +98,8 @@ beforeEach(() => {
     [/workspaces\/w1\/runs\?since=/, () => ({ runs: recent })],
     [/assistants\/a1$/, () => ({ organization, assistant })],
     [/assistants\/a1\/runs$/, () => ({ runs })],
+    [/competences$/, () => ({ organization, competences })],
+    [/competences\/s2$/, () => ({ organization, competence: { text: 'Les consignes complètes' } })],
     [/connectors\/choices$/, () => ({ connectors })],
     [/connectors$/, () => ({ organization, connectors })],
     [/components$/, () => ({ organization, components })],
@@ -133,10 +136,9 @@ const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const refusal = (code: number, status: string): Answer => ({ code, body: { status } })
-const MISSION = 'Mission de l’assistant'
+const buttonNamed = (name: string) => screen.queryByRole('button', { name })
 
-test('créer un assistant : identité, six questions, mission corrigée, puis sa page', async () => {
-  replies['POST /api/assistants/mission'] = { body: { status: 'ok', mission: 'Mission composée' } }
+test('créer un assistant : identité, puis compétences cherchées, lues et cochées', async () => {
   replies['POST /api/workspaces/w1/assistants'] = { body: { status: 'ok', id: 'a1' } }
   open('/espaces/w1')
   fireEvent.click(await screen.findByRole('button', { name: 'Créer un assistant' }))
@@ -152,33 +154,96 @@ test('créer un assistant : identité, six questions, mission corrigée, puis sa
   type('Connecteur (facultatif)', 'c1')
   click('Continuer')
 
-  await screen.findByLabelText(missionQuestions[0]!.label)
-  expect(screen.getAllByRole('textbox').map((field) => (field as HTMLTextAreaElement).labels![0]!.textContent)).toEqual([
-    'Quand faut-il l’utiliser ?',
-    'Que doit-il faire ?',
-    'Quel résultat attendez-vous, et comment choisir le bon ?',
-    'Où doit-il chercher les informations ?',
-    'Où doit-il ranger les résultats ?',
-    'Qu’obtenez-vous à la fin ?',
-  ])
-  for (const { name, label } of missionQuestions.slice(1)) type(label, answers[name])
-  click('Continuer')
-  // Seule la question oubliée est signalée, le reste est conservé.
-  expect(await screen.findAllByText('Répondez à cette question pour continuer.')).toHaveLength(1)
-  expect(screen.getByLabelText<HTMLTextAreaElement>('Que doit-il faire ?').value).toBe('Un devis')
-  click('Chaque lundi matin')
-  click('Continuer')
-
-  await screen.findByLabelText(MISSION)
-  type(MISSION, 'Ma mission')
+  fireEvent.click(await screen.findByRole('checkbox', { name: /^Chiffrage/ }))
+  type('Chercher une compétence par son nom', 'RELANCE')
+  expect(screen.queryByRole('checkbox', { name: /^Chiffrage/ })).toBeNull()
+  const details = screen.getByText('Lire').closest('details')!
+  details.open = true
+  fireEvent(details, new Event('toggle'))
+  expect(await screen.findByText('Les consignes complètes')).toBeDefined()
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Rélance/ }))
+  expect(screen.getByText('2 compétences choisies.')).toBeDefined()
   click('Créer l’assistant')
   expect(await screen.findByText('L’assistant « Devis » est créé.')).toBeDefined()
-  const input = { name: 'Devis', description: 'Prépare les devis', connectorId: 'c1', mission: 'Ma mission' }
-  expect(calls.at(-1)).toEqual({
-    method: 'POST',
-    url: '/api/workspaces/w1/assistants',
-    body: { ...input, answers: { ...answers, when: 'Chaque lundi matin' } },
-  })
+  expect(calls).toEqual([
+    {
+      method: 'POST',
+      url: '/api/workspaces/w1/assistants',
+      body: { name: 'Devis', description: 'Prépare les devis', connectorId: 'c1', competenceIds: ['s1', 's2'] },
+    },
+  ])
+})
+
+test('une compétence créée sur place est cochée, et la saisie de l’assistant conservée', async () => {
+  competences = []
+  replies['POST /api/competences/preview'] = { body: { status: 'ok', text: 'Relecture' } }
+  replies['POST /api/competences'] = () => {
+    competences = [{ ...chiffrage, id: 's9', name: 'Accueil' }]
+    return { body: { status: 'ok', id: 's9' } }
+  }
+  replies['POST /api/workspaces/w1/assistants'] = { body: { status: 'ok', id: 'a1' } }
+  open('/espaces/w1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Créer un assistant' }))
+  type('Nom de l’assistant', 'Devis')
+  type('Description', 'Prépare les devis')
+  click('Continuer')
+  expect(await screen.findByText(/n’a pas encore de compétence/)).toBeDefined()
+  click('Créer une compétence')
+  type('Nom de la compétence', 'Accueil')
+  for (const field of screen.getAllByRole('textbox').slice(1)) fireEvent.change(field, { target: { value: 'Texte' } })
+  click('Continuer')
+  await screen.findByText('Relecture')
+  click('Créer la compétence')
+  expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: /^Accueil/ })).checked).toBe(true)
+  click('Créer l’assistant')
+  await screen.findByText('L’assistant « Devis » est créé.')
+  expect(calls.at(-1)!.body).toEqual({ name: 'Devis', description: 'Prépare les devis', connectorId: null, competenceIds: ['s9'] })
+})
+
+test('ajouter ou retirer des compétences depuis la page de l’assistant', async () => {
+  await openAssistant()
+  expect(screen.getByRole('link', { name: 'Chiffrage' }).getAttribute('href')).toBe('/competences/s1')
+  click('Ajouter ou retirer des compétences')
+  fireEvent.click(await screen.findByRole('checkbox', { name: /^Chiffrage/ }))
+  expect(screen.getByText(/Il en faut une pour utiliser l’assistant/)).toBeDefined()
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Rélance/ }))
+  click('Enregistrer')
+  expect(await screen.findByText('L’assistant est modifié.')).toBeDefined()
+  expect(calls).toEqual([{ method: 'PATCH', url: '/api/assistants/a1', body: { competenceIds: ['s2'] } }])
+})
+
+test('au-delà de 20 compétences, les autres ne peuvent plus être cochées', async () => {
+  competences = Array.from({ length: 21 }, (_, index) => ({ ...chiffrage, id: `n${index}`, name: `Savoir ${index}` }))
+  assistant = { ...assistant, competences: competences.slice(0, 20) }
+  await openAssistant()
+  click('Ajouter ou retirer des compétences')
+  const last = await screen.findByRole<HTMLInputElement>('checkbox', { name: /^Savoir 20/ })
+  expect(last.disabled).toBe(true)
+  expect(screen.getByText(/Vous avez atteint le maximum/)).toBeDefined()
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Savoir 0/ }))
+  expect(last.disabled).toBe(false)
+})
+
+test('une compétence supprimée entre-temps quitte le choix, avec une explication', async () => {
+  await openAssistant()
+  click('Ajouter ou retirer des compétences')
+  fireEvent.click(await screen.findByRole('checkbox', { name: /^Rélance/ }))
+  replies['PATCH /api/assistants/a1'] = () => {
+    competences = [chiffrage]
+    return refusal(422, 'unknown_competence')
+  }
+  click('Enregistrer')
+  expect(await screen.findByText(/vient d’être supprimée/)).toBeDefined()
+  expect(screen.queryByRole('checkbox', { name: /^Rélance/ })).toBeNull()
+  expect(screen.getByText('1 compétence choisie.')).toBeDefined()
+})
+
+test('sans compétence, l’assistant ne peut être ni téléchargé, ni envoyé, ni lancé', async () => {
+  assistant = { ...assistant, competences: [], upload: { state: 'outdated', uploadedAt: '2026-12-26T09:00:00Z' } }
+  await openAssistant()
+  expect(screen.getByText(/Donnez-lui-en une pour l’envoyer à son IA ou le télécharger/)).toBeDefined()
+  expect(screen.getByText(/donnez-lui d’abord une compétence/)).toBeDefined()
+  for (const name of ['Télécharger l’assistant', 'Renvoyer à l’IA', 'Lancer l’assistant']) expect(buttonNamed(name)).toBeNull()
 })
 
 test('annuler ne crée rien, et sans connecteur la création reste possible', async () => {
@@ -193,35 +258,15 @@ test('annuler ne crée rien, et sans connecteur la création reste possible', as
 })
 
 test('un nom déjà pris ramène à la première étape', async () => {
-  replies['POST /api/assistants/mission'] = { body: { status: 'ok', mission: 'Mission composée' } }
   replies['PATCH /api/assistants/a1'] = refusal(409, 'name_taken')
   await openAssistant()
   click('Modifier l’assistant')
   type('Nom de l’assistant', 'Relances')
   click('Continuer')
-  await screen.findByLabelText('Que doit-il faire ?')
-  click('Continuer')
-  await screen.findByLabelText(MISSION)
+  await screen.findByRole('checkbox', { name: /^Chiffrage/ })
   click('Enregistrer')
   expect(await screen.findByText('Un assistant de cet espace porte déjà ce nom.')).toBeDefined()
   expect(calls.at(-1)!.body).toEqual({ name: 'Relances' })
-})
-
-test('une mission corrigée à la main n’est remplacée qu’avec accord', async () => {
-  replies['POST /api/assistants/mission'] = { body: { status: 'ok', mission: 'Nouvelle composition' } }
-  assistant = { ...assistant, mission: 'Ma mission', correctedFrom: 'Mission composée' }
-  await openAssistant()
-  click('Modifier l’assistant')
-  click('Continuer')
-  type('Que doit-il faire ?', 'Une facture')
-  click('Continuer')
-  expect(await screen.findByText(/ont changé depuis vos corrections/)).toBeDefined()
-  expect(screen.getByLabelText<HTMLTextAreaElement>(MISSION).value).toBe('Ma mission')
-  click('Générer le texte à nouveau')
-  expect(screen.getByLabelText<HTMLTextAreaElement>(MISSION).value).toBe('Nouvelle composition')
-  click('Enregistrer')
-  expect(await screen.findByText('L’assistant est modifié.')).toBeDefined()
-  expect(calls.at(-1)!.body).toEqual({ answers: { ...answers, task: 'Une facture' }, mission: null })
 })
 
 test('l’espace montre ses assistants et les travaux du jour, relus tant qu’un travail est en cours', async () => {
@@ -258,7 +303,7 @@ test('sans droit, les actions d’un assistant sont cachées', async () => {
   runs = [{ ...run, mine: false }]
   await openAssistant()
   await screen.findByText('Voici le devis.')
-  for (const name of ['Modifier l’assistant', 'Supprimer l’assistant', 'Renvoyer à l’IA', 'Télécharger l’assistant', 'Lancer l’assistant', 'Effacer ce résultat']) {
+  for (const name of ['Modifier l’assistant', 'Ajouter ou retirer des compétences', 'Supprimer l’assistant', 'Renvoyer à l’IA', 'Télécharger l’assistant', 'Lancer l’assistant', 'Effacer ce résultat']) {
     expect(screen.queryByRole('button', { name })).toBeNull()
   }
   cleanup()

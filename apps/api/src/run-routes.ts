@@ -38,6 +38,7 @@ const codes: Record<Status, number> = {
   still_running: 409,
   upload_running: 409,
   too_large: 413,
+  no_competence: 422,
   no_connector: 422,
   invalid_key: 422,
   too_many_runs: 429,

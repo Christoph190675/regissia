@@ -4,29 +4,25 @@ import { ask, failureText, UNAVAILABLE, type ApiResult } from '../api.ts'
 import {
   INSTALLED,
   MAX_DESCRIPTION,
-  MAX_MISSION,
   MAX_NAME,
-  missionQuestions,
-  noMissionAnswers,
   type Assistant,
   type AssistantInput,
   type ConnectorChoice,
   type ConnectorStatus,
-  type MissionAnswers,
-  type MissionQuestion,
 } from '../assistants.ts'
 import { isAdmin } from '../claims.ts'
+import { MAX_COMPETENCES, type CompetenceTexts, type ListedCompetence } from '../competences.ts'
+import { useListing } from '../listing.ts'
 import { useUser } from '../session.tsx'
 import { AiIcon } from './AiIcon.tsx'
-import { Examples } from './Examples.tsx'
+import { CompetencePicker } from './CompetencePicker.tsx'
+import { CompetenceWizard } from './CompetenceWizard.tsx'
 import { Field } from './Field.tsx'
-import { checkText, GeneratedText, type Corrected } from './GeneratedText.tsx'
 import { Panel } from './Panel.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
-import { TextArea } from './TextArea.tsx'
 
-const steps = { identity: 'L’assistant', questions: 'Les questions', mission: 'La mission' }
-type Step = keyof typeof steps
+const steps = { identity: 'L’assistant', competences: 'Ses compétences' }
+export type Step = keyof typeof steps
 const path = Object.keys(steps) as Step[]
 
 const NAME_TAKEN = 'Un assistant de cet espace porte déjà ce nom.'
@@ -39,25 +35,25 @@ type AssistantWizardProps = {
   context: { text: string; complete: boolean }
   /** Assistant à modifier. Absent pour une création. */
   current?: Assistant
+  /** Étape ouverte en premier. */
+  start?: Step
   /** Renvoie le résultat d'un refus, ou rien si l'action est terminée. */
   onSubmit: (input: AssistantInput) => Promise<Exclude<ApiResult, 'ok'> | undefined>
   onCancel: () => void
 }
 
 /** Parcours en étapes. Rien n'est enregistré avant la dernière, et revenir en arrière garde la saisie. */
-export function AssistantWizard({ title, submitLabel, space, context, current, onSubmit, onCancel }: AssistantWizardProps) {
-  const [step, setStep] = useState<Step>('identity')
+export function AssistantWizard({ title, submitLabel, space, context, current, start, onSubmit, onCancel }: AssistantWizardProps) {
+  const { claims } = useUser()
+  const [step, setStep] = useState<Step>(start ?? 'identity')
   const [name, setName] = useState(current?.name ?? '')
   const [description, setDescription] = useState(current?.description ?? '')
   const [connectorId, setConnectorId] = useState(current?.connector?.id ?? null)
   const [errors, setErrors] = useState<{ name?: string; description?: string }>({})
-  const [answers, setAnswers] = useState(current?.answers ?? noMissionAnswers)
-  const [answerErrors, setAnswerErrors] = useState<Partial<MissionAnswers>>({})
-  const [generated, setGenerated] = useState('')
-  const [corrected, setCorrected] = useState<Corrected | undefined>(() =>
-    current && current.correctedFrom !== null ? { text: current.mission, from: current.correctedFrom } : undefined,
-  )
-  const [textError, setTextError] = useState<string>()
+  const [competenceIds, setCompetenceIds] = useState(() => current?.competences.map(({ id }) => id) ?? [])
+  const { data, failed, load } = useListing<{ competences: ListedCompetence[] }>('/api/competences')
+  /** Création d'une compétence, à la place du parcours, dont la saisie est gardée. */
+  const [creating, setCreating] = useState(false)
 
   async function leaveIdentity() {
     const found = {
@@ -65,44 +61,44 @@ export function AssistantWizard({ title, submitLabel, space, context, current, o
       ...problemOf('description', description, MAX_DESCRIPTION, 'Décrivez l’assistant en une phrase.'),
     }
     setErrors(found)
-    if (Object.keys(found).length === 0) setStep('questions')
-    return undefined
-  }
-
-  async function leaveQuestions(): Promise<Notice | undefined> {
-    const found: Partial<MissionAnswers> = {}
-    for (const { name: question, max } of missionQuestions) {
-      const { length } = answers[question].trim()
-      if (length === 0) found[question] = 'Répondez à cette question pour continuer.'
-      else if (length > max) found[question] = `Votre réponse compte ${length} caractères, pour ${max} au maximum.`
-    }
-    setAnswerErrors(found)
-    if (Object.keys(found).length > 0) return undefined
-    const answer = await ask<{ mission: string }>('POST', '/api/assistants/mission', { answers })
-    if (answer.result !== 'ok') return { ok: false, text: explainAssistant(answer.result) }
-    setGenerated(answer.data.mission)
-    setTextError(undefined)
-    setStep('mission')
+    if (Object.keys(found).length === 0) setStep('competences')
     return undefined
   }
 
   async function finish(): Promise<Notice | undefined> {
-    const text = corrected?.text.trim()
-    const error = checkText(text, MAX_MISSION)
-    setTextError(error)
-    if (error) return undefined
-    const input = { name: name.trim(), description: description.trim(), connectorId, answers, mission: text ?? null }
-    const refused = await onSubmit(input)
+    const refused = await onSubmit({ name: name.trim(), description: description.trim(), connectorId, competenceIds })
     if (!refused) return undefined
-    if (refused !== 'name_taken') return { ok: false, text: explainAssistant(refused) }
-    setErrors({ name: NAME_TAKEN })
-    setStep('identity')
+    if (refused === 'name_taken') {
+      setErrors({ name: NAME_TAKEN })
+      setStep('identity')
+      return undefined
+    }
+    if (refused === 'unknown_competence') {
+      const latest = await load()
+      if (latest) setCompetenceIds(competenceIds.filter((id) => latest.competences.some((one) => one.id === id)))
+    }
+    return { ok: false, text: explainAssistant(refused) }
+  }
+
+  async function addCompetence(texts: CompetenceTexts) {
+    const answer = await ask<{ id: string }>('POST', '/api/competences', texts)
+    if (answer.result !== 'ok') return answer.result
+    await load()
+    // Au-delà du maximum, elle rejoint la liste sans être cochée.
+    setCompetenceIds((ids) => (ids.length < MAX_COMPETENCES ? [...ids, answer.data.id] : ids))
+    setCreating(false)
     return undefined
   }
 
-  function pick(question: MissionQuestion, example: string) {
-    const answer = answers[question].trim()
-    setAnswers({ ...answers, [question]: answer ? `${answer}\n${example}` : example })
+  if (creating) {
+    return (
+      <CompetenceWizard
+        title="Nouvelle compétence"
+        submitLabel="Créer la compétence"
+        onSubmit={addCompetence}
+        onCancel={() => setCreating(false)}
+      />
+    )
   }
 
   const previous = path[path.indexOf(step) - 1]
@@ -138,41 +134,14 @@ export function AssistantWizard({ title, submitLabel, space, context, current, o
         </SubmitForm>
       )}
 
-      {step === 'questions' && (
-        <SubmitForm submitLabel="Continuer" sendingLabel="Un instant…" onSubmit={leaveQuestions}>
-          <p>Vos réponses donnent sa mission à l’assistant. Vous pourrez la relire et la corriger ensuite.</p>
-          {missionQuestions.map(({ name: question, label, hint, max, examples }, index) => (
-            <div key={question} className="field">
-              <TextArea
-                label={label}
-                hint={`${hint} ${max.toLocaleString('fr')} caractères au maximum.`}
-                rows={3}
-                value={answers[question]}
-                onChange={(value) => setAnswers({ ...answers, [question]: value })}
-                error={answerErrors[question]}
-              />
-              <Examples
-                label={`Exemples pour la question ${index + 1}`}
-                values={examples}
-                onPick={(example) => pick(question, example)}
-              />
-            </div>
-          ))}
-        </SubmitForm>
-      )}
-
-      {step === 'mission' && (
+      {step === 'competences' && (
         <SubmitForm submitLabel={submitLabel} sendingLabel="Enregistrement…" onSubmit={finish}>
-          <GeneratedText
-            label="Mission de l’assistant"
-            hint={`Relisez et corrigez si besoin, en ${MAX_MISSION.toLocaleString('fr')} caractères au maximum.`}
-            generated={generated}
-            corrected={corrected}
-            error={textError}
-            onChange={(next) => {
-              setCorrected(next)
-              if (!next) setTextError(undefined)
-            }}
+          <CompetencePicker
+            competences={data?.competences}
+            failed={failed}
+            chosen={competenceIds}
+            onChange={setCompetenceIds}
+            onCreate={claims.includes('ASSISTANT:CREATE') ? () => setCreating(true) : undefined}
           />
         </SubmitForm>
       )}
@@ -285,8 +254,10 @@ export function explainAssistant(result: ApiResult): string {
       return NAME_TAKEN
     case 'too_many_assistants':
       return 'Cet espace a atteint la limite de 100 assistants.'
-    case 'missing_answer':
-      return 'Une question n’a pas de réponse. Revenez aux questions pour la compléter.'
+    case 'unknown_competence':
+      return 'Une compétence choisie vient d’être supprimée. Elle est retirée de votre choix : vérifiez-le, puis enregistrez.'
+    case 'no_competence':
+      return 'Donnez d’abord une compétence à cet assistant.'
     case 'not_found':
       return 'Cet assistant, son espace ou son connecteur n’existe plus. Rechargez la page.'
     case 'no_connector':

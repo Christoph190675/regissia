@@ -8,6 +8,9 @@
 
 **Input**: User description: "Au lieu de créer des agents IA, on va créer des skills, que l'on va appeler dans l'application des « assistants ». Exporter vers un outil comme Claude : l'utilisateur entre ses données de connexion à l'IA de son choix (Claude, ChatGPT, etc.) et les skills y sont exportés. Regissia n'est qu'un moyen de visualiser les différents assistants et de récupérer les résultats, il ne se substitue pas à une IA. Un assistant se définit par un nom, une description, un contexte (celui de l'espace parent) et une mission, générée à partir de questions : quand faut-il l'utiliser ; que doit-il faire ; quel doit être le résultat, comment le choisir ; où chercher les informations (web, local, etc.) ; où ranger les résultats ; ce que j'obtiens à la fin."
 
+> Depuis la fonctionnalité 012 (`specs/012-competences/`), les compétences remplacent les six questions
+> et la mission : FR-003 à FR-005, et la partie « mission » de FR-001 et FR-007, ne s'appliquent plus.
+
 Un assistant est un skill : un petit dossier d'instructions, dans un format ouvert, que plusieurs IA
 savent lire. Regissia aide à l'écrire, à le ranger et à l'envoyer. C'est toujours l'IA choisie par la
 personne qui fait le travail.

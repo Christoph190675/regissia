@@ -91,7 +91,8 @@ const hasResult = ({ status, answer, files }: Run) =>
   status === 'done' && (Boolean(answer) || files.some(({ kind }) => kind === 'output'))
 
 /** Ce qu'il faut faire avant de pouvoir lancer l'assistant, ou rien s'il est prêt. */
-function obstacleTo({ connector, upload }: Assistant): string | undefined {
+function obstacleTo({ competences, connector, upload }: Assistant): string | undefined {
+  if (competences.length === 0) return 'Pour le lancer, donnez-lui d’abord une compétence dans la partie « Ses compétences ».'
   if (!connector) return 'Pour le lancer d’ici, choisissez d’abord un connecteur dans la partie « Son IA ».'
   if (connector.status === 'unsupported') return 'Pour le lancer d’ici, choisissez un autre connecteur dans la partie « Son IA ».'
   if (!isUsable(connector)) return 'Vous pourrez le lancer d’ici quand la clé de son connecteur aura été ressaisie.'
@@ -223,7 +224,7 @@ function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
       {notice && <p className="notice notice-warning">{notice}</p>}
       {assistant.upload.state === 'not_needed' && (
         <p className="hint">
-          Regissia transmet à {company}, à chaque lancement, le nom, la description, la mission et le contexte de
+          Regissia transmet à {company}, à chaque lancement, le nom, la description, les compétences et le contexte de
           l’espace, avec votre demande et ses fichiers.
         </p>
       )}

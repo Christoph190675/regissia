@@ -571,7 +571,7 @@ function Content({ space, linkTo, stage, onCreate }: ContentProps) {
             )}
             {onCreate ? (
               <>
-                <span>Six questions suffisent pour lui donner une mission.</span>
+                <span>Choisissez ses compétences, et il s’en servira pour vous.</span>
                 <button type="button" className="button" onClick={onCreate}>
                   Créer un assistant
                 </button>

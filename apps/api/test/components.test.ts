@@ -7,14 +7,14 @@ import { createDatabase } from '../src/database.ts'
 import * as schema from '../src/schema.ts'
 import { startFakeAi } from './fake-ai.ts'
 import { testConfig, testOptions } from './helpers.ts'
-import { clearDatabase, createTeam, devis, type Account } from './team.ts'
+import { clearDatabase, createTeam, devis, relance, type Account } from './team.ts'
 
 const options = testOptions()
 const db = createDatabase(options.pool)
 let ai: Awaited<ReturnType<typeof startFakeAi>>
 let app: FastifyInstance
 let seen: string[]
-const { headers, createAccount, restrict, call: rawCall, addSpace } = createTeam(() => app, db)
+const { headers, createAccount, restrict, call: rawCall, addSpace, addCompetence } = createTeam(() => app, db)
 const call = async (...args: Parameters<typeof rawCall>) => {
   const answer = await rawCall(...args)
   seen.push(JSON.stringify(answer.body))
@@ -46,7 +46,8 @@ async function prepare() {
   expect(await status(camille, 'POST', '/connectors', link)).toEqual([200, 'ok'])
   const [{ id: connectorId }] = await connectors()
   const space = await addSpace(camille)
-  const { id } = (await call(camille, 'POST', `/workspaces/${space}/assistants`, { ...devis, connectorId })).body
+  const competenceIds = [await addCompetence(camille), await addCompetence(camille, relance)]
+  const { id } = (await call(camille, 'POST', `/workspaces/${space}/assistants`, { ...devis, connectorId, competenceIds })).body
   return { id: id as string, connectorId: connectorId as string }
 }
 async function launch(id: string, request: string) {
@@ -171,6 +172,9 @@ test('un connecteur installé sert comme une IA fournie, jusqu’au résultat', 
   const output = run.files.find(({ kind }: { kind: string }) => kind === 'output')
   const file = await app.inject({ url: `/api/runs/${run.id}/files/${output.id}`, headers: headers(camille.cookie) })
   expect(file.body).toContain('prix.txt: Roses 3 €')
+  // Un composant ne reçoit qu'un texte : il contient l'assistant et toutes ses compétences.
+  const { consignes } = JSON.parse(ai.state.seen.findLast(({ path, body }) => path.endsWith('/travaux') && body)!.body)
+  expect(consignes).toMatch(/^---\nname: devis-de-mariage-[^]*# Chiffrage[^]*Aucun prix inventé[^]*# Relance de facture[^]*Aucune menace/)
 
 })
 

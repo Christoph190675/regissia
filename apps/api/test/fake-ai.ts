@@ -75,14 +75,17 @@ export async function startFakeAi(port = 0) {
 
   /** Vérifie le skill comme le font les fournisseurs, puis l'enregistre. */
   async function saveSkill(account: string, request: IncomingMessage, body: Buffer, existing?: Skill) {
-    const path = /filename="([^"]*)"/.exec(body.toString('utf8'))?.[1]
-    const [file] = await uploaded(request, body)
-    const content = file!.content.toString('utf8')
+    const paths = [...body.toString('utf8').matchAll(/filename="([^"]*)"/g)].map(([, path]) => path!)
+    const received = (await uploaded(request, body)).map((file) => file.content.toString('utf8'))
+    const [content = ''] = received
     const header = /^---\nname: (.*)\ndescription: (".*")\n---\n/.exec(content)
     const name = header?.[1] ?? ''
     const description = JSON.parse(header?.[2] ?? '""') as string
     const valid =
-      path === `${name}/SKILL.md` &&
+      paths[0] === `${name}/SKILL.md` &&
+      new Set(paths).size === received.length &&
+      paths.every((path) => path.startsWith(`${name}/`)) &&
+      linksOf(content).every((link) => paths.includes(`${name}/${link}`)) &&
       /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) &&
       name.length <= 64 &&
       !/claude|anthropic/.test(name) &&
@@ -92,11 +95,11 @@ export async function startFakeAi(port = 0) {
       (!existing || existing.name === name)
     if (!valid) throw new Refusal(400, { type: 'invalid_request_error', message: 'skill invalide' })
     if (existing) {
-      existing.versions.push(content)
+      existing.versions.push(received.join('\n'))
       return existing
     }
     const id = newId('skill')
-    skills.set(id, { account, name, versions: [content] })
+    skills.set(id, { account, name, versions: [received.join('\n')] })
     return Object.assign(skills.get(id)!, { id })
   }
 
@@ -327,8 +330,10 @@ export async function startFakeAi(port = 0) {
       const [source] = environment.sources
       const name = /^\/\.agents\/skills\/([^/]+)\/SKILL\.md$/.exec(source!.target)?.[1]
       if (!name || !source!.content.startsWith(`---\nname: ${name}\n`)) throw missing()
+      const targets = environment.sources.map(({ target }) => target)
+      if (!linksOf(source!.content).every((link) => targets.includes(`/.agents/skills/${name}/${link}`))) throw missing()
       const work = newId('int')
-      const skill = { account, name, versions: [source!.content] }
+      const skill = { account, name, versions: [environment.sources.map(({ content }) => content).join('\n')] }
       works.set(work, { prompt: asked.input, environment: asked.environment, skill, files: [...environment.files.values()], outputs: [], polls: 0 })
       return { id: work, status: 'queued' }
     }
@@ -451,6 +456,9 @@ function accountOf(key: string, refusal = 401): string {
   }
   return account
 }
+
+/** Fichiers cités par SKILL.md : ils doivent tous avoir été transmis. */
+const linksOf = (content: string) => [...content.matchAll(/^Fichier : \[.*\]\((.*)\)$/gm)].map(([, path]) => path!)
 
 async function uploaded(request: IncomingMessage, body: Buffer): Promise<StoredFile[]> {
   const headers = { 'content-type': request.headers['content-type']! }

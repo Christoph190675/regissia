@@ -1,12 +1,10 @@
-import { useState, type ReactNode } from 'react'
-import claude from '../../../api/src/providers/anthropic/icon.svg?raw'
-import gemini from '../../../api/src/providers/gemini/icon.svg?raw'
-import chatgpt from '../../../api/src/providers/openai/icon.svg?raw'
+import { useState } from 'react'
 import { download, send } from '../api.ts'
 import { INSTALLED, type Assistant, type AssistantConnector } from '../assistants.ts'
 import { useUser } from '../session.tsx'
 import { AiIcon } from './AiIcon.tsx'
 import { explainAssistant, NoConnector } from './AssistantWizard.tsx'
+import { ImportGuides } from './ImportGuides.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
 
 type ExportPanelProps = {
@@ -23,8 +21,9 @@ export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: E
   const canExport = useUser().claims.includes('ASSISTANT:EXPORT')
   const { connector, upload } = assistant
   const usable = connector && isUsable(connector)
+  const skilled = assistant.competences.length > 0
   return (
-    <section aria-labelledby="ia">
+    <section className="section" aria-labelledby="ia">
       <h2 id="ia">Son IA</h2>
       {connector ? (
         <>
@@ -78,10 +77,13 @@ export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: E
           )}
         </>
       )}
-      {canExport && usable && upload.state !== 'not_needed' && (
+      {canExport && usable && skilled && upload.state !== 'not_needed' && (
         <SendForm assistant={assistant} company={connector.company} onSent={onChanged} />
       )}
-      {canExport && <Download assistant={assistant} />}
+      {canExport && skilled && <Download assistant={assistant} />}
+      {canExport && !skilled && (
+        <p>Cet assistant n’a pas de compétence. Donnez-lui-en une pour l’envoyer à son IA ou le télécharger.</p>
+      )}
     </section>
   )
 }
@@ -116,7 +118,7 @@ function SendForm({ assistant, company, onSent }: SendFormProps) {
   return (
     <SubmitForm submitLabel={state === 'never' ? 'Envoyer à l’IA' : 'Renvoyer à l’IA'} sendingLabel="Envoi…" onSubmit={submit}>
       <p className="hint">
-        Regissia transmet à {company} le nom, la description, la mission et le contexte de l’espace, puis vos demandes
+        Regissia transmet à {company} le nom, la description, les compétences et le contexte de l’espace, puis vos demandes
         et leurs fichiers quand vous lancez l’assistant. {company} facture cet usage à votre organisation.
       </p>
     </SubmitForm>
@@ -146,48 +148,7 @@ function Download({ assistant }: { assistant: Assistant }) {
       <div role="status">
         {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
       </div>
-      <Guide app="Claude" icon={claude} url="https://support.claude.com/en/articles/12512180-use-skills-in-claude">
-        <p>Ouvert à toutes les offres, gratuite comprise.</p>
-        <ol>
-          <li>Dans les réglages, vérifiez que la création de fichiers est activée.</li>
-          <li>
-            Ouvrez « Plugins » dans le menu de gauche, puis « Add » et « Upload plugin ». Si votre menu affiche «
-            Customize », passez par « Skills », « + », « Create skill » et « Upload a skill ».
-          </li>
-          <li>Choisissez le fichier téléchargé.</li>
-        </ol>
-      </Guide>
-      <Guide app="ChatGPT" icon={chatgpt} url="https://help.openai.com/en/articles/20001066-skills-in-chatgpt">
-        <p>
-          L’aide d’OpenAI ne cite que les offres Business, Enterprise, Healthcare et Edu. Elle indique où importer le
-          fichier selon votre offre.
-        </p>
-      </Guide>
-      <Guide app="Gemini" icon={gemini} url="https://support.google.com/gemini/answer/18977944">
-        <ol>
-          <li>Ouvrez la page des skills, puis « Create » et « Upload ».</li>
-          <li>Choisissez le fichier téléchargé, puis « Upload ».</li>
-          <li>Relisez l’assistant, puis « Create ».</li>
-        </ol>
-      </Guide>
-      <p className="hint">Les noms des menus peuvent changer : l’aide de chaque IA fait foi.</p>
+      <ImportGuides />
     </section>
-  )
-}
-
-function Guide({ app, icon, url, children }: { app: string; icon: string; url: string; children: ReactNode }) {
-  return (
-    <details className="guide">
-      <summary>
-        <AiIcon app={app} icon={icon} />
-        Ajouter à {app}
-      </summary>
-      {children}
-      <p>
-        <a href={url} target="_blank" rel="noreferrer">
-          Aide de {app} (nouvel onglet)
-        </a>
-      </p>
-    </details>
   )
 }

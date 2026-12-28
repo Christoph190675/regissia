@@ -3,6 +3,8 @@ import { Layout } from './components/Layout.tsx'
 import { AccountPage } from './pages/AccountPage.tsx'
 import { AccountsPage } from './pages/AccountsPage.tsx'
 import { AssistantPage } from './pages/AssistantPage.tsx'
+import { CompetencePage } from './pages/CompetencePage.tsx'
+import { CompetencesPage } from './pages/CompetencesPage.tsx'
 import { ConnectorsPage } from './pages/ConnectorsPage.tsx'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
@@ -32,6 +34,8 @@ export function App() {
             </Route>
             <Route element={<RequireClaim claim="ASSISTANT:READ" />}>
               <Route path="espaces/:space/assistants/:id" element={<AssistantPage />} />
+              <Route path="competences" element={<CompetencesPage />} />
+              <Route path="competences/:id" element={<CompetencePage />} />
             </Route>
             <Route element={<RequireAdmin />}>
               <Route path="connecteurs" element={<ConnectorsPage />} />
