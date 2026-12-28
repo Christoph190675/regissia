@@ -19,7 +19,10 @@ type FolderPanelProps = {
 /** Dossier de l'ordinateur associé à l'espace affiché. */
 export function FolderPanel({ folder, path, onCreateSpaces }: FolderPanelProps) {
   const { state } = folder
-  const canCreate = useUser().claims.includes('WORKSPACE:CREATE')
+  const { claims } = useUser()
+  const canCreate = claims.includes('WORKSPACE:CREATE')
+  // Sans ce droit, les assistants n'apparaissent nulle part : les textes n'en parlent pas.
+  const seesAssistants = claims.includes('ASSISTANT:READ')
   const [importing, setImporting] = useState(false)
   const [notice, setNotice] = useState<Notice>()
   const [busy, setBusy] = useState(false)
@@ -98,7 +101,7 @@ export function FolderPanel({ folder, path, onCreateSpaces }: FolderPanelProps) 
         return (
           <p>
             Ce navigateur ne permet pas d’associer un dossier de votre appareil. Sur ordinateur, Chrome et Edge le
-            permettent. Ici, vos espaces fonctionnent sans dossier.
+            permettent. Ici, {seesAssistants ? 'vous pouvez toujours joindre vos fichiers et télécharger les résultats de vos assistants.' : 'vos espaces fonctionnent sans dossier.'}
           </p>
         )
       case 'none':
@@ -115,10 +118,11 @@ export function FolderPanel({ folder, path, onCreateSpaces }: FolderPanelProps) 
             <p>
               Associez un dossier de cet ordinateur : ses sous-dossiers pourront devenir des sous-espaces, et chaque
               nouveau sous-espace y aura son dossier.
+              {seesAssistants && ' Vous y choisirez aussi les fichiers à confier à vos assistants, et y rangerez leurs résultats.'}
             </p>
             <p className="hint">
-              Regissia ne lit pas vos fichiers et ne les modifie jamais. Vos collègues ne voient pas votre dossier :
-              chacun associe le sien.
+              Aucun fichier n’est envoyé sans que vous l’ayez choisi, et aucun n’est modifié ni supprimé. Vos collègues
+              ne voient pas votre dossier : chacun associe le sien.
             </p>
             <div className="panel-links">
               <button type="button" className="button" aria-disabled={busy} onClick={() => void associate()}>
@@ -198,15 +202,21 @@ export function FolderPanel({ folder, path, onCreateSpaces }: FolderPanelProps) 
         {state.status !== 'unsupported' && (
           <InfoTip label="Où restent vos fichiers ?">
             <p>
-              Votre dossier reste sur cet ordinateur. C’est votre navigateur qui y accède, avec votre accord. Ni vos
-              fichiers ni l’emplacement du dossier ne sont envoyés à Regissia.
+              Votre dossier reste sur cet ordinateur. C’est votre navigateur qui y accède, avec votre accord.
+              Regissia ne connaît ni son emplacement, ni la liste de vos fichiers.
             </p>
+            {seesAssistants && (
+              <p>
+                Seuls les fichiers que vous choisissez pour lancer un assistant sont envoyés à Regissia et à l’IA. Ils
+                sont conservés avec le résultat, et visibles des membres qui peuvent consulter cet assistant.
+              </p>
+            )}
             <p>
               Chaque membre associe son propre dossier, sur chaque ordinateur et dans chaque navigateur qu’il utilise.
-              Vos fichiers ne sont donc pas partagés avec vos collègues.
+              Les fichiers de votre dossier ne sont donc pas partagés avec vos collègues.
             </p>
             <p>
-              Seuls les noms des sous-dossiers repris comme sous-espaces sont enregistrés par Regissia, et visibles des
+              Les noms des sous-dossiers repris comme sous-espaces sont aussi enregistrés, et visibles des
               membres de votre organisation.
             </p>
           </InfoTip>

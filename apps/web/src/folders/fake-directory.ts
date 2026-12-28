@@ -3,7 +3,33 @@ type Tree = { [name: string]: Tree | string }
 
 const fail = (name: string) => new DOMException('refusé', name)
 
-type FakeFile = { kind: 'file'; name: string; content: string }
+export class FakeFile {
+  readonly kind = 'file'
+  name: string
+  content: string
+  gone = false
+  /** Erreur à chaque écriture. */
+  static writeError: string | undefined
+  constructor(name: string, content = '') {
+    this.name = name
+    this.content = content
+  }
+  async getFile() {
+    if (this.gone) throw fail('NotFoundError')
+    return new File([this.content], this.name)
+  }
+  async createWritable() {
+    let text = ''
+    return {
+      write: async (content: Blob) => {
+        if (FakeFile.writeError) throw fail(FakeFile.writeError)
+        text = await new Response(await content.arrayBuffer()).text()
+      },
+      close: async () => void (this.content = text),
+      abort: async () => {},
+    }
+  }
+}
 
 export class FakeDirectory {
   readonly kind = 'directory'
@@ -17,7 +43,7 @@ export class FakeDirectory {
   constructor(name: string, tree: Tree = {}) {
     this.name = name
     for (const [child, value] of Object.entries(tree)) {
-      this.entries.set(child, typeof value === 'string' ? { kind: 'file', name: child, content: value } : new FakeDirectory(child, value))
+      this.entries.set(child, typeof value === 'string' ? new FakeFile(child, value) : new FakeDirectory(child, value))
     }
   }
   async queryPermission() {
@@ -47,6 +73,16 @@ export class FakeDirectory {
     if (found) return found
     if (!create) throw fail('NotFoundError')
     const made = new FakeDirectory(name)
+    this.entries.set(name, made)
+    return made
+  }
+  async getFileHandle(name: string, { create = false } = {}) {
+    this.check()
+    const found = this.find(name)
+    if (found?.kind === 'directory') throw fail('TypeMismatchError')
+    if (found) return found
+    if (!create) throw fail('NotFoundError')
+    const made = new FakeFile(name)
     this.entries.set(name, made)
     return made
   }

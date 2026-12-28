@@ -26,6 +26,9 @@ sous-espace correspond à un sous-dossier du dossier de son espace parent.
 
 Dans les deux cas, Regissia ne lit pas le contenu des fichiers et n'en transmet aucun à une IA.
 
+**Complétée** par la fonctionnalité [011](../011-dossier-assistants/spec.md), qui permet de confier des fichiers
+choisis à un assistant et de ranger ses résultats. Elle remplace FR-014 pour ces seuls fichiers.
+
 **Hors périmètre** : l'usage du dossier par les assistants, c'est-à-dire lui confier des fichiers du
 dossier et y ranger ses résultats. Décision de Christoph du 2026-12-28 : ce sera une autre
 fonctionnalité. Les numéros des éléments retirés ne sont pas réutilisés (US3, US4, FR-011, FR-012,
