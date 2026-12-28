@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Une question est posée à Christoph : qui choisit les fichiers transmis à l'IA. La spécification suit la proposition ; elle sera corrigée si sa réponse est différente.
+- Choix des fichiers par la personne, à chaque lancement : réponse de Christoph reçue le 2026-12-28.
 - Les navigateurs sont cités parce qu'ils déterminent ce que la personne peut faire, pas comme choix technique.

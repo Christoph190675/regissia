@@ -24,7 +24,7 @@ appliqueront, et ce qui lui est propre sera précisé à ce moment-là.
 ### Session 2026-12-28
 
 - Christoph a retiré cet usage de la fonctionnalité 010 pour en faire une fonctionnalité à part. Cette spécification reprend ce qui y était décrit, et le complète.
-- Q: Qui choisit les fichiers transmis à l'IA ? → A: En attente de Christoph. Proposition écrite ici : la personne les coche à chaque lancement.
+- Q: Qui choisit les fichiers transmis à l'IA ? → A: La personne les coche à chaque lancement.
 
 ## User Scenarios & Testing *(mandatory)*
 
