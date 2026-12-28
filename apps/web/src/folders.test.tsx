@@ -61,9 +61,7 @@ const newAssistant = () => ({
   description: 'Prépare les devis',
   workspace: { id: 'w1', name: 'Clients' },
   context: { text: '', complete: true },
-  answers: {},
-  mission: 'Mission',
-  correctedFrom: null,
+  competences: [{ id: 's1', name: 'Devis', description: 'Au besoin', complete: true }],
   connector: { id: 'c1', name: 'Boutique', provider: 'anthropic', app: 'Claude', company: 'Anthropic', icon: null, installed: false, notice: null, modelLabel: 'Essai', status: 'connected' },
   upload: { state: 'up_to_date', uploadedAt: '2026-12-26T09:00:00Z' },
 })

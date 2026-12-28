@@ -39,3 +39,8 @@ export function useListing<T>(url: string) {
 
   return { data: data?.organization.id === id ? data : undefined, failed, missing, load }
 }
+
+const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Recherche sans tenir compte des accents ni des majuscules. */
+export const matches = (text: string, search: string) => plain(text).includes(plain(search.trim()))

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { button, expectAccessible, heading, startWithSpace } from './helpers.ts'
+import { addCompetence, button, expectAccessible, heading, startWithSpace } from './helpers.ts'
 
 const file = (content: string) => ({ name: 'composant.js', mimeType: 'text/javascript', buffer: Buffer.from(content) })
 
@@ -71,10 +71,7 @@ test('Gemini, puis un composant installé, remplacé et retiré', async ({ page 
     await page.getByLabel('Nom de l’assistant').fill('Devis')
     await page.getByLabel('Description').fill('Prépare les devis')
     await chooseConnector(page, 'Google (Gemini, Essai gemini-3.8-flash)')
-    for (let question = 1; question <= 6; question++) {
-      await page.getByRole('group', { name: `Exemples pour la question ${question}` }).getByRole('button').first().click()
-    }
-    await button(page, 'Continuer').click()
+    await addCompetence(page, 'Chiffrage')
     await button(page, 'Créer l’assistant').click()
     await expect(heading(page, 'Devis')).toBeFocused()
     assistant = page.url()
@@ -88,7 +85,6 @@ test('Gemini, puis un composant installé, remplacé et retiré', async ({ page 
   await test.step('le même, avec le composant installé', async () => {
     await button(page, 'Modifier l’assistant').click()
     await chooseConnector(page, 'Atelier (Exemple, Modèle exemple-1), installé par votre organisation')
-    await button(page, 'Continuer').click()
     await button(page, 'Enregistrer').click()
     await expect(page.getByText('L’assistant est modifié.')).toBeVisible()
     await launch(page, 'Un devis')

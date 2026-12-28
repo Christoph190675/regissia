@@ -54,3 +54,21 @@ export async function startWithSpace(page: Page) {
   await button(page, 'Créer l’espace').click()
   await expect(page.getByText('L’espace « Clients » est créé.')).toBeVisible()
 }
+
+/** Remplit les six textes d'une compétence avec les exemples, jusqu'à sa relecture. */
+export async function fillCompetence(page: Page, name: string) {
+  await page.getByLabel('Nom de la compétence').fill(name)
+  for (const section of ['Quand l’utiliser', 'Activité', 'Destinataires', 'Vérifications', 'Limites']) {
+    await page.getByRole('group', { name: `Exemples : ${section}` }).getByRole('button').first().click()
+  }
+  await button(page, 'Continuer').click()
+  await expect(page.getByText(/^Voici la compétence/)).toBeFocused()
+}
+
+/** Dans le parcours d'un assistant : crée une compétence sur place, qui se retrouve cochée. */
+export async function addCompetence(page: Page, name: string) {
+  await button(page, 'Créer une compétence').click()
+  await fillCompetence(page, name)
+  await button(page, 'Créer la compétence').click()
+  await expect(page.getByRole('checkbox', { name })).toBeChecked()
+}

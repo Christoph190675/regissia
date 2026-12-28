@@ -1625,3 +1625,66 @@ button.folder-toggle:hover,
 .context .info-bubble p:first-child {
   margin-top: 0;
 }
+
+/* Compétences : une liste commune à l'organisation, et le choix de celles d'un assistant. */
+.competence-choices,
+.competence-links {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.competence-choices > li {
+  min-width: 0;
+  padding: 4px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.competence-choices > li:has(:checked) {
+  border-color: var(--plum);
+  box-shadow: 0 0 0 1px var(--plum);
+}
+
+.competence-choices .claim > span {
+  min-width: 0;
+}
+
+.competence-choices .long-text {
+  border: 0;
+}
+
+.competence-links + .link-button {
+  margin-top: 12px;
+}
+
+.competence-search {
+  max-width: 480px;
+  margin-top: 28px;
+}
+
+.instructions-text {
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #fff;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.competence-text {
+  margin: 0;
+}
+
+.competence-text dt {
+  font: 700 21px / 1.2 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+}
+
+.competence-text dd {
+  margin: 6px 0 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

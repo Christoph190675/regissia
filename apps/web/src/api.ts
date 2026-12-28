@@ -21,6 +21,9 @@ export type ApiResult =
   | 'missing_answer'
   | 'too_many_assistants'
   | 'no_connector'
+  | 'no_competence'
+  | 'unknown_competence'
+  | 'too_many_competences'
   | 'not_uploaded'
   | 'outdated'
   | 'upload_running'
@@ -63,6 +66,9 @@ const known = new Set<string>([
   'missing_answer',
   'too_many_assistants',
   'no_connector',
+  'no_competence',
+  'unknown_competence',
+  'too_many_competences',
   'not_uploaded',
   'outdated',
   'upload_running',

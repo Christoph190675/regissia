@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ask, send, UNAVAILABLE } from '../api.ts'
 import type { Assistant, AssistantInput, ConnectorChoice } from '../assistants.ts'
+import { competenceAddress, TO_COMPLETE, type CompetenceCard } from '../competences.ts'
 import { AssistantWizard, explainAssistant, InheritedContext } from '../components/AssistantWizard.tsx'
 import { ExportPanel } from '../components/ExportPanel.tsx'
 import { PageCard } from '../components/PageCard.tsx'
@@ -40,13 +41,14 @@ function LoadedAssistant({ id }: { id: string }) {
   return <AssistantDetails assistant={data.assistant} load={load} />
 }
 
+type Opened = 'edit' | 'competences' | 'delete'
 type AssistantDetailsProps = { assistant: Assistant; load: () => Promise<unknown> }
 
 function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
   const { claims } = useUser()
   const navigate = useNavigate()
   const created = (useLocation().state as { created?: boolean } | null)?.created
-  const [opened, setOpened] = useState<'edit' | 'delete'>()
+  const [opened, setOpened] = useState<Opened>()
   const [notice, setNotice] = useState<Notice | undefined>(
     created ? { ok: true, text: `L’assistant « ${assistant.name} » est créé.` } : undefined,
   )
@@ -56,7 +58,7 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
   const folder = useFolder(path)
   const back = `/espaces/${workspace.id}`
 
-  function open(next: 'edit' | 'delete' | undefined) {
+  function open(next: Opened | undefined) {
     setNotice(undefined)
     setOpened(next)
   }
@@ -68,15 +70,15 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
   }
 
   async function edit(input: AssistantInput) {
-    const { connector, answers, correctedFrom, mission } = assistant
-    const sameText = input.mission === (correctedFrom === null ? null : mission)
-    const sameAnswers = JSON.stringify(input.answers) === JSON.stringify(answers)
+    const { connector, competences } = assistant
+    const known = competences.map(({ id }) => id)
+    const sameCompetences = known.length === input.competenceIds.length && known.every((id) => input.competenceIds.includes(id))
     // Seul ce qui change est envoyé, pour ne pas annuler la modification d'un collègue.
     const change = {
       ...(input.name !== assistant.name && { name: input.name }),
       ...(input.description !== assistant.description && { description: input.description }),
       ...(input.connectorId !== (connector?.id ?? null) && { connectorId: input.connectorId }),
-      ...(!(sameText && sameAnswers) && { answers: input.answers, mission: input.mission }),
+      ...(!sameCompetences && { competenceIds: input.competenceIds }),
     }
     if (Object.keys(change).length > 0) {
       const result = await send('PATCH', `/api/assistants/${assistant.id}`, change)
@@ -120,13 +122,14 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
       )}
       {opened && (
         <div className="space-form">
-          {opened === 'edit' ? (
+          {opened !== 'delete' ? (
             <AssistantWizard
               title="Modifier l’assistant"
               submitLabel="Enregistrer"
               space={workspace}
               context={context}
               current={assistant}
+              start={opened === 'competences' ? 'competences' : 'identity'}
               onSubmit={edit}
               onCancel={close}
             />
@@ -148,23 +151,48 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
           <RunPanel assistant={assistant} folder={path.length > 0 ? folder : undefined} onFinished={load} />
         </div>
         <div className="assistant-side">
+          <Competences
+            competences={assistant.competences}
+            onChoose={claims.includes('ASSISTANT:WRITE') ? () => open('competences') : undefined}
+          />
           <ExportPanel
             assistant={assistant}
             hasConnectors={hasConnectors}
             onChoose={claims.includes('ASSISTANT:WRITE') ? () => open('edit') : undefined}
             onChanged={load}
           />
-          <section className="section" aria-labelledby="consignes">
-            <h2 id="consignes">Ses consignes</h2>
-            <details className="long-text">
-              <summary>Mission</summary>
-              <p>{assistant.mission}</p>
-            </details>
+          <section className="section" aria-labelledby="contexte">
+            <h2 id="contexte">Son contexte</h2>
             <InheritedContext space={workspace} context={context} />
           </section>
         </div>
       </div>
     </PageCard>
+  )
+}
+
+type CompetencesProps = { competences: CompetenceCard[]; onChoose: (() => void) | undefined }
+
+function Competences({ competences, onChoose }: CompetencesProps) {
+  return (
+    <section aria-labelledby="competences">
+      <h2 id="competences">Ses compétences</h2>
+      {competences.length === 0 && <p>Aucune pour l’instant. Il en faut une pour utiliser l’assistant.</p>}
+      <ul className="competence-links">
+        {competences.map(({ id, name, description, complete }) => (
+          <li key={id}>
+            <Link to={competenceAddress(id)}>{name}</Link>
+            {!complete && <span className="badge">{TO_COMPLETE}</span>}
+            <span className="hint block">{description}</span>
+          </li>
+        ))}
+      </ul>
+      {onChoose && (
+        <button type="button" className="link-button" onClick={onChoose}>
+          Ajouter ou retirer des compétences
+        </button>
+      )}
+    </section>
   )
 }
 

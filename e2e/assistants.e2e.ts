@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { button, expectAccessible, heading, startWithSpace } from './helpers.ts'
+import { addCompetence, button, expectAccessible, heading, startWithSpace } from './helpers.ts'
 
 test('un assistant, de sa création à son résultat', async ({ page }) => {
   const link = (name: string | RegExp) => page.getByRole('link', { name })
@@ -45,17 +45,9 @@ test('un assistant, de sa création à son résultat', async ({ page }) => {
     await expectAccessible(page)
     await page.getByLabel('Description').focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByLabel('Quand faut-il l’utiliser ?')).toBeFocused()
-    for (let question = 1; question <= 6; question++) {
-      await page.getByRole('group', { name: `Exemples pour la question ${question}` }).getByRole('button').first().focus()
-      await page.keyboard.press('Enter')
-    }
+    await expect(page.getByText(/^Cochez ce que cet assistant/)).toBeFocused()
     await expectAccessible(page)
-    await button(page, 'Continuer').focus()
-    await page.keyboard.press('Enter')
-    const mission = page.getByLabel('Mission de l’assistant')
-    await expect(mission).toBeFocused()
-    await expect(mission).toHaveValue(/Ce qu’il faut faire :\nPréparer un devis/)
+    await addCompetence(page, 'Chiffrage')
     await expectAccessible(page)
     await button(page, 'Créer l’assistant').click()
     await expect(heading(page, 'Devis de mariage')).toBeFocused()
@@ -81,7 +73,6 @@ test('un assistant, de sa création à son résultat', async ({ page }) => {
     await expect(page.getByText(/^À jour, envoyé/)).toBeVisible()
     await button(page, 'Modifier l’assistant').click()
     await page.getByLabel('Description').fill('Prépare les devis de mariage')
-    await button(page, 'Continuer').click()
     await button(page, 'Continuer').click()
     await button(page, 'Enregistrer').click()
     await expect(page.getByText('L’assistant est modifié.')).toBeVisible()

@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ask } from './api.ts'
-
-export type MissionQuestion = 'when' | 'task' | 'result' | 'sources' | 'storage' | 'delivery'
-export type MissionAnswers = Record<MissionQuestion, string>
+import type { CompetenceCard } from './competences.ts'
 
 /** `unsupported` : son composant est absent. `key_to_renew` : son composant peut joindre une adresse de plus. */
 export type ConnectorStatus = 'connected' | 'to_check' | 'unsupported' | 'key_to_renew'
@@ -32,21 +30,16 @@ export type Assistant = {
   description: string
   workspace: { id: string; name: string }
   context: { text: string; complete: boolean }
-  answers: MissionAnswers
-  mission: string
-  /** Texte composé avec ces réponses, si la mission a été corrigée à la main. */
-  correctedFrom: string | null
+  competences: CompetenceCard[]
   connector: AssistantConnector | null
   upload: Upload
 }
 
-/** `mission` : texte corrigé à la main, ou rien pour garder le texte composé. */
 export type AssistantInput = {
   name: string
   description: string
   connectorId: string | null
-  answers: MissionAnswers
-  mission: string | null
+  competenceIds: string[]
 }
 
 export type AssistantCard = Pick<Assistant, 'id' | 'name' | 'description' | 'upload'> & {
@@ -67,67 +60,6 @@ export type RecentRun = {
 
 export const MAX_NAME = 60
 export const MAX_DESCRIPTION = 200
-export const MAX_MISSION = 20_000
-
-export const missionQuestions: {
-  name: MissionQuestion
-  label: string
-  hint: string
-  max: number
-  examples: string[]
-}[] = [
-  {
-    name: 'when',
-    label: 'Quand faut-il l’utiliser ?',
-    hint: 'La situation dans laquelle vous ferez appel à lui.',
-    max: 700,
-    examples: ['Quand un client demande un prix', 'Chaque lundi matin', 'Avant une réunion'],
-  },
-  {
-    name: 'task',
-    label: 'Que doit-il faire ?',
-    hint: 'Décrivez la tâche, étape par étape si besoin.',
-    max: 1_000,
-    examples: ['Préparer un devis', 'Résumer des documents', 'Rédiger une réponse polie'],
-  },
-  {
-    name: 'result',
-    label: 'Quel résultat attendez-vous, et comment choisir le bon ?',
-    hint: 'Ce qui distingue un bon résultat d’un mauvais.',
-    max: 1_000,
-    examples: ['Un texte court et clair', 'Trois propositions, la moins chère en premier', 'Aucun chiffre inventé'],
-  },
-  {
-    name: 'sources',
-    label: 'Où doit-il chercher les informations ?',
-    hint: 'Le web, vos documents, un site précis.',
-    max: 1_000,
-    examples: ['Dans les fichiers que je joins', 'Sur le web', 'Seulement dans ma demande'],
-  },
-  {
-    name: 'storage',
-    label: 'Où doit-il ranger les résultats ?',
-    hint: 'Un travail lancé depuis Regissia n’a pas accès à votre ordinateur : vous téléchargerez ses fichiers, ou les rangerez dans le dossier de l’espace.',
-    max: 1_000,
-    examples: ['Dans un fichier à télécharger', 'Nulle part, la réponse suffit'],
-  },
-  {
-    name: 'delivery',
-    label: 'Qu’obtenez-vous à la fin ?',
-    hint: 'La forme de ce qui vous est remis.',
-    max: 1_000,
-    examples: ['Un document Word', 'Un tableau', 'Un message prêt à envoyer'],
-  },
-]
-
-export const noMissionAnswers: MissionAnswers = {
-  when: '',
-  task: '',
-  result: '',
-  sources: '',
-  storage: '',
-  delivery: '',
-}
 
 export const assistantAddress = (workspaceId: string, id: string) => `/espaces/${workspaceId}/assistants/${id}`
 
