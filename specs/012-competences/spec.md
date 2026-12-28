@@ -32,7 +32,7 @@ bibliothèque commune à plusieurs organisations.
 
 - Q: Une compétence est-elle un élément à part, ou remplace-t-elle les assistants ? → A: Un assistant devient une entité qui peut avoir plusieurs compétences.
 - Q: Une compétence peut-elle servir à plusieurs assistants ? → A: Oui, à condition que la compétence et l'assistant appartiennent à la même organisation.
-- Q: Que deviennent les six questions de la mission ? → **À confirmer par Christoph.** Cette spécification est écrite avec l'option proposée : les compétences les remplacent, et la mission des assistants existants devient leur première compétence.
+- Q: Que deviennent les six questions de la mission ? → A: Les compétences remplacent les six questions. La mission des assistants existants devient leur première compétence.
 
 ## User Scenarios & Testing *(mandatory)*
 
