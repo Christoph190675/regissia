@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Skill } from '../skill.ts'
 
 /** Raisons d'échec, expliquées en français par l'application. */
@@ -67,6 +68,8 @@ export type Presentation = {
   app: string
   /** Société qui reçoit les données et facture. */
   company: string
+  /** Image SVG, montrée à côté du nom. Facultative pour un composant installé. */
+  icon?: string
   /** Page où créer une clé d'API. */
   keyUrl: string
   /** Limite à signaler avant un lancement. */
@@ -78,12 +81,21 @@ export type Presentation = {
  * index.ts exporte cet objet par défaut. Rien d'autre n'est à modifier.
  */
 export type Component = Presentation & {
+  icon: string
   /** Définitif : les connecteurs enregistrés s'y réfèrent. */
   id: string
   /** `open` rend un `storage`. */
   keepsAssistants: boolean
   open(options: ProviderOptions): Provider
 }
+
+/** Lit le fichier icon.svg placé à côté du composant : `readIcon(import.meta.url)`. */
+export const readIcon = (component: string) => readFileSync(new URL('./icon.svg', component), 'utf8').trim()
+
+const MAX_ICON = 10_000
+/** L'écran ne montre une icône que comme une image : ni son code, ni ses liens n'agissent. */
+export const isIcon = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= MAX_ICON && /^<svg\s[^]*<\/svg>$/.test(value)
 
 export const MAX_OUTPUT_FILES = 20
 export const MAX_OUTPUT_BYTES = 50 * 1_024 * 1_024

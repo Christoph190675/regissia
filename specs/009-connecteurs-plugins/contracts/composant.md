@@ -5,7 +5,7 @@
 | Élément | Fourni | Installé |
 | --- | --- | --- |
 | Forme | `src/providers/<id>/index.ts`, export par défaut | Un fichier `.js` (module), export par défaut |
-| Présentation | `id`, `app`, `company`, `keyUrl`, `notice?` | Les mêmes, et `hosts` |
+| Présentation | `id`, `app`, `company`, `icon`, `keyUrl`, `notice?` | Les mêmes, avec `icon` facultatif, et `hosts` |
 | `listModels` | Obligatoire | Obligatoire |
 | `run` | Obligatoire | Obligatoire |
 | `upload` et `exists` | Facultatifs, ensemble | Facultatifs, ensemble |
@@ -35,6 +35,9 @@ export default {
   },
 }
 ```
+
+`icon` est le texte d'une image SVG, de `<svg` à `</svg>`, de 10 000 caractères au maximum. Un composant
+fourni la garde dans `icon.svg`, à côté de son code.
 
 | Fonction | Reçoit | Rend |
 | --- | --- | --- |

@@ -38,6 +38,7 @@ const described = {
   slug: component.slug,
   app: component.app,
   company: component.company,
+  icon: component.icon,
   keyUrl: component.keyUrl,
   hosts: component.hosts,
   notice: component.notice,
@@ -50,8 +51,9 @@ export function createCatalog({ db, provided, testUrl, onCleanupError }: Catalog
     provider: id,
     hosts: null,
   })
-  const describeInstalled = ({ slug, notice, ...row }: Omit<typeof component.$inferSelect, 'organizationId' | 'source' | 'installedAt'>) => ({
+  const describeInstalled = ({ slug, icon, notice, ...row }: Omit<typeof component.$inferSelect, 'organizationId' | 'source' | 'installedAt'>) => ({
     ...row,
+    ...(icon !== null && { icon }),
     ...(notice !== null && { notice }),
     provider: providerOf(slug),
   })
@@ -152,9 +154,9 @@ export async function installComponent(
   if (fingerprintOfSource(source) !== fingerprint) return { status: 'changed' }
   const read = await describeSource(organizationId, source)
   if ('problem' in read) return { status: 'invalid_component', ...read }
-  const { notice = null, ...description } = read.description
+  const { icon = null, notice = null, ...description } = read.description
   if (description.slug !== slug) return { status: 'changed' }
-  const values = { ...description, notice, source, installedAt: new Date() }
+  const values = { ...description, icon, notice, source, installedAt: new Date() }
   return db.transaction(async (tx) => {
     // Une seule installation à la fois par organisation, pour compter sans erreur.
     await tx

@@ -296,6 +296,8 @@ export const component = pgTable(
     slug: text('slug').notNull(),
     app: text('app').notNull(),
     company: text('company').notNull(),
+    /** Image SVG non relue : à ne montrer que dans une balise img. */
+    icon: text('icon'),
     keyUrl: text('key_url').notNull(),
     /** Seuls noms de domaine que son code peut joindre. */
     hosts: text('hosts').array().notNull(),

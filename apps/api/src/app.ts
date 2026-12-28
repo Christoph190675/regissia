@@ -135,7 +135,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     registerAssistantRoutes(scope, { db, catalog, authorize, afterDelete: runner.stopDeleted })
     registerComponentRoutes(scope, { db, catalog, authorize })
     registerConnectorRoutes(scope, { tools, authorize })
-    registerRunRoutes(scope, { db, authorize, runner, upload: createUploader(tools) })
+    registerRunRoutes(scope, { db, catalog, authorize, runner, upload: createUploader(tools) })
     registerInvitationRoutes(scope, { db, config, authorize, ...accountTools })
   })
 

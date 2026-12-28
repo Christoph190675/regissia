@@ -214,12 +214,17 @@ describe('lire la présentation d’un fichier', async () => {
         slug: 'exemple',
         app: 'Exemple',
         company: 'Exemple SA',
+        icon: expect.stringMatching(/^<svg /),
         keyUrl: 'https://exemple.test/cles',
         hosts: ['api.exemple.test'],
         notice: 'Exemple ne lit que les fichiers texte.',
         keepsAssistants: false,
       },
     })
+  })
+
+  test('l’icône est facultative', async () => {
+    expect(await read(template.replace(/ {2}icon: .*\n/, ''))).toEqual({ description: expect.not.objectContaining({ icon: expect.anything() }) })
   })
 
   test('un fichier illisible', async () => {
@@ -233,6 +238,8 @@ describe('lire la présentation d’un fichier', async () => {
     [`id: 'exemple'`, `id: 'Exemple !'`, 'invalid_field', 'id'],
     [`app: 'Exemple'`, `app: 'Exe\\u202emple'`, 'invalid_field', 'app'],
     [`company: 'Exemple SA',`, '', 'missing_field', 'company'],
+    [`icon: '<svg`, `icon: '<img`, 'invalid_field', 'icon'],
+    [`r="11"`, `r="${'1'.repeat(10_000)}"`, 'invalid_field', 'icon'],
     [`keyUrl: 'https:`, `keyUrl: 'javascript:`, 'invalid_field', 'keyUrl'],
     [`['api.exemple.test']`, `[]`, 'invalid_field', 'hosts'],
     [`['api.exemple.test']`, `['127.0.0.1']`, 'invalid_field', 'hosts'],

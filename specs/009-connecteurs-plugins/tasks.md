@@ -56,6 +56,11 @@
 - [x] T020 Rejouer le parcours complet dans `e2e/connecteurs.e2e.ts`, avec axe
 - [x] T021 Expliquer comment écrire, fournir et installer un composant dans `README.md`
 
+## Phase 8: Icônes (demande pendant l'essai)
+
+- [x] T022 Ajouter `icon` au contrat, aux composants fournis (`apps/api/src/providers/*/icon.svg`), à `component.icon` (`apps/api/migrations/0015_icone_composant.sql`) et au modèle
+- [x] T023 Afficher l'icône ou l'initiale avec `apps/web/src/components/AiIcon.tsx`, et tester qu'elle n'est jamais insérée dans la page
+
 ## Dependencies
 
 T001, T002, puis US1, qui précède toutes les autres. US2 et US4 sont indépendantes. US3 demande US4. US5 demande US3.

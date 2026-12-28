@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { ask, download, failureText, send, type ApiResult, type Refusal } from '../api.ts'
 import { INSTALLED } from '../assistants.ts'
+import { AiIcon } from './AiIcon.tsx'
 import { Panel } from './Panel.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
 
@@ -9,6 +10,7 @@ export type AiComponent = {
   provider: string
   app: string
   company: string
+  icon?: string
   keyUrl: string
   slug: string | null
   hosts: string[] | null
@@ -20,6 +22,7 @@ type Preview = {
   slug: string
   app: string
   company: string
+  icon?: string
   keyUrl: string
   hosts: string[]
   notice?: string
@@ -71,8 +74,17 @@ export function ComponentsPanel({ components, onChanged }: ComponentsPanelProps)
       <h2 id="ia-disponibles" ref={title} tabIndex={-1}>
         IA disponibles
       </h2>
+      <p id="ia-fournies">Fournies par Regissia :</p>
+      <ul className="provided" aria-labelledby="ia-fournies">
+        {provided.map(({ provider, app, icon }) => (
+          <li key={provider} className="with-icon">
+            <AiIcon app={app} icon={icon} />
+            {app}
+          </li>
+        ))}
+      </ul>
       <p>
-        Fournies par Regissia : {provided.map(({ app }) => app).join(', ')}. Pour vous connecter à une autre IA,
+        Pour vous connecter à une autre IA,
         installez son composant : un fichier qui apprend à Regissia à dialoguer avec elle.
       </p>
       <div role="status">
@@ -95,7 +107,10 @@ export function ComponentsPanel({ components, onChanged }: ComponentsPanelProps)
       <ul className="connectors">
         {installed.map((component) => (
           <li key={component.provider} className="connector">
-            <h3>{component.app}</h3>
+            <h3 className="with-icon">
+              <AiIcon app={component.app} icon={component.icon} />
+              {component.app}
+            </h3>
             <p>
               {INSTALLED}, {component.company}
             </p>
@@ -187,7 +202,7 @@ function InstallForm({ onDone, onCancel }: FormProps) {
 type ConfirmFormProps = FormProps & { source: string; preview: Preview; onBack: () => void }
 
 function ConfirmForm({ source, preview, onDone, onCancel, onBack }: ConfirmFormProps) {
-  const { slug, app, company, hosts, notice, fingerprint, replaces, addedHosts } = preview
+  const { slug, app, company, icon, hosts, notice, fingerprint, replaces, addedHosts } = preview
 
   async function submit(): Promise<Notice | undefined> {
     const answer = await ask('PUT', `/api/components/${slug}`, { source, fingerprint })
@@ -208,9 +223,12 @@ function ConfirmForm({ source, preview, onDone, onCancel, onBack }: ConfirmFormP
         onSubmit={submit}
       >
         {/* Le clavier arrive sur ce que l'on accepte, pas sur le bouton. */}
-        <p tabIndex={-1}>
-          Ce composant se présente comme <strong>{app}</strong>, de la société <strong>{company}</strong>. Regissia
-          n’a vérifié ni son code, ni son auteur.
+        <p className="with-icon">
+          <AiIcon app={app} icon={icon} />
+          <span tabIndex={-1}>
+            Ce composant se présente comme <strong>{app}</strong>, de la société <strong>{company}</strong>. Regissia
+            n’a vérifié ni son code, ni son icône, ni son auteur.
+          </span>
         </p>
         <p>Il pourra envoyer des données à {hosts.length === 1 ? 'cette adresse' : 'ces adresses'} :</p>
         <ul className="hosts">
@@ -265,6 +283,7 @@ const fields: Record<string, string> = {
   company: 'la société (company)',
   keyUrl: 'la page où créer une clé (keyUrl)',
   hosts: 'les adresses à joindre (hosts)',
+  icon: 'l’icône, une image SVG de 10 000 caractères au maximum (icon),',
   notice: 'la limite à signaler (notice)',
   listModels: 'l’action qui liste les modèles (listModels)',
   run: 'l’action qui lance un assistant (run)',

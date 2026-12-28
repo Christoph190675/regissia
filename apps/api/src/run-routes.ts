@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { idSchema } from './assistant-routes.ts'
+import type { Catalog } from './components.ts'
 import type { Database } from './database.ts'
 import type { InputFile } from './providers/provider.ts'
 import type { Authorize } from './role-routes.ts'
@@ -51,10 +52,11 @@ export function registerRunRoutes(
   app: FastifyInstance,
   {
     db,
+    catalog,
     authorize,
     runner,
     upload,
-  }: { db: Database; authorize: Authorize; runner: Runner; upload: ReturnType<typeof createUploader> },
+  }: { db: Database; catalog: Catalog; authorize: Authorize; runner: Runner; upload: ReturnType<typeof createUploader> },
 ) {
   app.post<ById>('/api/assistants/:id/upload', { schema: { params: idSchema } }, async (request, reply) => {
     const actor = await authorize(request, reply, 'ASSISTANT:EXPORT')
@@ -99,7 +101,7 @@ export function registerRunRoutes(
   app.get<ById>('/api/assistants/:id/runs', { schema: { params: idSchema } }, async (request, reply) => {
     const actor = await authorize(request, reply, 'ASSISTANT:READ')
     if (!actor) return reply
-    const runs = await listRuns(db, actor.organization.id, request.params.id, actor.id)
+    const runs = await listRuns(db, catalog, actor.organization.id, request.params.id, actor.id)
     return runs ? { status: 'ok', runs } : answer(reply, 'not_found')
   })
 

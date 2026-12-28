@@ -14,6 +14,8 @@ export type ConnectorChoice = {
   provider: string
   /** Nom de l'IA, connu des utilisateurs. */
   app: string
+  /** Image SVG, si le composant en a une. */
+  icon: string | null
   /** Son composant a été installé par l'organisation. */
   installed: boolean
   modelLabel: string
@@ -49,6 +51,9 @@ export type AssistantInput = {
 
 export type AssistantCard = Pick<Assistant, 'id' | 'name' | 'description' | 'upload'> & {
   connectorName: string | null
+  /** IA du connecteur. */
+  app: string | null
+  icon: string | null
 }
 export type RunStatus = 'running' | 'done' | 'failed'
 export type RecentRun = {

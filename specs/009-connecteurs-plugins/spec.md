@@ -26,6 +26,10 @@ Quelques mots à distinguer :
 - Q: Faut-il livrer seulement le mécanisme, ajouter Gemini, ou permettre l'installation depuis l'application ? → A: Ajouter Gemini et permettre l'installation depuis l'application, puis passer au plan.
 - Q: Qui peut installer un composant depuis l'application ? → A: Chaque ADMIN, pour son organisation. Le code installé doit donc être isolé des autres organisations.
 
+### Demande du 2026-12-28, pendant l'essai
+
+- Christoph : « dans l'interface, pour chaque IA, ajoute son icône ». Voir FR-020.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Faire de chaque IA un composant (Priority: P1)
@@ -166,6 +170,10 @@ retirer, puis le remettre, en parcourant les écrans à chaque étape.
 - **FR-014**: Mémoire, durée de calcul, taille des réponses et nombre d'actions simultanées DOIVENT être limités, par action et par organisation.
 - **FR-015**: Une clé NE DOIT jamais être transmise au code d'un composant installé. Elle n'est utilisable qu'avec les adresses acceptées au moment où elle a été saisie.
 - **FR-016**: Ce qu'un composant installé renvoie (noms, réponses, erreurs) DOIT être traité comme un contenu extérieur : vérifié, limité en taille, et affiché comme du simple texte.
+
+**Icônes**
+
+- **FR-020**: Chaque IA DOIT être montrée avec son icône partout où son nom ou son connecteur apparaît. Un composant installé PEUT en fournir une. Sans icône, l'initiale de l'IA la remplace. L'icône d'un composant installé n'est affichée que comme une image, sans exécuter de code ni charger de contenu extérieur.
 
 **Retrait et existant**
 

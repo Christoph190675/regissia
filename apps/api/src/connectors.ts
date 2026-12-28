@@ -50,6 +50,7 @@ export function present<T extends Stored>(row: T, components: Described[]) {
   return {
     ...rest,
     app: component?.app ?? providerApp,
+    icon: component?.icon ?? null,
     installed: component ? component.hosts !== null : false,
     status: problemOf(row, component) ?? row.status,
   }

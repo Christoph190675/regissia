@@ -5,6 +5,7 @@ export default {
   id: 'fictive',
   app: 'Fictive',
   company: 'Société Fictive',
+  icon: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
   keyUrl: 'https://fictive.test/cles',
   notice: 'Fictive ne répond que par oui.',
   keepsAssistants: false,

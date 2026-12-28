@@ -17,6 +17,7 @@ import {
 } from '../assistants.ts'
 import { isAdmin } from '../claims.ts'
 import { useUser } from '../session.tsx'
+import { AiIcon } from './AiIcon.tsx'
 import { Examples } from './Examples.tsx'
 import { Field } from './Field.tsx'
 import { checkText, GeneratedText, type Corrected } from './GeneratedText.tsx'
@@ -210,23 +211,28 @@ function ConnectorSelect({ value, onChange }: ConnectorSelectProps) {
   if (!choices) return <p role="status">Chargement des connecteurs…</p>
   if (choices === 'failed') return <p role="alert">{UNAVAILABLE}</p>
   if (choices.length === 0) return <NoConnector />
+  const chosen = choices.find((choice) => choice.id === value)
   return (
     <div className="field">
       <label htmlFor={id}>Connecteur (facultatif)</label>
-      <select
-        id={id}
-        value={value ?? ''}
-        onChange={(event) => onChange(event.target.value || null)}
-        aria-describedby={`${id}-aide`}
-      >
-        <option value="">Aucun pour l’instant</option>
-        {choices.map((choice) => (
-          <option key={choice.id} value={choice.id}>
-            {choice.name} ({choice.app}, {choice.modelLabel}){choice.installed && `, ${INSTALLED.toLowerCase()}`}
-            {choiceProblems[choice.status]}
-          </option>
-        ))}
-      </select>
+      <div className="with-icon">
+        {/* Une liste déroulante ne peut pas contenir d'image : l'icône de l'IA choisie est à côté. */}
+        {chosen && <AiIcon {...chosen} />}
+        <select
+          id={id}
+          value={value ?? ''}
+          onChange={(event) => onChange(event.target.value || null)}
+          aria-describedby={`${id}-aide`}
+        >
+          <option value="">Aucun pour l’instant</option>
+          {choices.map((choice) => (
+            <option key={choice.id} value={choice.id}>
+              {choice.name} ({choice.app}, {choice.modelLabel}){choice.installed && `, ${INSTALLED.toLowerCase()}`}
+              {choiceProblems[choice.status]}
+            </option>
+          ))}
+        </select>
+      </div>
       <p id={`${id}-aide`} className="hint">
         L’IA qui fera le travail quand vous lancerez l’assistant depuis Regissia.
       </p>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ask, download, send, UNAVAILABLE } from '../api.ts'
 import { POLL, runStatusLabels, type Assistant, type RunStatus } from '../assistants.ts'
 import { useUser } from '../session.tsx'
+import { AiIcon } from './AiIcon.tsx'
 import { explainAssistant } from './AssistantWizard.tsx'
 import { isUsable } from './ExportPanel.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
@@ -21,6 +22,7 @@ export type Run = {
   /** IA et société au moment du lancement, même si elles ne sont plus proposées. */
   app: string
   company: string
+  icon: string | null
   modelLabel: string
   request: string
   status: RunStatus
@@ -237,10 +239,13 @@ function RunDetails({ run, first, onDeleted }: RunDetailsProps) {
       )}
       {inputs.length > 0 && <h3>Fichiers joints</h3>}
       {renderFiles('Fichiers joints', inputs)}
-      <p className="hint">
-        {run.author && `Lancé par ${run.author}, avec `}
-        {!run.author && 'Lancé avec '}
-        {run.connectorName} ({run.app}, {run.modelLabel}).
+      <p className="hint with-icon">
+        <AiIcon {...run} />
+        <span>
+          {run.author && `Lancé par ${run.author}, avec `}
+          {!run.author && 'Lancé avec '}
+          {run.connectorName} ({run.app}, {run.modelLabel}).
+        </span>
       </p>
       {notice && (
         <p className="notice notice-error" role="alert">

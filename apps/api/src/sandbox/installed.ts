@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  isIcon,
   MAX_OUTPUT_BYTES,
   MAX_OUTPUT_FILES,
   promptFor,
@@ -44,7 +45,7 @@ export async function describeSource(owner: string, source: string): Promise<{ d
     return { problem: 'not_loadable' }
   }
   if (source.includes('\0') || !isRecord(read) || !Array.isArray(read.actions)) return { problem: 'not_loadable' }
-  const { id, app, company, keyUrl, hosts, notice, actions } = read
+  const { id, app, company, icon, keyUrl, hosts, notice, actions } = read
   const list = Array.isArray(hosts) ? [...new Set<unknown>(hosts)] : []
   const checks: [string, unknown, boolean][] = [
     ['id', id, typeof id === 'string' && /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(id)],
@@ -55,6 +56,7 @@ export async function describeSource(owner: string, source: string): Promise<{ d
     ['listModels', actions.includes('listModels') || undefined, true],
     ['run', actions.includes('run') || undefined, true],
   ]
+  if (icon !== undefined) checks.push(['icon', icon, isIcon(icon)])
   if (notice !== undefined) checks.push(['notice', notice, isLine(notice, 200)])
   // L'envoi et la vérification vont ensemble.
   if (actions.includes('upload') !== actions.includes('exists')) {
@@ -71,6 +73,7 @@ export async function describeSource(owner: string, source: string): Promise<{ d
       company: company as string,
       keyUrl: URL.parse(keyUrl as string)!.href,
       hosts: list as string[],
+      ...(icon !== undefined && { icon: icon as string }),
       ...(notice !== undefined && { notice: notice as string }),
       keepsAssistants: actions.includes('upload'),
     },

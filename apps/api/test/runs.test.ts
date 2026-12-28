@@ -113,7 +113,7 @@ describe.each([
       await change()
       expect((await read()).upload.state).toBe('outdated')
       const { body } = await call(camille, 'GET', `/workspaces/${space}/assistants`)
-      expect(body.assistants[0]).toMatchObject({ connectorName: name, upload: { state: 'outdated' } })
+      expect(body.assistants[0]).toMatchObject({ connectorName: name, app: name, icon: expect.stringMatching(/^<svg /), upload: { state: 'outdated' } })
       expect(await launch('Un devis')).toEqual([409, 'outdated'])
       expect(await upload()).toEqual([200, 'ok'])
       expect((await read()).upload.state).toBe('up_to_date')
@@ -169,6 +169,7 @@ describe.each([
       connectorName: name,
       app: name,
       company: provider === 'anthropic' ? 'Anthropic' : 'OpenAI',
+      icon: expect.stringMatching(/^<svg /),
       modelLabel: provider === 'anthropic' ? 'Claude Essai' : 'gpt-essai',
       request: 'Un devis PAUSE',
       status: 'done',
@@ -237,7 +238,8 @@ describe.each([
     const [running] = await runs()
     expect(await status(camille, 'DELETE', `/runs/${running.id}`)).toEqual([409, 'still_running'])
     await app.close()
-    expect(ai.state.cancelled).toBe(1)
+    // La fausse IA s'aperçoit de la coupure un instant après.
+    await vi.waitFor(() => expect(ai.state.cancelled).toBe(1))
     app = await start()
     expect(await runs()).toMatchObject([{ status: 'failed', failure: 'interrupted' }])
 

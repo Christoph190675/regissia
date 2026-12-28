@@ -34,9 +34,9 @@ const PRELUDE = `(() => {
   const ACTIONS = ['listModels', 'run', 'upload', 'exists']
   globalThis.__start = async (component, action, input) => {
     if (action !== 'describe') return stringify((await component[action](parse(input))) ?? null)
-    const { id, app, company, keyUrl, hosts, notice } = component ?? {}
+    const { id, app, company, icon, keyUrl, hosts, notice } = component ?? {}
     const actions = ACTIONS.filter((name) => typeof component?.[name] === 'function')
-    return stringify({ id, app, company, keyUrl, hosts, notice, actions })
+    return stringify({ id, app, company, icon, keyUrl, hosts, notice, actions })
   }
 })()`
 

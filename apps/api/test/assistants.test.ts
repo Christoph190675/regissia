@@ -64,6 +64,8 @@ test('compose la mission, crée un assistant et le relit avec le contexte de son
       name: 'Devis de mariage',
       description: 'Prépare les devis',
       connectorName: null,
+      app: null,
+      icon: null,
       upload: { state: 'never', uploadedAt: null },
     },
   ])

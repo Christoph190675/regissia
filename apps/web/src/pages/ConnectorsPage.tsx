@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useState } from 'react'
 import { ask, failureText, send, UNAVAILABLE, type ApiResult } from '../api.ts'
 import { INSTALLED, type ConnectorStatus } from '../assistants.ts'
+import { AiIcon } from '../components/AiIcon.tsx'
 import { ComponentsPanel, type AiComponent } from '../components/ComponentsPanel.tsx'
 import { Field } from '../components/Field.tsx'
 import { PageCard } from '../components/PageCard.tsx'
@@ -14,6 +15,7 @@ type Connector = {
   name: string
   provider: string
   app: string
+  icon: string | null
   installed: boolean
   model: string
   modelLabel: string
@@ -123,7 +125,10 @@ function Connectors({ connectors, components, load }: ConnectorsProps) {
       <ul className="connectors">
         {connectors.map((connector) => (
           <li key={connector.id} className="connector">
-            <h2>{connector.name}</h2>
+            <h2 className="with-icon">
+              <AiIcon {...connector} />
+              {connector.name}
+            </h2>
             <p>
               <span className={`run-status run-${connector.status === 'connected' ? 'done' : 'failed'}`}>
                 {statusLabels[connector.status]}
@@ -272,6 +277,7 @@ function KeyForm({ connector, components, onDone, onCancel }: KeyFormProps) {
                     checked={provider === component.provider}
                     onChange={() => setProvider(component.provider)}
                   />
+                  <AiIcon app={component.app} icon={component.icon} />
                   <span>
                     {component.app}{' '}
                     {component.hosts && <span className="hint block">{INSTALLED}</span>}

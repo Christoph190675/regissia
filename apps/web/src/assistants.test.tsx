@@ -27,6 +27,7 @@ const claude: AssistantConnector = {
   provider: 'anthropic',
   app: 'Claude',
   company: 'Anthropic',
+  icon: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
   installed: false,
   notice: null,
   modelLabel: 'Claude Essai',
@@ -45,6 +46,7 @@ const run: Run = {
   connectorName: 'Boutique',
   app: 'Claude',
   company: 'Anthropic',
+  icon: null,
   modelLabel: 'Claude Essai',
   request: 'Un devis pour Léa',
   status: 'done',
@@ -225,12 +227,13 @@ test('une mission corrigée à la main n’est remplacée qu’avec accord', asy
 test('l’espace montre ses assistants et les travaux du jour, relus tant qu’un travail est en cours', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
   space.assistants = 1
-  cards = [{ id: 'a1', name: 'Devis', description: 'Prépare les devis', connectorName: 'Boutique', upload: { state: 'outdated', uploadedAt: null } }]
+  cards = [{ id: 'a1', name: 'Devis', description: 'Prépare les devis', connectorName: 'Boutique', app: 'Claude', icon: claude.icon, upload: { state: 'outdated', uploadedAt: null } }]
   const working = { id: 'r1', assistantId: 'a1', assistantName: 'Devis', request: 'Pour Léa', status: 'running', createdAt: run.createdAt }
   recent = [working]
   open('/espaces/w1')
   const card = await screen.findByRole('link', { name: /Devis ?Prépare les devis/ })
   expect(card.getAttribute('href')).toBe('/espaces/w1/assistants/a1')
+  expect(card.querySelector('.ai-icon')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml,/)
   expect(within(card).getByText('À renvoyer')).toBeDefined()
   expect(screen.getByText('1 assistant en scène')).toBeDefined()
   expect(screen.getByText('En cours')).toBeDefined()
@@ -322,6 +325,16 @@ test.each([
   expect(await screen.findByText('Lancé par Camille, avec Boutique (Claude, Claude Essai).')).toBeDefined()
   click('Choisir un autre connecteur')
   expect(await screen.findByRole('option', { name: `Boutique (Claude, Claude Essai)${label}` })).toBeDefined()
+})
+
+test('l’icône d’une IA n’est jamais insérée dans la page, et son initiale la remplace', async () => {
+  runs = [run]
+  await openAssistant()
+  const [ofConnector] = document.querySelectorAll('img.ai-icon')
+  expect(ofConnector!.getAttribute('src')).toBe(`data:image/svg+xml,${encodeURIComponent(claude.icon!)}`)
+  expect(document.querySelector('main script, main svg')).toBeNull()
+  await screen.findByText(/Lancé par Camille/)
+  expect(document.querySelector('.runs .ai-initial')?.textContent).toBe('C')
 })
 
 test('sans connecteur, propose d’en choisir un, ou d’en ajouter un à un ADMIN', async () => {
@@ -419,9 +432,9 @@ test('ajouter un connecteur : clé refusée, puis acceptée, puis choix du modè
   click('Ajouter un connecteur')
   click('Continuer')
   expect(await screen.findByText('Donnez un nom au connecteur.')).toBeDefined()
-  fireEvent.click(screen.getByLabelText('Claude'))
+  fireEvent.click(screen.getByRole('radio', { name: 'Claude' }))
   expect(screen.getByText(/Anthropic facture son usage à votre organisation/)).toBeDefined()
-  fireEvent.click(screen.getByLabelText('ChatGPT'))
+  fireEvent.click(screen.getByRole('radio', { name: 'ChatGPT' }))
   expect(screen.getByText(/OpenAI facture son usage à votre organisation/)).toBeDefined()
   type('Nom du connecteur', 'Bureau')
   type('Clé d’API', 'sk-essai')

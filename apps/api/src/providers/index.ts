@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
-import type { Component } from './provider.ts'
+import { isIcon, type Component } from './provider.ts'
 
 export const PROVIDERS = new URL('./', import.meta.url)
 
@@ -22,11 +22,12 @@ export async function loadProviders(...directories: URL[]): Promise<Map<string, 
 
 function problemOf(component: Partial<Component> | undefined): string | undefined {
   if (!component) return 'aucun export par défaut'
-  const { id, keepsAssistants, open, keyUrl } = component
+  const { id, keepsAssistants, open, keyUrl, icon } = component
   // Les deux-points sont réservés aux composants installés.
   if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) return '« id » absent ou invalide'
   for (const field of ['app', 'company'] as const) if (!component[field]) return `« ${field} » absent`
   if (!keyUrl?.startsWith('https://')) return '« keyUrl » absent ou invalide'
+  if (!isIcon(icon)) return '« icon » absent ou invalide'
   if (typeof keepsAssistants !== 'boolean') return '« keepsAssistants » absent'
   return typeof open === 'function' ? undefined : '« open » absent'
 }

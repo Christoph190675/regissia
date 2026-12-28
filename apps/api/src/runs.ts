@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
 import { findAssistant, skillSourceOf, uploadStateOf } from './assistants.ts'
-import type { Usable } from './components.ts'
+import type { Catalog, Usable } from './components.ts'
 import { findConnector, findUsable, markToCheck, openConnector, type ConnectorTools, type Unusable } from './connectors.ts'
 import { cleanText } from './context.ts'
 import type { Database } from './database.ts'
@@ -211,7 +211,7 @@ const fileName = (name: string) =>
   name.split(/[\\/]/).at(-1)!.replace(/\p{Cc}/gu, '').trim().slice(-200) || 'fichier'
 
 /** Derniers travaux d'un assistant, du plus récent au plus ancien. */
-export async function listRuns(db: Database, organizationId: string, assistantId: string, userId: string) {
+export async function listRuns(db: Database, catalog: Catalog, organizationId: string, assistantId: string, userId: string) {
   const [known] = await db
     .select({ id: assistant.id })
     .from(assistant)
@@ -230,12 +230,14 @@ export async function listRuns(db: Database, organizationId: string, assistantId
     .from(runFile)
     .where(inArray(runFile.runId, rows.map((row) => row.run.id)))
     .orderBy(asc(runFile.id))
+  const components = await catalog.list(organizationId)
   return rows.map(({ run: row, author }) => ({
     id: row.id,
     author,
     mine: row.userId === userId,
     connectorName: row.connectorName,
     app: row.providerApp,
+    icon: components.find(({ provider }) => provider === row.provider)?.icon ?? null,
     company: row.providerCompany,
     modelLabel: row.modelLabel,
     request: row.request,

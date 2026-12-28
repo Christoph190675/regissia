@@ -64,7 +64,7 @@ export async function listAssistants(db: Database, catalog: Catalog, organizatio
   if (!context) return undefined
   const here = and(eq(assistant.organizationId, organizationId), eq(assistant.workspaceId, workspaceId))
   const rows = await db
-    .select({ row: assistant, connectorName: connector.name, provider: connector.provider })
+    .select({ row: assistant, connectorName: connector.name, provider: connector.provider, providerApp: connector.providerApp })
     .from(assistant)
     .leftJoin(connector, eq(connector.id, assistant.connectorId))
     .where(here)
@@ -75,18 +75,23 @@ export async function listAssistants(db: Database, catalog: Catalog, organizatio
     .innerJoin(assistant, eq(assistant.id, assistantUpload.assistantId))
     .where(here)
   const components = await catalog.list(organizationId)
-  return rows.map(({ row, connectorName, provider }) => ({
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    connectorName,
-    upload: uploadStateOf(
-      row,
-      context.instructions,
-      uploads.map(({ upload }) => upload),
-      components.find((component) => component.provider === provider),
-    ),
-  }))
+  return rows.map(({ row, connectorName, provider, providerApp }) => {
+    const component = components.find((one) => one.provider === provider)
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      connectorName,
+      app: component?.app ?? providerApp,
+      icon: component?.icon ?? null,
+      upload: uploadStateOf(
+        row,
+        context.instructions,
+        uploads.map(({ upload }) => upload),
+        component,
+      ),
+    }
+  })
 }
 
 /** Assistant enregistré, avec le contexte actuel de son espace. */

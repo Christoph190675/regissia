@@ -102,6 +102,7 @@ test('montre ce que le composant pourra joindre avant de l’installer', async (
       slug: 'exemple',
       app: 'Exemple',
       company: 'Exemple SA',
+      icon: expect.stringMatching(/^<svg /),
       keyUrl: 'https://exemple.test/cles',
       hosts: ['api.exemple.test'],
       notice: 'Exemple ne lit que les fichiers texte.',
@@ -124,6 +125,7 @@ test('montre ce que le composant pourra joindre avant de l’installer', async (
     slug: 'exemple',
     app: 'Exemple',
     company: 'Exemple SA',
+    icon: expect.stringMatching(/^<svg /),
     keyUrl: 'https://exemple.test/cles',
     notice: 'Exemple ne lit que les fichiers texte.',
     hosts: ['api.exemple.test'],
@@ -155,7 +157,7 @@ test('limite le nombre de composants, sans empêcher un remplacement', async () 
 test('un connecteur installé sert comme une IA fournie, jusqu’au résultat', { timeout: 15_000 }, async () => {
   const { id } = await prepare()
   expect(await connectors()).toMatchObject([
-    { name: 'Boutique', app: 'Exemple', installed: true, modelLabel: 'Modèle exemple-1', status: 'connected' },
+    { name: 'Boutique', app: 'Exemple', icon: expect.stringMatching(/^<svg /), installed: true, modelLabel: 'Modèle exemple-1', status: 'connected' },
   ])
   const { assistant } = (await call(camille, 'GET', `/assistants/${id}`)).body
   expect(assistant).toMatchObject({
@@ -229,7 +231,7 @@ test('retirer un composant garde tout, et le remettre suffit à reprendre', asyn
   // Le travail en cours continue avec l'ancienne version.
   expect((await runs(id))[0]).toMatchObject({ status: 'running' })
   expect((await runs(id))[1]).toMatchObject({ status: 'done', app: 'Exemple', company: 'Exemple SA' })
-  expect(await connectors()).toMatchObject([{ app: 'Exemple', installed: false, status: 'unsupported', assistants: 1 }])
+  expect(await connectors()).toMatchObject([{ app: 'Exemple', icon: null, installed: false, status: 'unsupported', assistants: 1 }])
   const choices = (await call(camille, 'GET', '/connectors/choices')).body.connectors
   expect(choices).toMatchObject([{ status: 'unsupported' }])
   expect((await call(camille, 'GET', `/assistants/${id}`)).body.assistant.connector).toMatchObject({ app: 'Exemple', status: 'unsupported' })

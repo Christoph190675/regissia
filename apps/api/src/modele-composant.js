@@ -30,6 +30,8 @@ export default {
   // Nom de l'IA, puis de la société qui reçoit les données et facture.
   app: 'Exemple',
   company: 'Exemple SA',
+  // Facultatif : son icône, une image SVG carrée de 10 000 caractères au maximum.
+  icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2f7d6b"/></svg>',
   // Page où créer une clé d'API.
   keyUrl: 'https://exemple.test/cles',
   // Seuls domaines que ce code peut joindre, 5 au maximum. Un ADMIN les accepte à l'installation.

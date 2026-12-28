@@ -1378,6 +1378,51 @@ a.assistant-card:hover {
   gap: 4px 20px;
 }
 
+.with-icon {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.with-icon > select {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-icon,
+.assistant-card .ai-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  object-fit: contain;
+}
+
+.guide summary .ai-icon {
+  margin: 0 8px 0 2px;
+  vertical-align: middle;
+}
+
+/* Même place qu'une icône, pour une IA qui n'en a pas. */
+.ai-initial {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--plum);
+  color: #fff;
+  font: 700 14px / 1 'Gabarito Variable', 'Trebuchet MS', sans-serif;
+}
+
+.provided {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+
 .hosts {
   margin: 8px 0 16px;
   padding-left: 24px;

@@ -109,7 +109,7 @@ Chaque IA est un composant, avec son propre code. L'application ne cite aucune I
 | Où | Un dossier de `apps/api/src/providers/` | Un fichier, enregistré dans la table `component` |
 | Exécution | Dans le serveur, car son code est relu | Dans un espace fermé (`apps/api/src/sandbox/`) |
 
-**Fournir une IA** : créer `apps/api/src/providers/<id>/index.ts`, dont l'export par défaut suit le type `Component` de `provider.ts`, et ajouter si besoin la bibliothèque du fournisseur. Le dossier est découvert au démarrage, et rien d'autre n'est à modifier dans l'application. Un composant incomplet empêche le démarrage, avec un message qui le nomme. Ajouter aussi l'IA à `apps/api/test/fake-ai.ts` : `providers.test.ts` contrôle tous les composants fournis.
+**Fournir une IA** : créer `apps/api/src/providers/<id>/index.ts`, dont l'export par défaut suit le type `Component` de `provider.ts`, avec son icône dans `icon.svg`, et ajouter si besoin la bibliothèque du fournisseur. Le dossier est découvert au démarrage, et rien d'autre n'est à modifier dans l'application. Un composant incomplet empêche le démarrage, avec un message qui le nomme. Ajouter aussi l'IA à `apps/api/test/fake-ai.ts` : `providers.test.ts` contrôle tous les composants fournis.
 
 **Faire installer une IA** : sur la page « Connecteurs », télécharger le modèle commenté, le compléter avec la documentation de l'IA, puis l'installer. L'écran montre les adresses qu'il pourra joindre avant de demander confirmation. Le contrat complet est dans [`contracts/composant.md`](specs/009-connecteurs-plugins/contracts/composant.md). Pour l'essayer, créer un connecteur : la liste des modèles est le premier appel à l'IA. Un échec est inscrit dans le journal du serveur avec un code, sans le message d'origine.
 
