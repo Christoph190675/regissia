@@ -1457,3 +1457,140 @@ a.assistant-card:hover {
   margin: 0;
   accent-color: var(--plum);
 }
+
+/* Dossier de l'ordinateur : panneau d'un espace, sous-dossiers à cocher. */
+.context h3:focus {
+  outline: none;
+}
+
+.context .panel-links {
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: center;
+}
+
+.context .notice {
+  margin-top: 12px;
+}
+
+.folder-path {
+  overflow-wrap: anywhere;
+}
+
+.folder-choice {
+  max-width: 420px;
+  margin-top: 12px;
+}
+
+.folder-import {
+  max-width: 640px;
+  margin-top: 12px;
+}
+
+.folder-tree {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.folder-tree legend {
+  padding: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.folder-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-tree > ul {
+  max-height: 340px;
+  margin-top: 8px;
+  padding: 4px 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.folder-tree li ul,
+.folder-tree li > .hint {
+  margin-left: 24px;
+}
+
+.folder-tree .claim {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.folder-row {
+  display: flex;
+}
+
+.folder-toggle {
+  flex: none;
+  width: 36px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.folder-toggle:hover {
+  background: #f8eef4;
+}
+
+/* Icône « information ». L'explication se place sous la ligne qui contient l'icône. */
+.with-info {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.info-tip button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--plum-light);
+  cursor: pointer;
+}
+
+.info-tip svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.info-bubble {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  width: min(440px, 100%);
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--plum);
+  color: #fff;
+  font-size: 15px;
+  box-shadow: 0 10px 30px rgb(28 6 24 / 25%);
+}
+
+.context .info-bubble p:first-child {
+  margin-top: 0;
+}

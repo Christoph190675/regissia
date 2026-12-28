@@ -294,7 +294,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountOpti
       : undefined
     return {
       status: 'ok',
-      user: { name: signedIn.name, email: signedIn.email, organization, organizations, roles, claims },
+      user: { id: signedIn.id, name: signedIn.name, email: signedIn.email, organization, organizations, roles, claims },
     }
   })
 

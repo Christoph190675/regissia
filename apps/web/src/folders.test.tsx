@@ -1,0 +1,374 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from './App.tsx'
+import type { FolderInput } from './components/SubfolderImport.tsx'
+import { FakeDirectory } from './folders/fake-directory.ts'
+import { safeName } from './folders/names.ts'
+import type { Link } from './folders/storage.ts'
+import type { Workspace } from './tree.ts'
+
+// jsdom n'a pas de base IndexedDB : les vraies lectures sont rejouées dans Chrome (e2e/repertoires.e2e.ts).
+const links = vi.hoisted(() => new Map<string, Link>())
+vi.mock('./folders/storage.ts', () => ({
+  readLink: async (userId: string, id: string) => links.get(`${userId} ${id}`),
+  saveLink: async (link: Link) => void links.set(`${link.userId} ${link.workspaceId}`, link),
+  forgetLinks: async (userId: string, ids: string[]) => ids.forEach((id) => links.delete(`${userId} ${id}`)),
+  forgetDeleted: async (userId: string, organizationId: string, ids: string[]) => {
+    for (const [key, link] of links) {
+      if (link.userId === userId && link.organizationId === organizationId && !ids.includes(link.workspaceId)) links.delete(key)
+    }
+  },
+}))
+
+const organization = { id: 'org-1', name: 'Fleurs' }
+const answers = { identity: 'Une fleuriste', audience: 'Des mariés', priority: 'Répondre vite' }
+let userId: string
+let claims: string[]
+let workspaces: Workspace[]
+let calls: { method: string; url: string; body: unknown }[]
+let refusal: { url: string; code: number; status: string } | undefined
+let folder: FakeDirectory
+let picker: ReturnType<typeof vi.fn>
+
+const space = (id: string, name: string, parentId: string | null = null): Workspace => ({
+  id,
+  name,
+  parentId,
+  description: '',
+  icon: 'folder',
+  color: 'plum',
+  assistants: 0,
+})
+
+/** Fait ce que ferait le backend : un espace par dossier, sauf ceux qui existent. */
+function importInto(parentId: string, folders: FolderInput[]): object[] {
+  return folders.map(({ name, children }) => {
+    let found = workspaces.find((row) => row.parentId === parentId && row.name === name)
+    if (!found) {
+      found = space(`n-${name}`, name, parentId)
+      workspaces = [...workspaces, found]
+    }
+    return { id: found.id, children: importInto(found.id, children) }
+  })
+}
+
+beforeEach(() => {
+  links.clear()
+  userId = 'camille'
+  claims = ['READ', 'CREATE', 'WRITE', 'DELETE'].map((claim) => `WORKSPACE:${claim}`)
+  workspaces = [space('w1', 'Clients'), space('w9', 'Autre')]
+  calls = []
+  refusal = undefined
+  folder = new FakeDirectory('Mes clients', {
+    Dupont: { 'devis.txt': 'Roses 3 €', Archives: { '2025': {} } },
+    Durand: {},
+    Privé: {},
+    'prix.txt': 'Tulipes 2 €',
+    'notes.txt': 'Notes',
+  })
+  picker = vi.fn(async () => folder)
+  sessionStorage.clear()
+  vi.stubGlobal('scrollTo', () => {})
+  vi.stubGlobal('indexedDB', {})
+  vi.stubGlobal('showDirectoryPicker', picker)
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET'
+    if (method === 'GET') {
+      if (url === '/api/account/me') {
+        return Response.json({ user: { id: userId, name: 'Camille', email: 'c@example.com', organization, roles: [], claims } })
+      }
+      if (url === '/api/workspaces') return Response.json({ organization, workspaces })
+      if (url.endsWith('/context')) {
+        const inherited = { identity: [], audience: [], priority: [] }
+        return Response.json({ context: { answers, inherited, instructions: 'Texte', correctedFrom: null, outdated: false, complete: true } })
+      }
+      return Response.json({ connectors: [] })
+    }
+    const body = init.body && JSON.parse(String(init.body))
+    calls.push({ method, url, body })
+    if (refusal?.url === url) return Response.json({ status: refusal.status }, { status: refusal.code })
+    if (url.endsWith('/import')) return Response.json({ status: 'ok', folders: importInto(url.split('/')[3]!, body.folders) })
+    if (url === '/api/workspaces/instructions') return Response.json({ status: 'ok', instructions: 'Texte' })
+    if (url === '/api/workspaces') workspaces = [...workspaces, space(`n-${body.name}`, body.name, body.parentId)]
+    if (method === 'PATCH') workspaces = workspaces.map((row) => (url.endsWith(`/${row.id}`) ? { ...row, ...body } : row))
+    if (method === 'DELETE') workspaces = workspaces.filter(({ id }) => !url.includes(`/${id}?`))
+    return Response.json({ status: 'ok' })
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const open = (path: string) =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  )
+const button = (name: string | RegExp) => screen.findByRole('button', { name })
+const click = async (name: string | RegExp) => fireEvent.click(await button(name))
+const box = (name: string | RegExp) => screen.getByRole<HTMLInputElement>('checkbox', { name })
+const link = (id: string, name: string, handle?: FakeDirectory, owner = userId) =>
+  links.set(`${owner} ${id}`, {
+    userId: owner,
+    organizationId: 'org-1',
+    workspaceId: id,
+    name,
+    ...(handle && { handle: handle as unknown as FileSystemDirectoryHandle }),
+  })
+const linked = () => Object.fromEntries([...links].map(([key, { name }]) => [key, name]))
+const panel = async () => within((await screen.findByRole('heading', { name: 'Dossier' })).closest('section')!)
+const choose = async (name: string, action: string) => {
+  await click(`Actions sur ${name}`)
+  fireEvent.click(within(screen.getByRole('group', { name: `Actions sur ${name}` })).getByRole('button', { name: action }))
+}
+
+test('associer un dossier, le retrouver, en changer, puis le dissocier', async () => {
+  claims = ['WORKSPACE:READ']
+  const first = folder
+  const before = folder.tree()
+  open('/espaces/w1')
+  expect(await screen.findByText(/Regissia ne lit pas vos fichiers/)).toBeDefined()
+  await click('Associer un dossier')
+  expect(await screen.findByText('Le dossier « Mes clients » est associé à cet espace.')).toBeDefined()
+  expect(picker).toHaveBeenCalledWith({ mode: 'readwrite', id: 'regissia' })
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Dossier'))
+  // Sans le droit de créer, les sous-dossiers ne sont pas proposés.
+  expect(screen.queryByText(/deviennent des sous-espaces/)).toBeNull()
+
+  cleanup()
+  open('/espaces/w1')
+  expect(await (await panel()).findByText('Mes clients')).toBeDefined()
+  folder = new FakeDirectory('Autre dossier')
+  await click('Changer de dossier')
+  expect(await screen.findByText('Autre dossier')).toBeDefined()
+  await click('Dissocier')
+  expect(await screen.findByText(/Il est toujours sur votre ordinateur/)).toBeDefined()
+  expect(await button('Associer un dossier')).toBeDefined()
+  expect(links.size).toBe(0)
+  // Rien n'est parti vers le serveur, et rien n'a changé sur le disque.
+  expect(calls).toEqual([])
+  expect(first.tree()).toEqual(before)
+})
+
+test('l’icône d’information explique où restent les fichiers', async () => {
+  open('/espaces/w1')
+  const icon = await button('Où restent vos fichiers ?')
+  const shown = () => screen.queryByRole('tooltip')?.textContent
+  expect(shown()).toBeUndefined()
+  fireEvent.pointerOver(icon, { pointerType: 'mouse' })
+  expect(shown()).toMatch(/reste sur cet ordinateur.*pas partagés.*Seuls les noms des sous-dossiers/)
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(shown()).toBeUndefined()
+  // Au clavier, puis d'un appui sur un écran tactile.
+  fireEvent.focus(icon)
+  expect(shown()).toBeDefined()
+  fireEvent.blur(icon)
+  expect(shown()).toBeUndefined()
+  fireEvent.click(icon)
+  expect(shown()).toBeDefined()
+  fireEvent.pointerDown(document.body)
+  expect(shown()).toBeUndefined()
+})
+
+test('renoncer au choix ne change rien, et un dossier refusé est expliqué', async () => {
+  open('/espaces/w1')
+  picker.mockRejectedValueOnce(new DOMException('', 'AbortError'))
+  await click('Associer un dossier')
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Dossier'))
+  expect(screen.queryByText(/refuse/)).toBeNull()
+  picker.mockRejectedValueOnce(new DOMException('', 'SecurityError'))
+  await click('Associer un dossier')
+  expect(await screen.findByText('Le navigateur refuse ce dossier.')).toBeDefined()
+  expect(links.size).toBe(0)
+})
+
+test('l’accord se redonne en un clic, sans chercher le dossier', async () => {
+  link('w1', 'Mes clients', folder)
+  folder.permission = 'prompt'
+  folder.answer = 'denied'
+  open('/espaces/w1')
+  await click('Donner mon accord')
+  expect(await screen.findByText('Le navigateur n’a pas reçu votre accord.')).toBeDefined()
+  folder.answer = 'granted'
+  await click('Donner mon accord')
+  expect(await button('Voir les nouveaux sous-dossiers')).toBeDefined()
+  expect(picker).not.toHaveBeenCalled()
+})
+
+test('un dossier introuvable est signalé et l’association est gardée', async () => {
+  link('w1', 'Mes clients', folder)
+  folder.gone = true
+  open('/espaces/w1')
+  expect(await screen.findByText(/est introuvable/)).toBeDefined()
+  // Un disque rebranché suffit.
+  folder.gone = false
+  await click('Vérifier à nouveau')
+  expect(await button('Voir les nouveaux sous-dossiers')).toBeDefined()
+})
+
+test('chaque compte a son dossier, même dans le même navigateur', async () => {
+  link('w1', 'Mes clients', folder, 'lea')
+  open('/espaces/w1')
+  expect(await button('Associer un dossier')).toBeDefined()
+  expect(screen.queryByText('Mes clients')).toBeNull()
+})
+
+test('un navigateur sans accès aux dossiers l’explique, sans bouton', async () => {
+  Reflect.deleteProperty(window, 'showDirectoryPicker')
+  open('/espaces/w1')
+  expect(await screen.findByText(/Chrome et Edge le permettent/)).toBeDefined()
+  expect((await panel()).queryByRole('button')).toBeNull()
+})
+
+test('les sous-dossiers cochés deviennent des sous-espaces, à la même place', async () => {
+  workspaces.push(space('w2', 'Client Durand', 'w1'))
+  link('w2', 'Durand')
+  folder.entries.set('x'.repeat(101), new FakeDirectory('x'.repeat(101)))
+  open('/espaces/w1')
+  await screen.findByText(/n’a pas|Associez un dossier/)
+  await click('Associer un dossier')
+  expect(await screen.findByText(/Leurs noms seront visibles/)).toBeDefined()
+  // Associer un dossier oublie les anciens liens : l'espace « Client Durand » est à relier.
+  expect(box('Dupont').checked).toBe(false)
+  expect(box(/^x+/).disabled).toBe(true)
+  await click('Créer les sous-espaces')
+  expect(await screen.findByText('Cochez au moins un sous-dossier.')).toBeDefined()
+
+  await click('Sous-dossiers de Dupont')
+  await click('Sous-dossiers de Archives')
+  fireEvent.click(await screen.findByRole('checkbox', { name: '2025' }))
+  expect([box('Dupont').checked, box('Archives').checked, box('Privé').checked]).toEqual([true, true, false])
+  fireEvent.click(box('Archives'))
+  expect([box('Dupont').checked, box('2025').checked]).toEqual([true, false])
+  fireEvent.click(box('2025'))
+  await click('Créer les sous-espaces')
+  expect(await screen.findByText('3 sous-espaces sont créés.')).toBeDefined()
+  expect(calls).toEqual([
+    {
+      method: 'POST',
+      url: '/api/workspaces/w1/import',
+      body: { folders: [{ name: 'Dupont', children: [{ name: 'Archives', children: [{ name: '2025', children: [] }] }] }] },
+    },
+  ])
+  expect(linked()).toMatchObject({ 'camille n-Dupont': 'Dupont', 'camille n-Archives': 'Archives', 'camille n-2025': '2025' })
+  fireEvent.click(await screen.findByRole('link', { name: '2025' }))
+  expect(await screen.findByText('Mes clients / Dupont / Archives / 2025')).toBeDefined()
+})
+
+test('un sous-dossier ajouté plus tard se reprend, même dans un espace renommé', async () => {
+  workspaces.push(space('w2', 'M. Dupont', 'w1'))
+  link('w1', 'Mes clients', folder)
+  link('w2', 'Dupont')
+  open('/espaces/w1')
+  await click('Voir les nouveaux sous-dossiers')
+  expect(await screen.findByText('Déjà utilisé par l’espace « M. Dupont »')).toBeDefined()
+  expect(box(/^Dupont/).disabled).toBe(true)
+  await click('Sous-dossiers de Dupont')
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Archives' }))
+  refusal = { url: '/api/workspaces/w1/import', code: 422, status: 'too_many_workspaces' }
+  await click('Créer les sous-espaces')
+  expect(await screen.findByText(/limite de 1 000 espaces/)).toBeDefined()
+  refusal = undefined
+  await click('Créer les sous-espaces')
+  expect(await screen.findByText('1 sous-espace est créé.')).toBeDefined()
+  expect(calls.at(-1)!.body).toEqual({ folders: [{ name: 'M. Dupont', children: [{ name: 'Archives', children: [] }] }] })
+})
+
+async function createChild(name: string) {
+  await choose('Clients', 'Créer un espace enfant')
+  fireEvent.change(await screen.findByLabelText('Nom de l’espace'), { target: { value: name } })
+  await click('Continuer')
+  for (const label of ['Qui êtes-vous et que faites-vous ?', 'Pour qui travaillez-vous ?', 'Qu’est-ce qui compte le plus pour vous ?']) {
+    fireEvent.change(await screen.findByLabelText(label), { target: { value: 'Réponse' } })
+  }
+  await click('Continuer')
+  await click('Créer l’espace')
+}
+
+test('créer un sous-espace crée son sous-dossier, et le renommer n’y touche pas', async () => {
+  link('w1', 'Mes clients', folder)
+  open('/espaces/w1')
+  await button('Voir les nouveaux sous-dossiers')
+  await createChild('Été : 2026')
+  expect(await screen.findByText('Mes clients / Été - 2026')).toBeDefined()
+  expect(folder.entries.has('Été - 2026')).toBe(true)
+
+  await choose('Été : 2026', 'Modifier')
+  fireEvent.change(await screen.findByLabelText('Nom de l’espace'), { target: { value: 'Hiver' } })
+  await click('Enregistrer')
+  expect(await screen.findByText('L’espace « Hiver » est modifié.')).toBeDefined()
+  expect(await screen.findByText('Mes clients / Été - 2026')).toBeDefined()
+  expect(folder.entries.has('Hiver')).toBe(false)
+})
+
+test('sans accès au dossier, le sous-espace est créé et son sous-dossier proposé ensuite', async () => {
+  link('w1', 'Mes clients', folder)
+  folder.permission = 'prompt'
+  open('/espaces/w1')
+  await button('Donner mon accord')
+  await createChild('Martin')
+  await screen.findByText('L’espace « Martin » est créé.')
+  // Le nouvel espace s'ouvre juste après le message.
+  await screen.findByRole('heading', { level: 2, name: 'Martin' })
+  await click('Donner mon accord')
+  await click('Créer le dossier « Martin »')
+  expect(await screen.findByText('Mes clients / Martin')).toBeDefined()
+  expect(folder.entries.has('Martin')).toBe(true)
+})
+
+test('un sous-espace sans dossier à son nom peut en choisir un autre', async () => {
+  workspaces.push(space('w2', 'Famille Durand', 'w1'))
+  link('w1', 'Mes clients', folder)
+  open('/espaces/w2')
+  await click('En choisir un autre')
+  fireEvent.change(await screen.findByLabelText('Sous-dossier de « Mes clients »'), { target: { value: 'Durand' } })
+  await click('Utiliser « Durand »')
+  expect(await screen.findByText('Mes clients / Durand')).toBeDefined()
+  expect(folder.entries.has('Famille Durand')).toBe(false)
+})
+
+test('un sous-espace déplacé laisse ses fichiers et cherche un dossier chez son nouveau parent', async () => {
+  workspaces.push(space('w2', 'Dupont', 'w1'))
+  const other = new FakeDirectory('Autres')
+  link('w1', 'Mes clients', folder)
+  link('w9', 'Autres', other)
+  open('/espaces/w2')
+  await screen.findByText('Mes clients / Dupont')
+  const before = folder.tree()
+  await choose('Dupont', 'Modifier')
+  fireEvent.change(await screen.findByLabelText('Emplacement'), { target: { value: 'w9' } })
+  expect(screen.getByText(/Vos fichiers resteront où ils sont/)).toBeDefined()
+  await click('Enregistrer')
+  expect(await button('Créer le dossier « Dupont »')).toBeDefined()
+  expect(folder.tree()).toEqual(before)
+  expect(other.tree()).toEqual({})
+})
+
+test('supprimer un espace rappelle que ses fichiers restent, et oublie l’association', async () => {
+  link('w1', 'Mes clients', folder)
+  const before = folder.tree()
+  open('/espaces/w1')
+  await button('Voir les nouveaux sous-dossiers')
+  await choose('Clients', 'Supprimer')
+  expect(await screen.findByText(/ses fichiers ne seront pas supprimés/)).toBeDefined()
+  await click('Supprimer définitivement')
+  await screen.findByText('L’espace « Clients » est supprimé.')
+  await waitFor(() => expect(links.size).toBe(0))
+  expect(folder.tree()).toEqual(before)
+})
+
+test.each([
+  ['Été 2026', 'Été 2026'],
+  ['a/b\\c:d*e?"<>|', 'a-b-c-d-e-----'],
+  ['..', 'Sans nom'],
+  ['fin. ', 'fin'],
+  ['CON', 'CON-'],
+  ['aux.txt', 'aux-.txt'],
+  ['Console', 'Console'],
+  [`${'x'.repeat(99)}. suite`, 'x'.repeat(99)],
+])('le nom « %s » devient « %s »', (name, expected) => {
+  expect(safeName(name)).toBe(expected)
+})

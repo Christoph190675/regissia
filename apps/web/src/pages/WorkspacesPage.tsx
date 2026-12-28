@@ -17,6 +17,8 @@ import { AiIcon } from '../components/AiIcon.tsx'
 import { AssistantWizard } from '../components/AssistantWizard.tsx'
 import { ContextPanel } from '../components/ContextPanel.tsx'
 import { checkIdentity, IdentityFields, NAME_TAKEN, type Identity, type IdentityErrors } from '../components/IdentityFields.tsx'
+import { FolderPanel } from '../components/FolderPanel.tsx'
+import type { ImportedFolder, CreateSpaces } from '../components/SubfolderImport.tsx'
 import { usePageHeading } from '../components/PageCard.tsx'
 import { Panel } from '../components/Panel.tsx'
 import { SpaceWizard } from '../components/SpaceWizard.tsx'
@@ -28,6 +30,9 @@ import {
   type Answers,
   type ContextInput,
 } from '../context.ts'
+import { canUseFolders, ensureDirectory } from '../folders/local.ts'
+import { forgetDeleted } from '../folders/storage.ts'
+import { useFolder } from '../folders/useFolder.ts'
 import { useListing } from '../listing.ts'
 import { useOrganization, useSession, useUser } from '../session.tsx'
 import { buildTree, countAssistants, countInside, destinations, pathTo, type Space, type Workspace } from '../tree.ts'
@@ -89,7 +94,8 @@ const address = (id: string) => `/espaces/${id}`
 
 function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: Workspace[]; load: Load }) {
   const { reload } = useSession()
-  const { claims } = useUser()
+  const { claims, id: userId } = useUser()
+  const organizationId = useOrganization().id
   const navigate = useNavigate()
   const { id: wanted } = useParams()
   const [opened, setOpened] = useState<Opened>()
@@ -105,6 +111,15 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
   const seesAssistants = claims.includes('ASSISTANT:READ')
   const { context, failed } = useSpaceContext(selected?.id, workspaces, load)
   const onStage = useSpaceAssistants(selected?.id, seesAssistants, workspaces)
+
+  const folder = useFolder(path)
+  const hasFolder = !['loading', 'unsupported', 'none'].includes(folder.state.status)
+
+  useEffect(() => {
+    if (!canUseFolders()) return
+    // Sans gravité en cas d'échec : le ménage sera fait à la prochaine lecture.
+    forgetDeleted(userId, organizationId, workspaces.map(({ id }) => id)).catch(() => {})
+  }, [userId, organizationId, workspaces])
 
   // Le formulaire disparaît une fois l'action faite : le clavier reprend là où elle a commencé.
   useEffect(() => {
@@ -181,6 +196,11 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
     if (result === 'name_taken') return result
     const refused = await refusal(result)
     if (refused) return refused
+    // Sans accès au dossier, l'espace proposera de créer son sous-dossier plus tard.
+    const { state } = folder
+    if (result === 'ok' && parentId === selected?.id && state.status === 'ready') {
+      await ensureDirectory(state.directory, name).catch(() => {})
+    }
     const next = await load()
     if (result === 'ok') unfold(parentId)
     // Un nouvel espace s'ouvre aussitôt. Son nom est unique à cet endroit.
@@ -188,6 +208,19 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
     const created = result === 'ok' ? next?.workspaces.find(isNew) : undefined
     if (created) await navigate(address(created.id))
     return finish(result, `L’espace « ${name} » est créé.`, created ? linkId(created.id) : ADD_BUTTON)
+  }
+
+  const createSpaces: CreateSpaces = async (space, folders, onCreated) => {
+    const answer = await ask<{ folders: ImportedFolder[] }>('POST', `/api/workspaces/${space.id}/import`, { folders })
+    if (answer.result !== 'ok') {
+      if (answer.result === 'not_found') await load()
+      return (await refusal(answer.result)) ?? { ok: false, text: explain(answer.result) }
+    }
+    // Les espaces existent même si leur dossier n'a pas pu être retenu : il sera cherché à leur nom.
+    await onCreated(answer.data.folders).catch(() => {})
+    await load()
+    unfold(space.id)
+    return undefined
   }
 
   async function createAssistant(space: Space, input: AssistantInput) {
@@ -211,15 +244,18 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
       ...(parentId !== space.parentId && { parentId }),
     }
     if (Object.keys(change).length === 0) return void close(menuId(space.id))
-    return update(space, change, `L’espace « ${name} » est modifié.`, () => unfold(parentId))
+    return update(space, change, `L’espace « ${name} » est modifié.`, async () => {
+      if (parentId !== space.parentId && canUseFolders()) await folder.forget(space).catch(() => {})
+      unfold(parentId)
+    })
   }
 
-  async function update(space: Space, change: object, success: string, then?: () => void) {
+  async function update(space: Space, change: object, success: string, then?: () => Promise<void>) {
     const result = await send('PATCH', `/api/workspaces/${space.id}`, change)
     const refused = await refusal(result)
     if (refused) return refused
+    if (result === 'ok') await then?.()
     await load()
-    if (result === 'ok') then?.()
     return finish(result, success, menuId(space.id))
   }
 
@@ -296,6 +332,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
       return (
         <EditForm
           space={selected}
+          hasFolder={hasFolder}
           places={destinations(tree, selected.id)}
           onSubmit={(identity, parentId) => edit(selected, identity, parentId)}
           onCancel={cancel}
@@ -332,7 +369,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
         />
       )
     }
-    return <DeleteForm space={selected} onSubmit={() => remove(selected)} onCancel={cancel} />
+    return <DeleteForm space={selected} hasFolder={hasFolder} onSubmit={() => remove(selected)} onCancel={cancel} />
   }
 
   const side = (
@@ -396,6 +433,7 @@ function Dashboard({ title, workspaces, load }: { title: ReactNode; workspaces: 
           }
         />
       )}
+      {selected && !form && <FolderPanel key={selected.id} folder={folder} path={path} onCreateSpaces={createSpaces} />}
       {selected && form !== 'add' && (
         <Content
           space={selected}
@@ -634,13 +672,15 @@ const sameName = (a: string, b: string) =>
 
 type EditFormProps = {
   space: Space
+  /** Un dossier de l'ordinateur est associé. */
+  hasFolder: boolean
   /** Emplacements possibles. */
   places: { id: string; path: string }[]
   onSubmit: (identity: Identity, parentId: string | null) => Promise<Notice | undefined>
   onCancel: () => void
 }
 
-function EditForm({ space, places, onSubmit, onCancel }: EditFormProps) {
+function EditForm({ space, hasFolder, places, onSubmit, onCancel }: EditFormProps) {
   const id = useId()
   const [identity, setIdentity] = useState<Identity>(space)
   const [parentId, setParentId] = useState(space.parentId)
@@ -666,15 +706,23 @@ function EditForm({ space, places, onSubmit, onCancel }: EditFormProps) {
               </option>
             ))}
           </select>
+          {hasFolder && parentId !== space.parentId && (
+            <p className="notice notice-warning" role="status">
+              Vos fichiers resteront où ils sont.{' '}
+              {parentId
+                ? 'L’espace utilisera un sous-dossier de son nouveau parent.'
+                : 'L’espace n’aura plus de dossier : vous pourrez lui en associer un.'}
+            </p>
+          )}
         </div>
       </SubmitForm>
     </Panel>
   )
 }
 
-type DeleteFormProps = { space: Space; onSubmit: () => Promise<Notice | undefined>; onCancel: () => void }
+type DeleteFormProps = { space: Space; hasFolder: boolean; onSubmit: () => Promise<Notice | undefined>; onCancel: () => void }
 
-function DeleteForm({ space, onSubmit, onCancel }: DeleteFormProps) {
+function DeleteForm({ space, hasFolder, onSubmit, onCancel }: DeleteFormProps) {
   const inside = countInside(space)
   const assistants = countAssistants(space)
   const lost = [
@@ -687,6 +735,7 @@ function DeleteForm({ space, onSubmit, onCancel }: DeleteFormProps) {
         {/* Le clavier arrive sur la question, pas sur le bouton qui supprime. */}
         <p tabIndex={-1}>
           Supprimer cet espace{lost.length > 0 && <strong> et ce qu’il contient : {lost.join(', ')}</strong>} ? Vous ne pourrez pas revenir en arrière.
+          {hasFolder && ' Le dossier de votre ordinateur et ses fichiers ne seront pas supprimés.'}
         </p>
       </SubmitForm>
     </Panel>

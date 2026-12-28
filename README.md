@@ -79,6 +79,14 @@ Les espaces sont dans la table `workspace` et partagés par toute l'organisation
 
 Un espace a une apparence (description, icône, couleur) et un contexte : trois réponses, dont le backend tire les instructions que recevront ses assistants, selon un modèle fixe (`apps/api/src/context.ts`). Un sous-espace hérite des réponses de tous ses parents et peut les compléter. Le texte est composé à chaque lecture, donc un changement chez un parent se voit aussitôt. Seul un texte corrigé à la main est enregistré, et signalé comme à revoir quand les réponses changent. Les assistants lisent leur contexte avec `readContext` (`apps/api/src/workspaces.ts`).
 
+### Dossier de l'ordinateur
+
+Chaque personne peut associer un dossier de son ordinateur à un espace de premier niveau. Un sous-espace utilise un sous-dossier de celui de son parent.
+
+Tout se passe dans le navigateur (`apps/web/src/folders/`) : l'accès au dossier est gardé dans sa base IndexedDB, pour le compte connecté, et le serveur n'en sait rien. Il ne reçoit que les noms des sous-dossiers à reprendre comme sous-espaces (`POST /api/workspaces/:id/import`, claim `CREATE`). Regissia ne lit aucun fichier, et ne supprime, ne déplace et ne remplace rien : il crée seulement les sous-dossiers des nouveaux sous-espaces.
+
+Chrome et Edge le permettent, pas Firefox ni Safari : les espaces y fonctionnent sans dossier.
+
 ## Assistants
 
 Un assistant est un skill, au [format ouvert](https://agentskills.io/specification) que lisent Claude, ChatGPT et Gemini. Il appartient à un espace, dont il reçoit le contexte. Sa mission est composée à partir de six réponses par un modèle fixe (`apps/api/src/mission.ts`), et peut être corrigée à la main. `apps/api/src/skill.ts` en fait un fichier `SKILL.md`.
