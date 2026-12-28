@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: À valider par Christoph
+**Status**: Validée le 2026-12-28
 
 **Input**: User description: "Prépare la nouvelle feature : usage du dossier par les assistants."
 
@@ -96,7 +96,7 @@ fichier joint et télécharger le résultat.
 
 - Le dossier est vide : l'écran le dit et permet de joindre d'autres fichiers.
 - Le dossier contient des milliers de fichiers : la liste s'ouvre dossier par dossier.
-- Deux fichiers du même nom sont cochés dans deux sous-dossiers : les deux sont transmis, et l'écran les distingue par leur emplacement.
+- Deux fichiers du même nom sont cochés dans deux sous-dossiers : les deux sont transmis, le second avec un numéro (« devis (2).pdf ») pour que l'IA ne les confonde pas. L'écran les distingue par leur emplacement.
 - Le nom de l'assistant ou d'un fichier produit contient des caractères interdits dans un nom de fichier : ils sont remplacés.
 - L'assistant est renommé : les résultats suivants vont dans un sous-dossier au nouveau nom. L'ancien n'est pas touché.
 - Un sous-espace porte le même nom que l'assistant : les résultats vont dans ce sous-dossier, sans rien y remplacer.
@@ -126,7 +126,7 @@ fichier joint et télécharger le résultat.
 
 **Confidentialité et droits**
 
-- **FR-009**: Les autres fichiers du dossier, son nom et son emplacement NE DOIVENT PAS être envoyés à Regissia ni à l'IA. Un fichier choisi est transmis sous son seul nom, sans son emplacement.
+- **FR-009**: Les autres fichiers du dossier, son nom et son emplacement NE DOIVENT PAS être envoyés à Regissia ni à l'IA. Un fichier choisi est transmis sous son seul nom, numéroté si deux fichiers ont le même, sans son emplacement.
 - **FR-010**: Les fichiers transmis sont conservés avec le résultat, comme aujourd'hui, et effacés avec lui. L'écran DOIT dire avant le lancement qui pourra les consulter.
 - **FR-011**: Les textes actuels de l'espace, qui disent que Regissia ne lit et n'envoie aucun fichier, DOIVENT être corrigés pour rester exacts.
 - **FR-012**: Aucun nouveau droit n'est créé : choisir des fichiers demande le droit d'exporter des assistants, comme le lancement ; ranger un résultat demande celui de les consulter. Le dossier n'est proposé qu'à une personne qui peut consulter l'espace.
