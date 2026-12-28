@@ -31,7 +31,7 @@ bibliothèque commune à plusieurs organisations.
 ### Session 2026-12-28
 
 - Q: Une compétence est-elle un élément à part, ou remplace-t-elle les assistants ? → A: Un assistant devient une entité qui peut avoir plusieurs compétences.
-- Q: Une compétence peut-elle servir à plusieurs assistants ? → **À confirmer par Christoph.** Cette spécification est écrite avec l'option proposée : oui, dans une liste commune à l'organisation.
+- Q: Une compétence peut-elle servir à plusieurs assistants ? → A: Oui, à condition que la compétence et l'assistant appartiennent à la même organisation.
 - Q: Que deviennent les six questions de la mission ? → **À confirmer par Christoph.** Cette spécification est écrite avec l'option proposée : les compétences les remplacent, et la mission des assistants existants devient leur première compétence.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -91,6 +91,7 @@ son fichier et y retrouver le contexte de l'espace et les deux compétences.
 3. **Given** aucune compétence qui convient, **When** elle en crée une sur place, **Then** celle-ci rejoint la liste commune, est cochée, et la saisie de l'assistant est conservée.
 4. **Given** un assistant, **When** elle l'ouvre, **Then** elle voit son contexte et ses compétences, et peut en ajouter ou en retirer. Retirer une compétence ne la supprime pas de la liste commune.
 5. **Given** un assistant sans compétence, **When** elle veut le télécharger, l'envoyer ou le lancer, **Then** l'écran lui demande d'abord d'en choisir une.
+6. **Given** une compétence d'une autre organisation, **When** quelqu'un tente de la donner à un assistant, **Then** elle n'est jamais proposée et la tentative est refusée.
 
 ---
 
@@ -175,7 +176,7 @@ que l'IA a reçu le contexte et les deux compétences.
   5. **Vérifications** : « Que faut-il contrôler avant de rendre le résultat ? », 2 000 caractères au maximum.
   6. **Limites** : « Que ne faut-il jamais faire ? », 2 000 caractères au maximum.
 - **FR-002**: Les textes DOIVENT être repris tels quels, sans réécriture par une IA. Rien n'est enregistré avant la validation finale.
-- **FR-003**: Une compétence DOIT appartenir à une organisation et pouvoir servir à plusieurs de ses assistants, quel que soit leur espace.
+- **FR-003**: Une compétence DOIT appartenir à une organisation et pouvoir servir à plusieurs assistants de cette organisation, quel que soit leur espace. Le rattachement à un assistant d'une autre organisation DOIT être refusé, y compris pour un SUPER_ADMIN.
 
 **Exporter une compétence**
 

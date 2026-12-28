@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (deux réponses attendues)
+- [ ] No [NEEDS CLARIFICATION] markers remain (une réponse attendue)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,6 @@
 
 ## Notes
 
-- Deux réponses de Christoph sont attendues (section « Clarifications ») : liste commune à l'organisation, et remplacement des six questions. La spécification est écrite avec les options proposées, à corriger s'il en choisit d'autres.
+- Compétences partagées dans une même organisation : réponse de Christoph reçue le 2026-12-28.
+- Une réponse est attendue (section « Clarifications ») : le remplacement des six questions. La spécification est écrite avec l'option proposée, à corriger s'il en choisit une autre.
 - Le format des skills est cité parce qu'il est le résultat demandé, pas comme choix technique.
