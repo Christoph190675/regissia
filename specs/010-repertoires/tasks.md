@@ -21,6 +21,7 @@ attendent son essai, puis son accord.
 
 - [x] T003 [US1] Trouver le dossier d'un espace et son état dans `apps/web/src/folders/local.ts` et `apps/web/src/folders/useFolder.ts`
 - [x] T004 [US1] Construire `apps/web/src/components/FolderPanel.tsx` et le placer dans `apps/web/src/pages/WorkspacesPage.tsx`, avec le rappel à la suppression d'un espace
+- [x] T025 [US1] Expliquer où reste le dossier avec `apps/web/src/components/InfoTip.tsx`, dans `apps/web/src/components/FolderPanel.tsx`
 
 ## Phase 3: User Story 6 - Travailler sans dossier (P1)
 

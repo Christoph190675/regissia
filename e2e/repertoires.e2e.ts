@@ -45,6 +45,18 @@ test('un dossier de l’ordinateur, de l’association à la dissociation', asyn
   await prepareFolder(page)
   const link = (name: string) => page.locator('.spaces').getByRole('link', { name, exact: true })
 
+  await test.step('explication au survol, sans la perdre en la lisant', async () => {
+    const tip = page.getByRole('tooltip')
+    await expect(tip).toBeHidden()
+    await button(page, 'Où restent vos fichiers ?').hover()
+    await expect(tip).toContainText('Votre dossier reste sur cet ordinateur.')
+    await expectAccessible(page)
+    await tip.hover()
+    await expect(tip).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(tip).toBeHidden()
+  })
+
   await test.step('association et reprise des sous-dossiers, au clavier', async () => {
     await expect(page.getByText(/Regissia ne lit pas vos fichiers/)).toBeVisible()
     await expectAccessible(page)

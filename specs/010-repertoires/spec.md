@@ -40,6 +40,7 @@ SC-002, SC-004).
 - Q: Que deviennent les sous-dossiers déjà présents quand on associe un dossier ? → A: Regissia les liste, et la personne choisit ceux qui deviennent des sous-espaces.
 - Q: À quoi sert le dossier ? → A: Usage proposé dans la spécification et validé par Christoph : y prendre les fichiers à confier aux assistants et y ranger leurs résultats. Retiré ensuite, voir ci-dessous.
 - Précision de Christoph, après le code du dossier local : les assistants seront traités dans une autre fonctionnalité. Le choix de fichiers et le rangement des résultats sont retirés.
+- Demande de Christoph, après le code du dossier local : une icône « information » explique au survol où reste le dossier local.
 - Q: Quels services cloud ? → A: Google Drive et OneDrive, après le dossier local, proposé dans la spécification et validé par Christoph.
 - Q: Google Drive impose un audit annuel pour voir tout un dossier. Que faire ? → A: Google Drive en accès limité. Regissia n'y voit pas les fichiers déjà présents, sauf ceux que la personne lui désigne.
 
@@ -64,6 +65,7 @@ autre, puis le dissocier et vérifier que ses fichiers sont intacts.
 5. **Given** un dossier associé, **When** elle le change ou le dissocie, **Then** aucun fichier n'est supprimé ni déplacé.
 6. **Given** un collègue qui ouvre le même espace, **When** il n'a pas associé de dossier local, **Then** l'espace lui propose de choisir le sien, sans lui montrer celui des autres.
 7. **Given** la création d'un espace, **When** elle est terminée, **Then** l'espace s'ouvre avec la proposition d'associer un dossier.
+8. **Given** un écran qui gère un dossier local, **When** la personne survole l'icône « information », l'atteint au clavier ou la touche, **Then** une explication dit que le dossier reste sur son ordinateur, qu'il n'est pas partagé avec ses collègues et que seuls les noms des sous-dossiers repris sont enregistrés.
 
 ---
 

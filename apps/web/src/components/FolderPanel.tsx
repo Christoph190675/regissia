@@ -5,6 +5,7 @@ import { safeName } from '../folders/names.ts'
 import type { Folder } from '../folders/useFolder.ts'
 import { useUser } from '../session.tsx'
 import type { Space } from '../tree.ts'
+import { InfoTip } from './InfoTip.tsx'
 import type { Notice } from './SubmitForm.tsx'
 import { SubfolderImport, type CreateSpaces } from './SubfolderImport.tsx'
 
@@ -190,9 +191,27 @@ export function FolderPanel({ folder, path, onCreateSpaces }: FolderPanelProps) 
 
   return (
     <section className="context" aria-labelledby="dossier">
-      <h3 id="dossier" ref={title} tabIndex={-1}>
-        Dossier
-      </h3>
+      <div className="with-info">
+        <h3 id="dossier" ref={title} tabIndex={-1}>
+          Dossier
+        </h3>
+        {state.status !== 'unsupported' && (
+          <InfoTip label="Où restent vos fichiers ?">
+            <p>
+              Votre dossier reste sur cet ordinateur. C’est votre navigateur qui y accède, avec votre accord. Ni vos
+              fichiers ni l’emplacement du dossier ne sont envoyés à Regissia.
+            </p>
+            <p>
+              Chaque membre associe son propre dossier, sur chaque ordinateur et dans chaque navigateur qu’il utilise.
+              Vos fichiers ne sont donc pas partagés avec vos collègues.
+            </p>
+            <p>
+              Seuls les noms des sous-dossiers repris comme sous-espaces sont enregistrés par Regissia, et visibles des
+              membres de votre organisation.
+            </p>
+          </InfoTip>
+        )}
+      </div>
       <div role="status">
         {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
       </div>

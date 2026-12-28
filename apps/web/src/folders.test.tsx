@@ -119,7 +119,7 @@ const link = (id: string, name: string, handle?: FakeDirectory, owner = userId) 
     ...(handle && { handle: handle as unknown as FileSystemDirectoryHandle }),
   })
 const linked = () => Object.fromEntries([...links].map(([key, { name }]) => [key, name]))
-const panel = async () => within((await screen.findByRole('heading', { name: 'Dossier' })).parentElement!)
+const panel = async () => within((await screen.findByRole('heading', { name: 'Dossier' })).closest('section')!)
 const choose = async (name: string, action: string) => {
   await click(`Actions sur ${name}`)
   fireEvent.click(within(screen.getByRole('group', { name: `Actions sur ${name}` })).getByRole('button', { name: action }))
@@ -151,6 +151,26 @@ test('associer un dossier, le retrouver, en changer, puis le dissocier', async (
   // Rien n'est parti vers le serveur, et rien n'a changé sur le disque.
   expect(calls).toEqual([])
   expect(first.tree()).toEqual(before)
+})
+
+test('l’icône d’information explique où restent les fichiers', async () => {
+  open('/espaces/w1')
+  const icon = await button('Où restent vos fichiers ?')
+  const shown = () => screen.queryByRole('tooltip')?.textContent
+  expect(shown()).toBeUndefined()
+  fireEvent.pointerOver(icon, { pointerType: 'mouse' })
+  expect(shown()).toMatch(/reste sur cet ordinateur.*pas partagés.*Seuls les noms des sous-dossiers/)
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(shown()).toBeUndefined()
+  // Au clavier, puis d'un appui sur un écran tactile.
+  fireEvent.focus(icon)
+  expect(shown()).toBeDefined()
+  fireEvent.blur(icon)
+  expect(shown()).toBeUndefined()
+  fireEvent.click(icon)
+  expect(shown()).toBeDefined()
+  fireEvent.pointerDown(document.body)
+  expect(shown()).toBeUndefined()
 })
 
 test('renoncer au choix ne change rien, et un dossier refusé est expliqué', async () => {
@@ -210,7 +230,7 @@ test('les sous-dossiers cochés deviennent des sous-espaces, à la même place',
   open('/espaces/w1')
   await screen.findByText(/n’a pas|Associez un dossier/)
   await click('Associer un dossier')
-  expect(await screen.findByText(/visibles des membres de votre organisation/)).toBeDefined()
+  expect(await screen.findByText(/Leurs noms seront visibles/)).toBeDefined()
   // Associer un dossier oublie les anciens liens : l'espace « Client Durand » est à relier.
   expect(box('Dupont').checked).toBe(false)
   expect(box(/^x+/).disabled).toBe(true)

@@ -1546,3 +1546,51 @@ a.assistant-card:hover {
 button.folder-toggle:hover {
   background: #f8eef4;
 }
+
+/* Icône « information ». L'explication se place sous la ligne qui contient l'icône. */
+.with-info {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.info-tip button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--plum-light);
+  cursor: pointer;
+}
+
+.info-tip svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.info-bubble {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  width: min(440px, 100%);
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--plum);
+  color: #fff;
+  font-size: 15px;
+  box-shadow: 0 10px 30px rgb(28 6 24 / 25%);
+}
+
+.context .info-bubble p:first-child {
+  margin-top: 0;
+}
