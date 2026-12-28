@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: À valider par Christoph
+**Status**: Validée le 2026-12-28
 
 **Input**: User description: "On va ajouter une nouvelle fonctionnalité pour les workspaces : chaque workspace va être associé à un répertoire. Ce répertoire peut être local. Puis : « on aura la possibilité d'avoir un répertoire sur le cloud » et « la hiérarchie des workspaces suit la hiérarchie des répertoires »."
 
@@ -34,8 +34,8 @@ lancement.
 - Q: Quels types de répertoires en dehors du local ? → A: Un répertoire sur le cloud est aussi possible.
 - Précision de Christoph : la hiérarchie des workspaces suit la hiérarchie des répertoires.
 - Q: Que deviennent les sous-dossiers déjà présents quand on associe un dossier ? → A: Regissia les liste, et la personne choisit ceux qui deviennent des sous-espaces.
-- Q: À quoi sert le dossier ? → [NEEDS CLARIFICATION: Proposé ici : y prendre les fichiers à confier aux assistants et y ranger leurs résultats.]
-- Q: Quels services cloud ? → [NEEDS CLARIFICATION: Christoph a répondu oui à une question qui citait Google Drive et OneDrive, sans en choisir un. Proposé ici : les deux.]
+- Q: À quoi sert le dossier ? → A: Usage proposé dans la spécification et validé par Christoph : y prendre les fichiers à confier aux assistants et y ranger leurs résultats.
+- Q: Quels services cloud ? → A: Google Drive et OneDrive, après le dossier local, proposé dans la spécification et validé par Christoph.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -239,6 +239,6 @@ puis lancer un assistant avec un fichier joint et télécharger le résultat.
 - Le rangement se fait à la demande, pour les deux sortes de dossiers : un travail peut finir alors que la page est fermée, et Regissia n'a alors aucun accès à un dossier local.
 - Un accès permanent à un dossier local, page fermée ou dans tous les navigateurs, demanderait un logiciel à installer sur chaque ordinateur. Il n'est pas prévu.
 - Le contenu du dossier n'est ni copié ni synchronisé avec Regissia.
-- Google Drive, vérifié le 2026-12-28 (https://developers.google.com/workspace/drive/api/guides/api-specific-auth) : l'accès simple ne porte que sur les fichiers que la personne choisit ou que Regissia crée. Lire tout un dossier existant demande un accès dit restreint, soumis à une vérification par Google et, si les données passent par un serveur, à un audit de sécurité. Le plan devra dire lequel suffit et ce qu'il change à l'écran.
-- OneDrive : conditions d'accès non vérifiées, à établir au plan.
+- Google Drive, vérifié le 2026-12-28 (https://developers.google.com/workspace/drive/api/guides/api-specific-auth) : l'accès simple ne porte que sur les fichiers que la personne choisit ou que Regissia crée. Lire tout un dossier existant demande un accès dit restreint, soumis à une vérification par Google et, si les données passent par un serveur, à un audit de sécurité. Le plan a établi que l'accès simple ne suffit pas : voir research.md.
+- OneDrive : l'accès demandé porte sur tous les fichiers de la personne, et c'est Regissia qui se limite au dossier choisi. Voir research.md.
 - Relier Google Drive et OneDrive demande d'inscrire Regissia chez Google et Microsoft. Christoph devra le faire avec ses comptes, et ajouter les réglages obtenus dans `.env`.

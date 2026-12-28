@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Deux points attendent Christoph : l'usage du dossier et les services cloud. La spécification est complète avec les réponses proposées.
+- Usage du dossier, services cloud et sous-dossiers existants : réponses de Christoph reçues le 2026-12-28.
 - Les navigateurs sont cités parce qu'ils déterminent ce que la personne peut faire, pas comme choix technique.
