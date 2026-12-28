@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, count, eq, sql } from 'drizzle-orm'
 import { constraintOf } from './assistants.ts'
+import type { Catalog, Described, Usable } from './components.ts'
 import { cleanText } from './context.ts'
 import type { Database } from './database.ts'
-import type { OpenProvider, ProviderName } from './providers/index.ts'
 import { ProviderError, type Model } from './providers/provider.ts'
 import { assistant, assistantUpload, connector, organization } from './schema.ts'
 import type { SecretBox } from './secret-box.ts'
@@ -17,13 +17,17 @@ export type ConnectorStatus =
   | 'invalid_key'
   | 'unknown_model'
   | 'too_many_connectors'
+  | 'unknown_provider'
+  | Unusable
   | 'provider_unavailable'
+/** Le composant du connecteur a disparu, ou peut joindre une adresse que sa clé n'a pas acceptée. */
+export type Unusable = 'unsupported' | 'key_to_renew'
 type Result = { status: ConnectorStatus }
 type ConnectorRow = typeof connector.$inferSelect
 export type ConnectorTools = {
   db: Database
   secretBox: SecretBox
-  openProvider: OpenProvider
+  catalog: Catalog
   /** Journal : reçoit la raison d'un échec, sans clé ni message d'origine. */
   logFailure: (error: ProviderError) => void
 }
@@ -31,13 +35,36 @@ export type ConnectorTools = {
 const byId = (organizationId: string, id: string) =>
   and(eq(connector.organizationId, organizationId), eq(connector.id, id))
 
+type Stored = Pick<ConnectorRow, 'provider' | 'providerApp' | 'acceptedHosts' | 'status'>
+
+function problemOf({ acceptedHosts }: Pick<Stored, 'acceptedHosts'>, component: Described | undefined) {
+  if (!component) return 'unsupported' as const
+  const accepted = component.hosts?.every((host) => acceptedHosts?.includes(host)) ?? true
+  return accepted ? undefined : ('key_to_renew' as const)
+}
+
+/** Ajoute les noms et la nature de l'IA à un connecteur, et l'état qui en dépend. */
+export function present<T extends Stored>(row: T, components: Described[]) {
+  const component = components.find(({ provider }) => provider === row.provider)
+  const { providerApp, acceptedHosts: _hosts, ...rest } = row
+  return {
+    ...rest,
+    app: component?.app ?? providerApp,
+    icon: component?.icon ?? null,
+    installed: component ? component.hosts !== null : false,
+    status: problemOf(row, component) ?? row.status,
+  }
+}
+
 /** Ce que voit un ADMIN. La clé, même chiffrée, n'en fait pas partie. */
-export async function listConnectors(db: Database, organizationId: string) {
-  return db
+export async function listConnectors({ db, catalog }: ConnectorTools, organizationId: string) {
+  const rows = await db
     .select({
       id: connector.id,
       name: connector.name,
       provider: connector.provider,
+      providerApp: connector.providerApp,
+      acceptedHosts: connector.acceptedHosts,
       model: connector.model,
       modelLabel: connector.modelLabel,
       keyHint: connector.keyHint,
@@ -50,21 +77,30 @@ export async function listConnectors(db: Database, organizationId: string) {
     .where(eq(connector.organizationId, organizationId))
     .groupBy(connector.id)
     .orderBy(asc(sql`lower(${connector.name})`))
+  const components = await catalog.list(organizationId)
+  return rows.map((row) => present(row, components))
 }
 
 /** Ce que voit une personne qui choisit un connecteur. */
-export const listChoices = (db: Database, organizationId: string) =>
-  db
-    .select({
-      id: connector.id,
-      name: connector.name,
-      provider: connector.provider,
-      modelLabel: connector.modelLabel,
-      status: connector.status,
-    })
+export async function listChoices({ db, catalog }: ConnectorTools, organizationId: string) {
+  const rows = await db
+    .select(choice)
     .from(connector)
     .where(eq(connector.organizationId, organizationId))
     .orderBy(asc(sql`lower(${connector.name})`))
+  const components = await catalog.list(organizationId)
+  return rows.map((row) => present(row, components))
+}
+
+export const choice = {
+  id: connector.id,
+  name: connector.name,
+  provider: connector.provider,
+  providerApp: connector.providerApp,
+  acceptedHosts: connector.acceptedHosts,
+  modelLabel: connector.modelLabel,
+  status: connector.status,
+}
 
 export async function findConnector(db: Database, organizationId: string, id: string) {
   const [found] = await db.select().from(connector).where(byId(organizationId, id))
@@ -72,33 +108,47 @@ export async function findConnector(db: Database, organizationId: string, id: st
 }
 
 /** IA prête à l'emploi avec la clé d'un connecteur. Si CONNECTOR_SECRET a changé, la clé est à ressaisir. */
-export function openConnector({ secretBox, openProvider }: ConnectorTools, row: ConnectorRow) {
+export function openConnector({ secretBox }: ConnectorTools, row: ConnectorRow, component: Usable) {
   let key: string
   try {
     key = secretBox.open(row.encryptedKey, row.id)
   } catch {
     throw new ProviderError('invalid_key', { code: 'unreadable_key' })
   }
-  return openProvider(row.provider, key)
+  return component.open(key)
+}
+
+/** Composant d'un connecteur, ou ce qui empêche de s'en servir. */
+export async function findUsable(
+  { catalog }: ConnectorTools,
+  row: ConnectorRow,
+): Promise<{ status: 'ok'; component: Usable } | { status: Unusable }> {
+  const component = await catalog.find(row.organizationId, row.provider)
+  const problem = problemOf(row, component)
+  return problem ? { status: problem } : { status: 'ok', component: component! }
 }
 
 export const markToCheck = (db: Database, id: string) =>
   db.update(connector).set({ status: 'to_check', checkedAt: new Date() }).where(eq(connector.id, id))
 
 /** Modèles proposés pour cette clé, qui n'est pas enregistrée. */
-export async function listModels(tools: ConnectorTools, provider: ProviderName, key: string) {
-  return attempt(tools, async () => ({
-    status: 'ok' as const,
-    models: await tools.openProvider(provider, key).listModels(),
-  }))
+export async function listModels(tools: ConnectorTools, organizationId: string, provider: string, key: string) {
+  const component = await tools.catalog.find(organizationId, provider)
+  if (!component) return { status: 'unknown_provider' as const }
+  return modelsWith(tools, component, key)
 }
+
+const modelsWith = (tools: ConnectorTools, component: Usable, key: string) =>
+  attempt(tools, async () => ({ status: 'ok' as const, models: await component.open(key).listModels() }))
 
 export async function listModelsOf(tools: ConnectorTools, organizationId: string, id: string) {
   const row = await findConnector(tools.db, organizationId, id)
   if (!row) return { status: 'not_found' as const }
+  const usable = await findUsable(tools, row)
+  if (usable.status !== 'ok') return usable
   return attempt(tools, async () => ({
     status: 'ok' as const,
-    models: await openConnector(tools, row).listModels(),
+    models: await openConnector(tools, row, usable.component).listModels(),
   }))
 }
 
@@ -106,10 +156,12 @@ export async function listModelsOf(tools: ConnectorTools, organizationId: string
 export async function createConnector(
   tools: ConnectorTools,
   organizationId: string,
-  input: { name: string; provider: ProviderName; key: string; model: string },
+  input: { name: string; provider: string; key: string; model: string },
 ): Promise<Result> {
-  const { db, secretBox } = tools
-  const available = await listModels(tools, input.provider, input.key)
+  const { db, secretBox, catalog } = tools
+  const component = await catalog.find(organizationId, input.provider)
+  if (!component) return { status: 'unknown_provider' }
+  const available = await modelsWith(tools, component, input.key)
   if (available.status !== 'ok') return available
   const model = available.models.find(({ id }) => id === input.model)
   if (!model) return { status: 'unknown_model' }
@@ -131,7 +183,7 @@ export async function createConnector(
         organizationId,
         name: cleanText(input.name),
         provider: input.provider,
-        ...keyColumns(secretBox, id, input.key),
+        ...keyColumns(secretBox, id, input.key, component),
         ...connectedTo(model),
       })
       return { status: 'ok' }
@@ -146,25 +198,29 @@ export async function updateConnector(
   id: string,
   change: { name?: string; key?: string; model?: string },
 ): Promise<Result> {
-  const { db, secretBox, openProvider } = tools
+  const { db, secretBox, catalog } = tools
   const row = await findConnector(db, organizationId, id)
   if (!row) return { status: 'not_found' }
   const { name, key, model: wanted = row.model } = change
+  const component = await catalog.find(organizationId, row.provider)
+  if (!component) return { status: 'unsupported' }
+  if (key === undefined && change.model !== undefined && problemOf(row, component)) return { status: 'key_to_renew' }
 
   return attempt(tools, async () => {
     const verifies = key !== undefined || change.model !== undefined
-    const provider = key === undefined ? undefined : openProvider(row.provider, key)
+    const provider = key === undefined ? undefined : component.open(key)
     let model: Model | undefined
     if (verifies) {
-      const models = await (provider ?? openConnector(tools, row)).listModels()
+      const models = await (provider ?? openConnector(tools, row, component)).listModels()
       model = models.find((candidate) => candidate.id === wanted)
       if (!model) return { status: 'unknown_model' }
     }
     // Une clé d'un autre compte ne voit pas les assistants déjà envoyés : ils seront à renvoyer.
-    const [sent] = provider
+    const storage = provider?.storage
+    const [sent] = storage
       ? await db.select().from(assistantUpload).where(eq(assistantUpload.connectorId, id)).limit(1)
       : []
-    const lost = provider && sent ? !(await provider.exists(sent.remoteId)) : false
+    const lost = storage && sent ? !(await storage.exists(sent.remoteId)) : false
 
     return refusingName(() =>
       db.transaction(async (tx) => {
@@ -173,7 +229,7 @@ export async function updateConnector(
           .set({
             updatedAt: new Date(),
             ...(name !== undefined && { name: cleanText(name) }),
-            ...(key !== undefined && keyColumns(secretBox, id, key)),
+            ...(key !== undefined && keyColumns(secretBox, id, key, component)),
             ...(model && connectedTo(model)),
           })
           .where(byId(organizationId, id))
@@ -193,9 +249,11 @@ export async function checkConnector(
 ): Promise<Result> {
   const row = await findConnector(tools.db, organizationId, id)
   if (!row) return { status: 'not_found' }
+  const usable = await findUsable(tools, row)
+  if (usable.status !== 'ok') return usable
   const available = await attempt(tools, async () => ({
     status: 'ok' as const,
-    models: await openConnector(tools, row).listModels(),
+    models: await openConnector(tools, row, usable.component).listModels(),
   }))
   if (available.status === 'provider_unavailable') return available
   const model = available.status === 'ok' ? available.models.find(({ id }) => id === row.model) : undefined
@@ -212,9 +270,12 @@ export async function deleteConnector(db: Database, organizationId: string, id: 
   return { status: deleted.length > 0 ? 'ok' : 'not_found' }
 }
 
-const keyColumns = (secretBox: SecretBox, id: string, key: string) => ({
+/** La clé ne servira qu'avec les adresses que le composant déclare maintenant. */
+const keyColumns = (secretBox: SecretBox, id: string, key: string, { app, hosts }: Described) => ({
   encryptedKey: secretBox.seal(key, id),
   keyHint: key.slice(-4),
+  providerApp: app,
+  acceptedHosts: hosts,
 })
 
 const connectedTo = ({ id, label }: Model) => ({

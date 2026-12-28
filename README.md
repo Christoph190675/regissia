@@ -95,13 +95,29 @@ Un assistant est un skill, au [format ouvert](https://agentskills.io/specificati
 
 ### Connecteurs
 
-Un connecteur relie l'organisation à Claude ou à ChatGPT avec une clé d'API et un modèle. Seul un `ADMIN` les gère, sur la page « Connecteurs ». L'usage est facturé par le fournisseur au titulaire de la clé.
+Un connecteur relie l'organisation à une IA avec une clé d'API et un modèle. Seul un `ADMIN` les gère, sur la page « Connecteurs ». L'usage est facturé par le fournisseur au titulaire de la clé.
 
 Les clés sont chiffrées en base avec `CONNECTOR_SECRET` et ne sont jamais renvoyées ni journalisées. **Changer `CONNECTOR_SECRET` les rend illisibles** : il faut alors les saisir à nouveau.
 
+### Composants : une IA, un composant
+
+Chaque IA est un composant, avec son propre code. L'application ne cite aucune IA ailleurs.
+
+| | Composant fourni | Composant installé |
+| --- | --- | --- |
+| Pour qui | Toutes les organisations | Celle de l'`ADMIN` qui l'installe, 10 au maximum |
+| Où | Un dossier de `apps/api/src/providers/` | Un fichier, enregistré dans la table `component` |
+| Exécution | Dans le serveur, car son code est relu | Dans un espace fermé (`apps/api/src/sandbox/`) |
+
+**Fournir une IA** : créer `apps/api/src/providers/<id>/index.ts`, dont l'export par défaut suit le type `Component` de `provider.ts`, avec son icône dans `icon.svg`, et ajouter si besoin la bibliothèque du fournisseur. Le dossier est découvert au démarrage, et rien d'autre n'est à modifier dans l'application. Un composant incomplet empêche le démarrage, avec un message qui le nomme. Ajouter aussi l'IA à `apps/api/test/fake-ai.ts` : `providers.test.ts` contrôle tous les composants fournis.
+
+**Faire installer une IA** : sur la page « Connecteurs », télécharger le modèle commenté, le compléter avec la documentation de l'IA, puis l'installer. L'écran montre les adresses qu'il pourra joindre avant de demander confirmation. Le contrat complet est dans [`contracts/composant.md`](specs/009-connecteurs-plugins/contracts/composant.md). Pour l'essayer, créer un connecteur : la liste des modèles est le premier appel à l'IA. Un échec est inscrit dans le journal du serveur avec un code, sans le message d'origine.
+
+Un composant installé tourne dans QuickJS (WebAssembly), dans un thread créé pour chaque action. Il n'a ni fichiers, ni réglages, ni base, ni réseau, sauf la fonction `http` : adresses déclarées seulement, en HTTPS, jamais vers un réseau interne. Il ne reçoit jamais la clé, que Regissia ajoute à l'appel. Une adresse ajoutée par une nouvelle version bloque les clés déjà saisies jusqu'à leur nouvelle saisie. Aucun isolement n'est infaillible : avant la mise en ligne, prévoir un audit de sécurité ou un serveur à part.
+
 ### Envoi et lancement
 
-Un assistant est envoyé au compte de développeur lié à la clé. Il n'apparaît pas dans l'application Claude ou ChatGPT : pour cela, il se télécharge puis s'importe. Une empreinte du contenu envoyé permet de signaler qu'il a changé et qu'il est à renvoyer.
+Un assistant est envoyé au compte de développeur lié à la clé. Il n'apparaît pas dans l'application Claude ou ChatGPT : pour cela, il se télécharge puis s'importe. Gemini, et toute IA dont le composant n'a pas d'action d'envoi, reçoit l'assistant à chaque lancement. Une empreinte du contenu envoyé permet de signaler qu'il a changé et qu'il est à renvoyer.
 
 Un travail tourne dans le serveur de l'application, 30 minutes au maximum et 5 à la fois par organisation (`apps/api/src/runs.ts`). La demande, la réponse et les fichiers sont gardés en base. Un arrêt du serveur interrompt les travaux en cours, qui sont signalés comme tels.
 

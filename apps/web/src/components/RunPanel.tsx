@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ask, download, send, UNAVAILABLE } from '../api.ts'
-import { POLL, providers, runStatusLabels, type Assistant, type ProviderName, type RunStatus } from '../assistants.ts'
+import { POLL, runStatusLabels, type Assistant, type RunStatus } from '../assistants.ts'
 import { useUser } from '../session.tsx'
+import { AiIcon } from './AiIcon.tsx'
 import { explainAssistant } from './AssistantWizard.tsx'
+import { isUsable } from './ExportPanel.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
 import { TextArea } from './TextArea.tsx'
 
@@ -17,7 +19,10 @@ export type Run = {
   /** Lancé par la personne connectée. */
   mine: boolean
   connectorName: string
-  provider: ProviderName
+  /** IA et société au moment du lancement, même si elles ne sont plus proposées. */
+  app: string
+  company: string
+  icon: string | null
   modelLabel: string
   request: string
   status: RunStatus
@@ -40,20 +45,13 @@ export function RunPanel({ assistant, onFinished }: RunPanelProps) {
   const { claims } = useUser()
   const { runs, failed, load } = useRuns(assistant.id, onFinished)
   const running = runs?.some(({ status }) => status === 'running')
+  const obstacle = obstacleTo(assistant)
   return (
     <>
       {claims.includes('ASSISTANT:EXPORT') && (
         <section aria-labelledby="lancer">
           <h2 id="lancer">Lancer l’assistant</h2>
-          {assistant.connector && assistant.upload.state === 'up_to_date' ? (
-            <LaunchForm assistant={assistant} onLaunched={load} />
-          ) : (
-            <p>
-              {assistant.connector
-                ? 'Envoyez d’abord cet assistant à son IA, avec le bouton de la partie « Son IA ».'
-                : 'Pour le lancer d’ici, choisissez d’abord un connecteur dans la partie « Son IA ».'}
-            </p>
-          )}
+          {obstacle ? <p>{obstacle}</p> : <LaunchForm assistant={assistant} onLaunched={load} />}
         </section>
       )}
       <section className="section" aria-labelledby="resultats">
@@ -73,6 +71,15 @@ export function RunPanel({ assistant, onFinished }: RunPanelProps) {
       </section>
     </>
   )
+}
+
+/** Ce qu'il faut faire avant de pouvoir lancer l'assistant, ou rien s'il est prêt. */
+function obstacleTo({ connector, upload }: Assistant): string | undefined {
+  if (!connector) return 'Pour le lancer d’ici, choisissez d’abord un connecteur dans la partie « Son IA ».'
+  if (connector.status === 'unsupported') return 'Pour le lancer d’ici, choisissez un autre connecteur dans la partie « Son IA ».'
+  if (!isUsable(connector)) return 'Vous pourrez le lancer d’ici quand la clé de son connecteur aura été ressaisie.'
+  if (upload.state === 'up_to_date' || upload.state === 'not_needed') return undefined
+  return 'Envoyez d’abord cet assistant à son IA, avec le bouton de la partie « Son IA ».'
 }
 
 /** Travaux de l'assistant, relus tant que l'un d'eux est en cours. */
@@ -116,7 +123,7 @@ function LaunchForm({ assistant, onLaunched }: LaunchFormProps) {
   const [request, setRequest] = useState('')
   const [errors, setErrors] = useState<{ request?: string; files?: string }>({})
   const field = useRef<HTMLInputElement>(null)
-  const { company } = providers[assistant.connector!.provider]
+  const { company, notice } = assistant.connector!
 
   async function submit(_data: FormData, form: HTMLFormElement): Promise<Notice | undefined> {
     const text = request.trim()
@@ -173,6 +180,13 @@ function LaunchForm({ assistant, onLaunched }: LaunchFormProps) {
           </p>
         )}
       </div>
+      {notice && <p className="notice notice-warning">{notice}</p>}
+      {assistant.upload.state === 'not_needed' && (
+        <p className="hint">
+          Regissia transmet à {company}, à chaque lancement, le nom, la description, la mission et le contexte de
+          l’espace, avec votre demande et ses fichiers.
+        </p>
+      )}
       <p className="hint">Chaque lancement est facturé à votre organisation par {company}.</p>
     </SubmitForm>
   )
@@ -225,10 +239,13 @@ function RunDetails({ run, first, onDeleted }: RunDetailsProps) {
       )}
       {inputs.length > 0 && <h3>Fichiers joints</h3>}
       {renderFiles('Fichiers joints', inputs)}
-      <p className="hint">
-        {run.author && `Lancé par ${run.author}, avec `}
-        {!run.author && 'Lancé avec '}
-        {run.connectorName} ({providers[run.provider].app}, {run.modelLabel}).
+      <p className="hint with-icon">
+        <AiIcon {...run} />
+        <span>
+          {run.author && `Lancé par ${run.author}, avec `}
+          {!run.author && 'Lancé avec '}
+          {run.connectorName} ({run.app}, {run.modelLabel}).
+        </span>
       </p>
       {notice && (
         <p className="notice notice-error" role="alert">
@@ -271,8 +288,7 @@ function DeleteRun({ run, onDeleted }: { run: Run; onDeleted: () => Promise<void
   )
 }
 
-function explainFailure({ failure, provider }: Run): string {
-  const { app, company } = providers[provider]
+function explainFailure({ failure, app, company }: Run): string {
   switch (failure) {
     case 'invalid_key':
       return 'La clé du connecteur est refusée. Un administrateur doit la remplacer, puis vous pourrez relancer.'
@@ -288,6 +304,8 @@ function explainFailure({ failure, provider }: Run): string {
       return `${app} a refusé cette demande. Reformulez-la, puis relancez.`
     case 'too_long':
       return 'Le travail était trop long pour l’IA. Demandez-lui moins à la fois, ou joignez moins de fichiers.'
+    case 'component_error':
+      return `Le composant ${app} n’a pas pu terminer : il contient une erreur ou dépasse une limite. Prévenez un administrateur, puis relancez.`
     case 'interrupted':
       return 'Le travail a été interrompu avant la fin. Relancez-le. L’IA a pu facturer la partie déjà faite.'
     default:

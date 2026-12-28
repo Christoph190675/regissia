@@ -12,7 +12,6 @@ import {
   type ConnectorStatus,
   type ConnectorTools,
 } from './connectors.ts'
-import { PROVIDERS, type ProviderName } from './providers/index.ts'
 import type { Authorize } from './role-routes.ts'
 import { ADMIN } from './roles.ts'
 
@@ -20,7 +19,7 @@ const name = { type: 'string', maxLength: 60, pattern: '^(?=.*\\S)\\P{Cc}+$' } a
 // Une clé part dans un en-tête HTTP : ni espace, ni accent. Ceux d'un copier-coller sont retirés.
 const key = { type: 'string', maxLength: 500, pattern: '^\\s*[\\x21-\\x7e]+\\s*$' } as const
 const model = { type: 'string', minLength: 1, maxLength: 200 } as const
-const provider = { enum: PROVIDERS } as const
+const provider = { type: 'string', pattern: '^[a-z0-9:-]{1,60}$' } as const
 
 const createSchema = {
   type: 'object',
@@ -38,8 +37,11 @@ const codes: Record<ConnectorStatus, number> = {
   ok: 200,
   not_found: 404,
   name_taken: 409,
+  unsupported: 409,
+  key_to_renew: 409,
   invalid_key: 422,
   unknown_model: 422,
+  unknown_provider: 422,
   too_many_connectors: 422,
   provider_unavailable: 502,
 }
@@ -59,16 +61,16 @@ export function registerConnectorRoutes(
     const actor = await authorize(request, reply, ADMIN)
     if (!actor) return reply
     const { organization } = actor
-    return { status: 'ok', organization, connectors: await listConnectors(db, organization.id) }
+    return { status: 'ok', organization, connectors: await listConnectors(tools, organization.id) }
   })
 
   app.get('/api/connectors/choices', async (request, reply) => {
     const actor = await authorize(request, reply, 'ASSISTANT:READ')
     if (!actor) return reply
-    return { status: 'ok', connectors: await listChoices(db, actor.organization.id) }
+    return { status: 'ok', connectors: await listChoices(tools, actor.organization.id) }
   })
 
-  app.post<{ Body: { connectorId: string } | { connectorId?: undefined; provider: ProviderName; key: string } }>(
+  app.post<{ Body: { connectorId: string } | { connectorId?: undefined; provider: string; key: string } }>(
     '/api/connectors/models',
     { schema: { body: modelsSchema } },
     async (request, reply) => {
@@ -78,13 +80,13 @@ export function registerConnectorRoutes(
       return answer(
         reply,
         body.connectorId === undefined
-          ? await listModels(tools, body.provider, body.key.trim())
+          ? await listModels(tools, actor.organization.id, body.provider, body.key.trim())
           : await listModelsOf(tools, actor.organization.id, body.connectorId),
       )
     },
   )
 
-  app.post<{ Body: { name: string; provider: ProviderName; key: string; model: string } }>(
+  app.post<{ Body: { name: string; provider: string; key: string; model: string } }>(
     '/api/connectors',
     { schema: { body: createSchema } },
     async (request, reply) => {

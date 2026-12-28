@@ -4,7 +4,7 @@ import type { Database } from '../src/database.ts'
 import * as schema from '../src/schema.ts'
 
 export type Account = { id: string; organizationId: string; cookie: string }
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /** Vide la base entre deux tests, sans toucher aux rôles. */
 export async function clearDatabase(db: Database) {

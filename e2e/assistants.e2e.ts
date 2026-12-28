@@ -1,45 +1,19 @@
-import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { button, expectAccessible, heading, linkFor } from './helpers.ts'
+import { button, expectAccessible, heading, startWithSpace } from './helpers.ts'
 
 test('un assistant, de sa création à son résultat', async ({ page }) => {
-  const address = `e2e-${randomUUID()}@example.com`
-  const password = `phrase de passe ${randomUUID()}`
   const link = (name: string | RegExp) => page.getByRole('link', { name })
 
-  await test.step('compte et espace', async () => {
-    await page.goto('/inscription')
-    await page.getByLabel('Prénom').fill('Camille')
-    await page.getByLabel('Nom de l’organisation').fill('Fleurs')
-    await page.getByLabel('E-mail').fill(address)
-    await page.getByLabel('Mot de passe', { exact: true }).fill(password)
-    await page.getByRole('checkbox').check()
-    await button(page, 'Créer mon compte').click()
-    await page.goto(await linkFor(address, 'Confirmez votre adresse e-mail'))
-    await link('Se connecter').click()
-    await page.getByLabel('E-mail').fill(address)
-    await page.getByLabel('Mot de passe', { exact: true }).fill(password)
-    await button(page, 'Se connecter').click()
-    await expect(heading(page, 'Bonjour Camille')).toBeVisible()
-    await link('Ouvrir mes espaces de travail').click()
-    await button(page, '+ Ajouter un espace').click()
-    await page.getByLabel('Nom de l’espace').fill('Clients')
-    await button(page, 'Continuer').click()
-    await page.getByLabel('Qui êtes-vous et que faites-vous ?').fill('Une fleuriste')
-    await button(page, 'Des particuliers').click()
-    await button(page, 'Gagner du temps').click()
-    await button(page, 'Continuer').click()
-    await button(page, 'Créer l’espace').click()
-    await expect(page.getByText('L’espace « Clients » est créé.')).toBeVisible()
-  })
+  await test.step('compte et espace', () => startWithSpace(page))
 
   await test.step('connecteur : clé refusée, puis acceptée', async () => {
     await link('Connecteurs').click()
     await expect(heading(page, 'Connecteurs')).toBeFocused()
     await expectAccessible(page)
     await button(page, 'Ajouter un connecteur').click()
-    await expect(page.getByLabel('Claude')).toBeFocused()
+    await expect(page.getByRole('radio', { name: 'ChatGPT' })).toBeFocused()
+    await page.getByRole('radio', { name: 'Claude' }).check()
     await page.getByLabel('Nom du connecteur').fill('Claude boutique')
     await page.getByLabel('Clé d’API').fill('cle-refusee')
     await button(page, 'Continuer').click()

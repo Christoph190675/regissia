@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { constraintOf, findAssistant, skillSourceOf } from './assistants.ts'
-import { attempt, findConnector, markToCheck, openConnector, type ConnectorTools } from './connectors.ts'
+import { attempt, findConnector, findUsable, markToCheck, openConnector, type ConnectorTools, type Unusable } from './connectors.ts'
 import { assistantUpload } from './schema.ts'
 import { buildSkill, fingerprintOf, uploadName } from './skill.ts'
 
@@ -10,6 +10,9 @@ export type UploadStatus =
   | 'no_connector'
   | 'upload_running'
   | 'invalid_key'
+  /** L'IA reçoit l'assistant à chaque lancement. */
+  | 'not_needed'
+  | Unusable
   | 'provider_unavailable'
 
 /** Envoie les assistants à leur IA. Un second envoi du même assistant attend la fin du premier. */
@@ -24,6 +27,10 @@ export function createUploader(tools: ConnectorTools) {
     const connector = connectorId && (await findConnector(db, organizationId, connectorId))
     if (!connector) return { status: 'no_connector' }
 
+    const usable = await findUsable(tools, connector)
+    if (usable.status !== 'ok') return usable
+    if (!usable.component.keepsAssistants) return { status: 'not_needed' }
+
     const [previous] = await db
       .select()
       .from(assistantUpload)
@@ -32,7 +39,7 @@ export function createUploader(tools: ConnectorTools) {
     const skill = buildSkill(source, previous?.skillName ?? uploadName(source))
     const result = await attempt(tools, async () => ({
       status: 'ok' as const,
-      ...(await openConnector(tools, connector).upload(skill, previous?.remoteId)),
+      ...(await openConnector(tools, connector, usable.component).storage!.upload(skill, previous?.remoteId)),
     }))
     if (result.status === 'invalid_key') await markToCheck(db, connector.id)
     if (result.status !== 'ok') return result

@@ -2,20 +2,22 @@ import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { ask, failureText, UNAVAILABLE, type ApiResult } from '../api.ts'
 import {
+  INSTALLED,
   MAX_DESCRIPTION,
   MAX_MISSION,
   MAX_NAME,
   missionQuestions,
   noMissionAnswers,
-  providers,
   type Assistant,
   type AssistantInput,
   type ConnectorChoice,
+  type ConnectorStatus,
   type MissionAnswers,
   type MissionQuestion,
 } from '../assistants.ts'
 import { isAdmin } from '../claims.ts'
 import { useUser } from '../session.tsx'
+import { AiIcon } from './AiIcon.tsx'
 import { Examples } from './Examples.tsx'
 import { Field } from './Field.tsx'
 import { checkText, GeneratedText, type Corrected } from './GeneratedText.tsx'
@@ -184,6 +186,13 @@ function problemOf(field: 'name' | 'description', value: string, max: number, mi
   return length > max ? { [field]: `${length} caractères, pour ${max} au maximum.` } : {}
 }
 
+const choiceProblems: Record<ConnectorStatus, string> = {
+  connected: '',
+  to_check: ' : à vérifier',
+  key_to_renew: ' : clé à ressaisir',
+  unsupported: ' : plus pris en charge',
+}
+
 type ConnectorSelectProps = { value: string | null; onChange: (id: string | null) => void }
 
 function ConnectorSelect({ value, onChange }: ConnectorSelectProps) {
@@ -202,23 +211,28 @@ function ConnectorSelect({ value, onChange }: ConnectorSelectProps) {
   if (!choices) return <p role="status">Chargement des connecteurs…</p>
   if (choices === 'failed') return <p role="alert">{UNAVAILABLE}</p>
   if (choices.length === 0) return <NoConnector />
+  const chosen = choices.find((choice) => choice.id === value)
   return (
     <div className="field">
       <label htmlFor={id}>Connecteur (facultatif)</label>
-      <select
-        id={id}
-        value={value ?? ''}
-        onChange={(event) => onChange(event.target.value || null)}
-        aria-describedby={`${id}-aide`}
-      >
-        <option value="">Aucun pour l’instant</option>
-        {choices.map((choice) => (
-          <option key={choice.id} value={choice.id}>
-            {choice.name} ({providers[choice.provider].app}, {choice.modelLabel})
-            {choice.status === 'to_check' && ' : à vérifier'}
-          </option>
-        ))}
-      </select>
+      <div className="with-icon">
+        {/* Une liste déroulante ne peut pas contenir d'image : l'icône de l'IA choisie est à côté. */}
+        {chosen && <AiIcon {...chosen} />}
+        <select
+          id={id}
+          value={value ?? ''}
+          onChange={(event) => onChange(event.target.value || null)}
+          aria-describedby={`${id}-aide`}
+        >
+          <option value="">Aucun pour l’instant</option>
+          {choices.map((choice) => (
+            <option key={choice.id} value={choice.id}>
+              {choice.name} ({choice.app}, {choice.modelLabel}){choice.installed && `, ${INSTALLED.toLowerCase()}`}
+              {choiceProblems[choice.status]}
+            </option>
+          ))}
+        </select>
+      </div>
       <p id={`${id}-aide`} className="hint">
         L’IA qui fera le travail quand vous lancerez l’assistant depuis Regissia.
       </p>
@@ -277,6 +291,8 @@ export function explainAssistant(result: ApiResult): string {
       return 'Cet assistant, son espace ou son connecteur n’existe plus. Rechargez la page.'
     case 'no_connector':
       return 'Choisissez d’abord un connecteur pour cet assistant.'
+    case 'not_needed':
+      return 'Cet assistant n’a plus besoin d’être envoyé. Rechargez la page.'
     case 'not_uploaded':
     case 'outdated':
       return 'L’assistant a changé depuis son dernier envoi. Envoyez-le, puis lancez-le.'

@@ -1,7 +1,11 @@
 import { useState, type ReactNode } from 'react'
+import claude from '../../../api/src/providers/anthropic/icon.svg?raw'
+import gemini from '../../../api/src/providers/gemini/icon.svg?raw'
+import chatgpt from '../../../api/src/providers/openai/icon.svg?raw'
 import { download, send } from '../api.ts'
-import { providers, type Assistant } from '../assistants.ts'
+import { INSTALLED, type Assistant, type AssistantConnector } from '../assistants.ts'
 import { useUser } from '../session.tsx'
+import { AiIcon } from './AiIcon.tsx'
 import { explainAssistant, NoConnector } from './AssistantWizard.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
 
@@ -18,15 +22,20 @@ type ExportPanelProps = {
 export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: ExportPanelProps) {
   const canExport = useUser().claims.includes('ASSISTANT:EXPORT')
   const { connector, upload } = assistant
+  const usable = connector && isUsable(connector)
   return (
     <section aria-labelledby="ia">
       <h2 id="ia">Son IA</h2>
       {connector ? (
         <>
-          <p>
-            <strong>{connector.name}</strong>
-            <span className="hint block">
-              {providers[connector.provider].app}, {connector.modelLabel}
+          <p className="with-icon">
+            <AiIcon {...connector} />
+            <span>
+              <strong>{connector.name}</strong>
+              <span className="hint block">
+                {connector.app}, {connector.modelLabel}
+                {connector.installed && `. ${INSTALLED}.`}
+              </span>
             </span>
           </p>
           {connector.status === 'to_check' && (
@@ -34,11 +43,25 @@ export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: E
               Ce connecteur est à vérifier par un administrateur : sa clé ou son modèle ne convient plus.
             </p>
           )}
+          {!usable && (
+            <>
+              <p className="notice notice-warning">
+                {connector.status === 'unsupported'
+                  ? `${connector.app} n’est plus pris en charge dans votre organisation. Choisissez un autre connecteur pour lancer cet assistant.`
+                  : 'La clé de ce connecteur est à ressaisir par un administrateur, sur la page « Connecteurs ».'}
+              </p>
+              {onChoose && (
+                <button type="button" className="link-button" onClick={onChoose}>
+                  Choisir un autre connecteur
+                </button>
+              )}
+            </>
+          )}
           <div role="status">
-            <p>{describeUpload(upload)}</p>
-            {upload.state === 'up_to_date' && (
+            {usable && <p>{describeUpload(upload)}</p>}
+            {usable && upload.state === 'up_to_date' && (
               <p className="hint">
-                Vous pouvez le lancer d’ici. Il n’apparaît pas dans l’application {providers[connector.provider].app} :
+                Vous pouvez le lancer d’ici. Il n’apparaît pas dans l’application {connector.app} :
                 pour l’y utiliser, téléchargez-le.
               </p>
             )}
@@ -55,14 +78,20 @@ export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: E
           )}
         </>
       )}
-      {canExport && connector && <SendForm assistant={assistant} provider={connector.provider} onSent={onChanged} />}
+      {canExport && usable && upload.state !== 'not_needed' && (
+        <SendForm assistant={assistant} company={connector.company} onSent={onChanged} />
+      )}
       {canExport && <Download assistant={assistant} />}
     </section>
   )
 }
 
+/** Son composant est présent, et sa clé peut servir. */
+export const isUsable = ({ status }: AssistantConnector) => status !== 'unsupported' && status !== 'key_to_renew'
+
 function describeUpload({ state, uploadedAt }: Assistant['upload']) {
   const date = uploadedAt && `le ${new Date(uploadedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}`
+  if (state === 'not_needed') return 'Aucun envoi à faire : cette IA ne le conserve pas, il lui est transmis à chaque lancement.'
   if (state === 'never') return 'Jamais envoyé.'
   if (state === 'up_to_date') return `À jour, envoyé ${date}.`
   return (
@@ -73,10 +102,9 @@ function describeUpload({ state, uploadedAt }: Assistant['upload']) {
   )
 }
 
-type SendFormProps = { assistant: Assistant; provider: keyof typeof providers; onSent: () => Promise<unknown> }
+type SendFormProps = { assistant: Assistant; company: string; onSent: () => Promise<unknown> }
 
-function SendForm({ assistant, provider, onSent }: SendFormProps) {
-  const { company } = providers[provider]
+function SendForm({ assistant, company, onSent }: SendFormProps) {
   const { state } = assistant.upload
 
   async function submit(): Promise<Notice | undefined> {
@@ -118,7 +146,7 @@ function Download({ assistant }: { assistant: Assistant }) {
       <div role="status">
         {notice && <p className={notice.ok ? 'notice' : 'notice notice-error'}>{notice.text}</p>}
       </div>
-      <Guide app="Claude" url="https://support.claude.com/en/articles/12512180-use-skills-in-claude">
+      <Guide app="Claude" icon={claude} url="https://support.claude.com/en/articles/12512180-use-skills-in-claude">
         <p>Ouvert à toutes les offres, gratuite comprise.</p>
         <ol>
           <li>Dans les réglages, vérifiez que la création de fichiers est activée.</li>
@@ -129,13 +157,13 @@ function Download({ assistant }: { assistant: Assistant }) {
           <li>Choisissez le fichier téléchargé.</li>
         </ol>
       </Guide>
-      <Guide app="ChatGPT" url="https://help.openai.com/en/articles/20001066-skills-in-chatgpt">
+      <Guide app="ChatGPT" icon={chatgpt} url="https://help.openai.com/en/articles/20001066-skills-in-chatgpt">
         <p>
           L’aide d’OpenAI ne cite que les offres Business, Enterprise, Healthcare et Edu. Elle indique où importer le
           fichier selon votre offre.
         </p>
       </Guide>
-      <Guide app="Gemini" url="https://support.google.com/gemini/answer/18977944">
+      <Guide app="Gemini" icon={gemini} url="https://support.google.com/gemini/answer/18977944">
         <ol>
           <li>Ouvrez la page des skills, puis « Create » et « Upload ».</li>
           <li>Choisissez le fichier téléchargé, puis « Upload ».</li>
@@ -147,10 +175,13 @@ function Download({ assistant }: { assistant: Assistant }) {
   )
 }
 
-function Guide({ app, url, children }: { app: string; url: string; children: ReactNode }) {
+function Guide({ app, icon, url, children }: { app: string; icon: string; url: string; children: ReactNode }) {
   return (
     <details className="guide">
-      <summary>Ajouter à {app}</summary>
+      <summary>
+        <AiIcon app={app} icon={icon} />
+        Ajouter à {app}
+      </summary>
       {children}
       <p>
         <a href={url} target="_blank" rel="noreferrer">

@@ -1,23 +1,36 @@
 import Anthropic, { toFile } from '@anthropic-ai/sdk'
-import type { Skill } from '../skill.ts'
+import type { Skill } from '../../skill.ts'
 import {
   collectFiles,
   isMissing,
   promptFor,
   ProviderError,
+  readIcon,
   translate,
+  type Component,
   type Provider,
   type ProviderOptions,
   type RunInput,
   type RunOutput,
-} from './provider.ts'
+} from '../provider.ts'
 
 const MAX_TOKENS = 64_000
 /** L'IA rend la main pendant un long travail : on lui demande de continuer, mais pas sans fin. */
 const MAX_PAUSES = 10
 const RUN_TIMEOUT = 30 * 60_000
 
-export function createAnthropic({ key, baseURL, onCleanupError }: ProviderOptions): Provider {
+export default {
+  id: 'anthropic',
+  app: 'Claude',
+  company: 'Anthropic',
+  icon: readIcon(import.meta.url),
+  keyUrl: 'https://platform.claude.com/settings/keys',
+  keepsAssistants: true,
+  open,
+} satisfies Component
+
+function open({ key, testUrl, onCleanupError }: ProviderOptions): Provider {
+  const baseURL = testUrl ? `${testUrl}/anthropic` : 'https://api.anthropic.com'
   // Tout est donné ici : sinon, la bibliothèque lirait d'autres accès dans l'environnement.
   const client = new Anthropic({ apiKey: key, authToken: null, baseURL, logLevel: 'off', timeout: 60_000 })
 
@@ -35,33 +48,35 @@ export function createAnthropic({ key, baseURL, onCleanupError }: ProviderOption
       }
     },
 
-    async upload(skill: Skill, existingId?: string) {
-      try {
-        const files = [await toFile(Buffer.from(skill.content), `${skill.name}/SKILL.md`)]
-        if (existingId) {
-          try {
-            const version = await client.skills.versions.create(existingId, { files })
-            return { remoteId: existingId, remoteVersion: version.id }
-          } catch (error) {
-            // Supprimé chez le fournisseur : il est recréé.
-            if (!isMissing(error)) throw error
+    storage: {
+      async upload(skill: Skill, existingId?: string) {
+        try {
+          const files = [await toFile(Buffer.from(skill.content), `${skill.name}/SKILL.md`)]
+          if (existingId) {
+            try {
+              const version = await client.skills.versions.create(existingId, { files })
+              return { remoteId: existingId, remoteVersion: version.id }
+            } catch (error) {
+              // Supprimé chez le fournisseur : il est recréé.
+              if (!isMissing(error)) throw error
+            }
           }
+          const created = await client.skills.create({ files, display_name: skill.name })
+          return { remoteId: created.id, remoteVersion: created.latest_version_id }
+        } catch (error) {
+          throw translate(error)
         }
-        const created = await client.skills.create({ files, display_name: skill.name })
-        return { remoteId: created.id, remoteVersion: created.latest_version_id }
-      } catch (error) {
-        throw translate(error)
-      }
-    },
+      },
 
-    async exists(remoteId) {
-      try {
-        await client.skills.retrieve(remoteId)
-        return true
-      } catch (error) {
-        if (isMissing(error)) return false
-        throw translate(error)
-      }
+      async exists(remoteId) {
+        try {
+          await client.skills.retrieve(remoteId)
+          return true
+        } catch (error) {
+          if (isMissing(error)) return false
+          throw translate(error)
+        }
+      },
     },
 
     async run(input) {
@@ -80,6 +95,7 @@ export function createAnthropic({ key, baseURL, onCleanupError }: ProviderOption
 /** `remoteFiles` reçoit les fichiers à effacer ensuite chez le fournisseur. */
 async function execute(client: Anthropic, input: RunInput, remoteFiles: string[]): Promise<RunOutput> {
   const { model, skill, request, files, signal } = input
+  const { remoteId, remoteVersion } = skill.remote!
   const uploads: Anthropic.ContainerUploadBlockParam[] = []
   for (const { name, content } of files) {
     const { id } = await client.files.upload({ file: await toFile(content, name) }, { signal })
@@ -101,7 +117,7 @@ async function execute(client: Anthropic, input: RunInput, remoteFiles: string[]
           max_tokens: Math.min(max_tokens ?? MAX_TOKENS, MAX_TOKENS),
           container: {
             ...(containerId && { id: containerId }),
-            skills: [{ type: 'custom', skill_id: skill.remoteId, version: skill.remoteVersion }],
+            skills: [{ type: 'custom', skill_id: remoteId, version: remoteVersion }],
           },
           // Cette version de la recherche est acceptée par tous les modèles proposés.
           tools: [

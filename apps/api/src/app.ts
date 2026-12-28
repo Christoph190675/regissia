@@ -5,13 +5,15 @@ import type pg from 'pg'
 import { registerAccountRoutes } from './accounts.ts'
 import { createAuth } from './auth.ts'
 import { registerAssistantRoutes } from './assistant-routes.ts'
+import { registerComponentRoutes } from './component-routes.ts'
+import { createCatalog } from './components.ts'
 import type { Config } from './config.ts'
 import { registerConnectorRoutes } from './connector-routes.ts'
 import { createDatabase } from './database.ts'
 import { registerInvitationRoutes } from './invitation-routes.ts'
 import { loggerOptions, type LogStream } from './logger.ts'
 import type { SendEmail } from './mailer.ts'
-import { createProviders } from './providers/index.ts'
+import { loadProviders, PROVIDERS } from './providers/index.ts'
 import { translate } from './providers/provider.ts'
 import { createAuthorize, registerRoleRoutes } from './role-routes.ts'
 import { registerRunRoutes } from './run-routes.ts'
@@ -31,6 +33,8 @@ export type AppOptions = {
   minimumDuration?: number
   /** Dossier du frontend compilé. Absent en développement, où Vite sert les pages. */
   webDirectory?: string
+  /** Dossier d'IA supplémentaires, pour les tests. */
+  extraProviders?: URL
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -97,10 +101,16 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const { failure, detail } = translate(error)
     app.log.warn({ failure, ...detail }, 'échec d’un appel à une IA')
   }
+  const catalog = createCatalog({
+    db,
+    provided: await loadProviders(PROVIDERS, ...(options.extraProviders ? [options.extraProviders] : [])),
+    testUrl: config.aiTestUrl,
+    onCleanupError: logFailure,
+  })
   const tools = {
     db,
     secretBox: createSecretBox(config.connectorSecret),
-    openProvider: createProviders(config.aiTestUrl, logFailure),
+    catalog,
     logFailure,
   }
   const runner = createRunner(tools, app.log)
@@ -122,9 +132,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const authorize = createAuthorize(db, accountTools.currentUser)
     registerRoleRoutes(scope, { db, authorize })
     registerWorkspaceRoutes(scope, { db, authorize, afterDelete: runner.stopDeleted })
-    registerAssistantRoutes(scope, { db, authorize, afterDelete: runner.stopDeleted })
+    registerAssistantRoutes(scope, { db, catalog, authorize, afterDelete: runner.stopDeleted })
+    registerComponentRoutes(scope, { db, catalog, authorize })
     registerConnectorRoutes(scope, { tools, authorize })
-    registerRunRoutes(scope, { db, authorize, runner, upload: createUploader(tools) })
+    registerRunRoutes(scope, { db, catalog, authorize, runner, upload: createUploader(tools) })
     registerInvitationRoutes(scope, { db, config, authorize, ...accountTools })
   })
 

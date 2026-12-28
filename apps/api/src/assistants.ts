@@ -1,4 +1,6 @@
 import { and, asc, eq, sql } from 'drizzle-orm'
+import type { Catalog, Described } from './components.ts'
+import { choice, present } from './connectors.ts'
 import { cleanText } from './context.ts'
 import type { Database } from './database.ts'
 import { cleanMissionAnswers, composeMission, isComplete, type MissionAnswers } from './mission.ts'
@@ -40,8 +42,12 @@ export const skillSourceOf = (row: Row, context: string): SkillSource => ({
   mission: missionOf(row),
 })
 
-/** État de l'envoi vers le connecteur actuel. Envoyé seulement ailleurs, l'assistant est à renvoyer. */
-export function uploadStateOf(row: Row, context: string, uploads: Upload[]) {
+/**
+ * État de l'envoi vers le connecteur actuel. Envoyé seulement ailleurs, l'assistant est à renvoyer.
+ * `component` : IA de ce connecteur. Certaines reçoivent l'assistant à chaque lancement.
+ */
+export function uploadStateOf(row: Row, context: string, uploads: Upload[], component: Described | undefined) {
+  if (component?.keepsAssistants === false) return { state: 'not_needed' as const, uploadedAt: null }
   const own = uploads.filter(({ assistantId }) => assistantId === row.id)
   const current = own.find(({ connectorId }) => connectorId === row.connectorId)
   if (!current) return { state: own.length > 0 ? ('outdated' as const) : ('never' as const), uploadedAt: null }
@@ -53,12 +59,12 @@ export function uploadStateOf(row: Row, context: string, uploads: Upload[]) {
 }
 
 /** Assistants d'un espace, ou rien si l'espace n'est pas dans l'organisation. */
-export async function listAssistants(db: Database, organizationId: string, workspaceId: string) {
+export async function listAssistants(db: Database, catalog: Catalog, organizationId: string, workspaceId: string) {
   const context = await readContext(db, organizationId, workspaceId)
   if (!context) return undefined
   const here = and(eq(assistant.organizationId, organizationId), eq(assistant.workspaceId, workspaceId))
   const rows = await db
-    .select({ row: assistant, connectorName: connector.name })
+    .select({ row: assistant, connectorName: connector.name, provider: connector.provider, providerApp: connector.providerApp })
     .from(assistant)
     .leftJoin(connector, eq(connector.id, assistant.connectorId))
     .where(here)
@@ -68,13 +74,24 @@ export async function listAssistants(db: Database, organizationId: string, works
     .from(assistantUpload)
     .innerJoin(assistant, eq(assistant.id, assistantUpload.assistantId))
     .where(here)
-  return rows.map(({ row, connectorName }) => ({
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    connectorName,
-    upload: uploadStateOf(row, context.instructions, uploads.map(({ upload }) => upload)),
-  }))
+  const components = await catalog.list(organizationId)
+  return rows.map(({ row, connectorName, provider, providerApp }) => {
+    const component = components.find((one) => one.provider === provider)
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      connectorName,
+      app: component?.app ?? providerApp,
+      icon: component?.icon ?? null,
+      upload: uploadStateOf(
+        row,
+        context.instructions,
+        uploads.map(({ upload }) => upload),
+        component,
+      ),
+    }
+  })
 }
 
 /** Assistant enregistré, avec le contexte actuel de son espace. */
@@ -89,23 +106,19 @@ export async function findAssistant(db: Database, organizationId: string, id: st
 }
 
 /** Tout ce qu'affiche la page d'un assistant. */
-export async function readAssistant(db: Database, organizationId: string, id: string) {
+export async function readAssistant(db: Database, catalog: Catalog, organizationId: string, id: string) {
   const found = await findAssistant(db, organizationId, id)
   if (!found) return undefined
   const { row, workspaceName, context } = found
   const uploads = await db.select().from(assistantUpload).where(eq(assistantUpload.assistantId, id))
   const [used] = row.connectorId
     ? await db
-        .select({
-          id: connector.id,
-          name: connector.name,
-          provider: connector.provider,
-          modelLabel: connector.modelLabel,
-          status: connector.status,
-        })
+        .select(choice)
         .from(connector)
         .where(eq(connector.id, row.connectorId))
     : []
+  const components = await catalog.list(organizationId)
+  const component = components.find(({ provider }) => provider === used?.provider)
   return {
     id: row.id,
     name: row.name,
@@ -116,8 +129,10 @@ export async function readAssistant(db: Database, organizationId: string, id: st
     mission: missionOf(row),
     /** Texte composé avec ces réponses, si la mission a été corrigée à la main. */
     correctedFrom: row.mission === null ? null : composeMission(answersOf(row)),
-    connector: used ?? null,
-    upload: uploadStateOf(row, context.instructions, uploads),
+    connector: used
+      ? { ...present(used, components), company: component?.company ?? used.providerApp, notice: component?.notice ?? null }
+      : null,
+    upload: uploadStateOf(row, context.instructions, uploads, component),
   }
 }
 

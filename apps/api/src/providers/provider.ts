@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Skill } from '../skill.ts'
 
 /** Raisons d'échec, expliquées en français par l'application. */
@@ -11,6 +12,8 @@ export type Failure =
   | 'too_long'
   | 'interrupted'
   | 'provider_error'
+  /** Un composant installé échoue, ou dépasse une limite. */
+  | 'component_error'
 
 /** Erreur d'un fournisseur, traduite. `detail` va au journal : ni clé, ni message d'origine. */
 export class ProviderError extends Error {
@@ -29,23 +32,70 @@ export type RemoteSkill = { remoteId: string; remoteVersion: string }
 export type InputFile = { name: string; content: Buffer }
 export type RunInput = {
   model: string
-  skill: RemoteSkill & { name: string }
+  /** Contenu actuel de l'assistant, et sa copie chez le fournisseur s'il y a été envoyé. */
+  skill: Skill & { remote?: RemoteSkill }
   request: string
   files: InputFile[]
   signal: AbortSignal
 }
 export type RunOutput = { answer: string; files: InputFile[]; filesSkipped: number }
 
-/** Ce que Regissia demande à une IA, avec la clé d'un connecteur. */
-export type Provider = {
-  listModels(): Promise<Model[]>
+/** Conservation d'un assistant chez le fournisseur. */
+export type Storage = {
   /** Crée le skill, ou une nouvelle version de celui qui porte déjà cet identifiant. */
   upload(skill: Skill, existingId?: string): Promise<RemoteSkill>
   exists(remoteId: string): Promise<boolean>
-  run(input: RunInput): Promise<RunOutput>
 }
 
-export type ProviderOptions = { key: string; baseURL: string; onCleanupError: (error: unknown) => void }
+/** Ce que Regissia demande à une IA, avec la clé d'un connecteur. */
+export type Provider = {
+  listModels(): Promise<Model[]>
+  run(input: RunInput): Promise<RunOutput>
+  /** Absent si l'IA ne conserve pas les assistants : ils lui sont transmis à chaque lancement. */
+  storage?: Storage
+}
+
+export type ProviderOptions = {
+  key: string
+  /** Fausse IA locale, qui remplace le fournisseur pendant les tests. */
+  testUrl: string | undefined
+  onCleanupError: (error: unknown) => void
+}
+
+/** Présentation d'une IA, reprise dans les écrans et les messages. */
+export type Presentation = {
+  /** Nom connu des utilisateurs. */
+  app: string
+  /** Société qui reçoit les données et facture. */
+  company: string
+  /** Image SVG, montrée à côté du nom. Facultative pour un composant installé. */
+  icon?: string
+  /** Page où créer une clé d'API. */
+  keyUrl: string
+  /** Limite à signaler avant un lancement. */
+  notice?: string
+}
+
+/**
+ * Une IA fournie par Regissia. Pour en ajouter une : créer un dossier dans src/providers, dont
+ * index.ts exporte cet objet par défaut. Rien d'autre n'est à modifier.
+ */
+export type Component = Presentation & {
+  icon: string
+  /** Définitif : les connecteurs enregistrés s'y réfèrent. */
+  id: string
+  /** `open` rend un `storage`. */
+  keepsAssistants: boolean
+  open(options: ProviderOptions): Provider
+}
+
+/** Lit le fichier icon.svg placé à côté du composant : `readIcon(import.meta.url)`. */
+export const readIcon = (component: string) => readFileSync(new URL('./icon.svg', component), 'utf8').trim()
+
+const MAX_ICON = 10_000
+/** L'écran ne montre une icône que comme une image : ni son code, ni ses liens n'agissent. */
+export const isIcon = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= MAX_ICON && /^<svg\s[^]*<\/svg>$/.test(value)
 
 export const MAX_OUTPUT_FILES = 20
 export const MAX_OUTPUT_BYTES = 50 * 1_024 * 1_024

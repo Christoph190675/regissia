@@ -13,6 +13,7 @@ import {
 import assistantInvoices from '../assets/assistant-factures.svg'
 import assistantMail from '../assets/assistant-mail.svg'
 import assistantSocial from '../assets/assistant-social.svg'
+import { AiIcon } from '../components/AiIcon.tsx'
 import { AssistantWizard } from '../components/AssistantWizard.tsx'
 import { ContextPanel } from '../components/ContextPanel.tsx'
 import { checkIdentity, IdentityFields, NAME_TAKEN, type Identity, type IdentityErrors } from '../components/IdentityFields.tsx'
@@ -556,14 +557,15 @@ function Content({ space, linkTo, stage, onCreate }: ContentProps) {
 type AssistantLinkProps = { assistant: AssistantCard; spaceId: string; picture: string }
 
 function AssistantLink({ assistant, spaceId, picture }: AssistantLinkProps) {
-  const { id, name, description, connectorName, upload } = assistant
+  const { id, name, description, connectorName, app, icon, upload } = assistant
   return (
     <Link to={assistantAddress(spaceId, id)} className="card-item assistant-card">
       <img src={picture} alt="" />
       <strong>{name}</strong>
       <span className="space-summary">{description}</span>
-      <span className="assistant-state">
-        {connectorName ?? 'Sans connecteur'}
+      <span className="assistant-state with-icon">
+        {app && <AiIcon app={app} icon={icon} />}
+        <span>{connectorName ?? 'Sans connecteur'}</span>
         {upload.state === 'outdated' && <span className="badge">À renvoyer</span>}
       </span>
     </Link>

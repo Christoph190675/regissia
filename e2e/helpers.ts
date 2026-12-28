@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 
@@ -22,4 +23,34 @@ export async function linkFor(address: string, subject: string): Promise<string>
     expect(link).toBeDefined()
   }).toPass({ timeout: 10_000 })
   return link!
+}
+
+/** Crée un compte, son organisation et l'espace « Clients », avec un contexte complet. */
+export async function startWithSpace(page: Page) {
+  const address = `e2e-${randomUUID()}@example.com`
+  const password = `phrase de passe ${randomUUID()}`
+  const link = (name: string) => page.getByRole('link', { name })
+  await page.goto('/inscription')
+  await page.getByLabel('Prénom').fill('Camille')
+  await page.getByLabel('Nom de l’organisation').fill('Fleurs')
+  await page.getByLabel('E-mail').fill(address)
+  await page.getByLabel('Mot de passe', { exact: true }).fill(password)
+  await page.getByRole('checkbox').check()
+  await button(page, 'Créer mon compte').click()
+  await page.goto(await linkFor(address, 'Confirmez votre adresse e-mail'))
+  await link('Se connecter').click()
+  await page.getByLabel('E-mail').fill(address)
+  await page.getByLabel('Mot de passe', { exact: true }).fill(password)
+  await button(page, 'Se connecter').click()
+  await expect(heading(page, 'Bonjour Camille')).toBeVisible()
+  await link('Ouvrir mes espaces de travail').click()
+  await button(page, '+ Ajouter un espace').click()
+  await page.getByLabel('Nom de l’espace').fill('Clients')
+  await button(page, 'Continuer').click()
+  await page.getByLabel('Qui êtes-vous et que faites-vous ?').fill('Une fleuriste')
+  await button(page, 'Des particuliers').click()
+  await button(page, 'Gagner du temps').click()
+  await button(page, 'Continuer').click()
+  await button(page, 'Créer l’espace').click()
+  await expect(page.getByText('L’espace « Clients » est créé.')).toBeVisible()
 }
