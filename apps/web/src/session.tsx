@@ -10,6 +10,7 @@ export type Organization = { id: string; name: string }
 export type Role = { name: string; label: string; claims: string[] }
 
 export type User = {
+  id: string
   name: string
   email: string
   organization: Organization

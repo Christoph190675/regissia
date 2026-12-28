@@ -5,12 +5,15 @@ import { QUESTIONS, type Answers } from './context.ts'
 import {
   createWorkspace,
   deleteWorkspace,
+  importFolders,
   listWorkspaces,
   previewInstructions,
   readContext,
   updateWorkspace,
+  MAX_WORKSPACES,
   type Appearance,
   type ContextInput,
+  type FolderInput,
   type WorkspaceResult,
 } from './workspaces.ts'
 
@@ -57,6 +60,15 @@ const updateSchema = {
   type: 'object',
   minProperties: 1,
   properties: { name, parentId, context, ...appearance },
+} as const
+
+// Un dossier contient des dossiers : le schéma se cite lui-même.
+const folders = { type: 'array', maxItems: MAX_WORKSPACES, items: { $ref: '#/definitions/folder' } } as const
+const importSchema = {
+  type: 'object',
+  required: ['folders'],
+  definitions: { folder: { type: 'object', required: ['name', 'children'], properties: { name, children: folders } } },
+  properties: { folders: { ...folders, minItems: 1 } },
 } as const
 
 const previewSchema = {
@@ -137,6 +149,17 @@ export function registerWorkspaceRoutes(
       const actor = await authorize(request, reply, 'WORKSPACE:CREATE')
       if (!actor) return reply
       return answer(reply, await createWorkspace(db, actor.organization.id, request.body))
+    },
+  )
+
+  app.post<{ Params: { id: string }; Body: { folders: FolderInput[] } }>(
+    '/api/workspaces/:id/import',
+    { bodyLimit, schema: { params: idSchema, body: importSchema } },
+    async (request, reply) => {
+      const actor = await authorize(request, reply, 'WORKSPACE:CREATE')
+      if (!actor) return reply
+      const result = await importFolders(db, actor.organization.id, request.params.id, request.body.folders)
+      return result.status === 'ok' ? result : answer(reply, result.status)
     },
   )
 

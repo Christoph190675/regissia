@@ -130,7 +130,11 @@ test('chaque action demande son claim', async () => {
       expect(await request(lea, 'GET')).toEqual(preview)
       return preview
     },
-    CREATE: () => create('Nouveau', id, lea),
+    CREATE: async () => {
+      const imported = await request(lea, 'POST', `/${id}/import`, { folders: [{ name: 'Repris', children: [] }] })
+      expect(await create('Nouveau', id, lea)).toEqual(imported)
+      return imported
+    },
     WRITE: () => request(lea, 'PATCH', `/${id}`, { name: 'Prospects', color: 'blue', context }),
     DELETE: () => request(lea, 'DELETE', `/${id}?withChildren=true`),
   }
@@ -162,6 +166,7 @@ test('une organisation ne voit ni ne touche les dossiers d’une autre', async (
   expect(await request(hugo, 'GET', `/${id}/context`)).toEqual([404, 'not_found'])
   expect(await request(hugo, 'POST', '/instructions', { parentId: id, answers })).toEqual([404, 'not_found'])
   expect(await request(hugo, 'PATCH', `/${id}`, { context })).toEqual([404, 'not_found'])
+  expect(await request(hugo, 'POST', `/${id}/import`, { folders: [{ name: 'Intrus', children: [] }] })).toEqual([404, 'not_found'])
   expect(await create('Intrus', null, hugo, camille.organizationId)).toEqual([403, 'forbidden'])
   expect(await request(hugo, 'GET', '', undefined, camille.organizationId)).toEqual([403, 'forbidden'])
 
@@ -383,4 +388,59 @@ test('un espace créé avant les contextes reste utilisable et peut être compl�
   expect(await request(camille, 'POST', '', { name: 'Enfant', parentId: id, context: empty })).toEqual([422, 'missing_answer'])
   expect(await request(camille, 'PATCH', `/${id}`, { context })).toEqual([200, 'ok'])
   expect(await contextOf(id)).toMatchObject({ instructions: composed, complete: true })
+})
+
+const folder = (name: string, ...children: object[]) => ({ name, children })
+const importInto = async (id: string, folders: object[]) =>
+  (
+    await app.inject({
+      method: 'POST',
+      url: `/api/workspaces/${id}/import`,
+      headers: headers(camille.cookie),
+      payload: { folders },
+    })
+  ).json()
+
+test('reprend des dossiers comme sous-espaces, à la même place', async () => {
+  const clients = await add('Clients', null, { icon: 'heart', color: 'blue' })
+  const known = await add('Été', clients, { icon: 'star' })
+  const result = await importInto(clients, [folder('ÉTÉ', folder('Devis', folder('2026'))), folder('Dupont')])
+  const id = { devis: await idOf('Devis'), year: await idOf('2026'), dupont: await idOf('Dupont') }
+  // Les identifiants suivent l'ordre demandé, et l'espace existant n'est ni recréé ni modifié.
+  expect(result).toEqual({
+    status: 'ok',
+    folders: [
+      { id: known, children: [{ id: id.devis, children: [{ id: id.year, children: [] }] }] },
+      { id: id.dupont, children: [] },
+    ],
+  })
+  const tree = (await listing(camille)).workspaces
+  expect(tree).toHaveLength(5)
+  expect(tree).toContainEqual({ id: known, parentId: clients, name: 'Été', ...neutral, icon: 'star' })
+  expect(tree).toContainEqual({ id: id.year, parentId: id.devis, name: '2026', ...neutral, icon: 'heart', color: 'blue' })
+  expect(await contextOf(id.dupont)).toMatchObject({ answers: none, instructions: composed, complete: true })
+})
+
+test('une reprise refusée ne crée aucun espace', async () => {
+  const clients = await add('Clients')
+  let deep = folder('Fond')
+  for (let level = 2; level < MAX_DEPTH; level++) deep = folder(`N${level}`, deep)
+  expect(await importInto(clients, [folder('Bon'), folder('Trop', deep)])).toEqual({ status: 'too_deep' })
+  expect(await importInto(clients, [folder('a'), folder('A')])).toEqual({ status: 'name_taken' })
+  expect(await importInto(clients, [folder('a', folder('b'), folder('B'))])).toEqual({ status: 'name_taken' })
+  for (const wrong of [[], [{ name: 'x' }], [folder(' ')], [folder('a', folder('x'.repeat(101)))]]) {
+    expect(await importInto(clients, wrong), JSON.stringify(wrong)).toEqual({ status: 'invalid_request' })
+  }
+  expect((await listing(camille)).workspaces).toHaveLength(1)
+
+  const { organizationId } = camille
+  await db.insert(schema.workspace).values({ organizationId, name: 'Ancien' })
+  expect(await importInto(await idOf('Ancien'), [folder('a')])).toEqual({ status: 'missing_answer' })
+  await db
+    .insert(schema.workspace)
+    .values(Array.from({ length: MAX_WORKSPACES - 3 }, (_, i) => ({ organizationId, name: `Dossier ${i}` })))
+  expect(await importInto(clients, [folder('a'), folder('b')])).toEqual({ status: 'too_many_workspaces' })
+  expect((await listing(camille)).workspaces).toHaveLength(MAX_WORKSPACES - 1)
+  expect(await importInto(clients, [folder('a', folder('b'))])).toEqual({ status: 'too_many_workspaces' })
+  expect(await importInto(clients, [folder('a')])).toMatchObject({ status: 'ok' })
 })

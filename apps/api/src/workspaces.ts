@@ -22,7 +22,12 @@ export type Appearance = { description: string; icon: string; color: string }
 /** `instructions` : texte corrigé à la main, ou rien pour garder le texte composé. */
 export type ContextInput = { answers: Answers; instructions: string | null }
 
-type Node = { id: string; parentId: string | null; assistants: number }
+/** Dossiers de l'ordinateur à reprendre comme sous-espaces, avec ce qu'ils contiennent. */
+export type FolderInput = { name: string; children: FolderInput[] }
+/** Espaces correspondants, dans le même ordre. */
+export type ImportedFolder = { id: string; children: ImportedFolder[] }
+
+type Node = Awaited<ReturnType<typeof listWorkspaces>>[number]
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 export async function listWorkspaces(db: Pick<Database, 'select'>, organizationId: string) {
@@ -97,6 +102,65 @@ export async function createWorkspace(
     return 'ok'
   })
 }
+
+/**
+ * Crée un sous-espace par dossier, tous ou aucun. Un sous-espace du même nom est repris tel quel.
+ * Les nouveaux ont l'apparence de l'espace d'arrivée, et héritent de son contexte.
+ */
+export async function importFolders(
+  db: Database,
+  organizationId: string,
+  id: string,
+  folders: FolderInput[],
+): Promise<{ status: 'ok'; folders: ImportedFolder[] } | { status: Exclude<WorkspaceResult, 'ok'> }> {
+  let imported: ImportedFolder[] = []
+  const status = await changeTree(db, organizationId, async (tx, tree) => {
+    const target = tree.find((node) => node.id === id)
+    if (!target) return 'not_found'
+    const depth = depthOf(tree, id)
+    if (folders.some((folder) => depth + levelsOf(folder) > MAX_DEPTH)) return 'too_deep'
+    if (folders.some(hasTwins) || hasTwins({ name: '', children: folders })) return 'name_taken'
+    const noAnswers = { identity: '', audience: '', priority: '' }
+    if (!(await composeIn(tx, organizationId, tree, id, noAnswers)).complete) return 'missing_answer'
+
+    let total = tree.length
+    async function add(parentId: string, children: FolderInput[]): Promise<ImportedFolder[]> {
+      const added: ImportedFolder[] = []
+      for (const folder of children) {
+        const known = tree.find((node) => node.parentId === parentId && sameName(node.name, folder.name))
+        const spaceId = known?.id ?? (await create(parentId, folder.name))
+        added.push({ id: spaceId, children: await add(spaceId, folder.children) })
+      }
+      return added
+    }
+    async function create(parentId: string, name: string) {
+      if (++total > MAX_WORKSPACES) throw new TooMany()
+      const { icon, color } = target!
+      const [row] = await tx
+        .insert(workspace)
+        .values({ organizationId, parentId, name: cleanName(name), icon, color })
+        .returning({ id: workspace.id })
+      return row!.id
+    }
+    imported = await add(id, folders)
+    return 'ok'
+  }).catch((error: unknown) => {
+    // Une erreur annule aussi les espaces déjà créés.
+    if (error instanceof TooMany) return 'too_many_workspaces' as const
+    throw error
+  })
+  return status === 'ok' ? { status, folders: imported } : { status }
+}
+
+class TooMany extends Error {}
+
+const sameName = (a: string, b: string) => cleanName(a).toLowerCase() === cleanName(b).toLowerCase()
+
+const levelsOf = (folder: FolderInput): number => 1 + Math.max(0, ...folder.children.map(levelsOf))
+
+/** Deux dossiers voisins du même nom, à un niveau quelconque : ils donneraient le même espace. */
+const hasTwins = ({ children }: FolderInput): boolean =>
+  new Set(children.map(({ name }) => cleanName(name).toLowerCase())).size < children.length || children.some(hasTwins)
 
 /**
  * Change ce qui est donné et rien d'autre. Un dossier se déplace avec tout ce qu'il contient,
