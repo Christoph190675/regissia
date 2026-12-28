@@ -32,4 +32,4 @@
 ## Notes
 
 - La fonctionnalité s'adresse aussi aux développeurs : « composant », « fichier » et « code » y désignent le résultat demandé par Christoph, pas un choix technique.
-- La lecture retenue (composant ajouté par un développeur, sans installation depuis l'application) est à confirmer par Christoph.
+- Relue après les réponses de Christoph du 2026-12-28 : Gemini et installation par chaque ADMIN ajoutés. Tous les points restent validés.
