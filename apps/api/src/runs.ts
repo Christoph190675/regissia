@@ -1,11 +1,13 @@
 import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
-import { findAssistant, uploadStateOf } from './assistants.ts'
-import { findConnector, markToCheck, openConnector, type ConnectorTools } from './connectors.ts'
+import { findAssistant, skillSourceOf, uploadStateOf } from './assistants.ts'
+import type { Usable } from './components.ts'
+import { findConnector, findUsable, markToCheck, openConnector, type ConnectorTools, type Unusable } from './connectors.ts'
 import { cleanText } from './context.ts'
 import type { Database } from './database.ts'
 import { ProviderError, type Failure, type InputFile, type RunOutput } from './providers/provider.ts'
 import { assistant, assistantUpload, organization, run, runFile, user } from './schema.ts'
+import { buildSkill, uploadName, type Skill } from './skill.ts'
 
 export const MAX_RUNNING = 5
 const MAX_DURATION = 30 * 60_000
@@ -13,9 +15,19 @@ const LISTED = 20
 
 type Connector = NonNullable<Awaited<ReturnType<typeof findConnector>>>
 type Upload = typeof assistantUpload.$inferSelect
-type Job = { id: string; organizationId: string; connector: Connector; upload: Upload; request: string; files: InputFile[] }
+type Job = {
+  id: string
+  organizationId: string
+  connector: Connector
+  component: Usable
+  skill: Skill
+  /** Absent si l'IA ne conserve pas les assistants. */
+  upload: Upload | undefined
+  request: string
+  files: InputFile[]
+}
 
-export type StartStatus = 'not_found' | 'no_connector' | 'not_uploaded' | 'outdated' | 'too_many_runs'
+export type StartStatus = 'not_found' | 'no_connector' | 'not_uploaded' | 'outdated' | 'too_many_runs' | Unusable
 
 /** Lance les travaux et suit ceux de ce serveur. Leur état est en base, leur exécution en mémoire. */
 export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
@@ -34,11 +46,16 @@ export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
     const { connectorId } = found.row
     const connector = connectorId && (await findConnector(db, organizationId, connectorId))
     if (!connector) return { status: 'no_connector' }
+    const usable = await findUsable(tools, connector)
+    if (usable.status !== 'ok') return usable
+    const { component } = usable
     const uploads = await db.select().from(assistantUpload).where(eq(assistantUpload.assistantId, assistantId))
-    const { state } = uploadStateOf(found.row, found.context.instructions, uploads)
-    const upload = uploads.find((row) => row.connectorId === connectorId)
+    const { state } = uploadStateOf(found.row, found.context.instructions, uploads, component)
+    const upload = component.keepsAssistants ? uploads.find((row) => row.connectorId === connectorId) : undefined
     if (state === 'never') return { status: 'not_uploaded' }
-    if (state === 'outdated' || !upload) return { status: 'outdated' }
+    if (state === 'outdated') return { status: 'outdated' }
+    const source = skillSourceOf(found.row, found.context.instructions)
+    const skill = buildSkill(source, upload?.skillName ?? uploadName(source))
 
     const kept = files.map(({ name, content }) => ({ name: fileName(name), content }))
     const id = await db.transaction(async (tx) => {
@@ -58,6 +75,8 @@ export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
           userId,
           connectorName: connector.name,
           provider: connector.provider,
+          providerApp: component.app,
+          providerCompany: component.company,
           modelLabel: connector.modelLabel,
           request: cleanText(request),
         })
@@ -69,7 +88,7 @@ export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), MAX_DURATION)
-    const job = { id, organizationId, connector, upload, request: cleanText(request), files: kept }
+    const job = { id, organizationId, connector, component, skill, upload, request: cleanText(request), files: kept }
     const finished = execute(job, controller.signal)
       .catch((error: unknown) => log.error(error, 'résultat d’un travail non enregistré'))
       .finally(() => {
@@ -83,10 +102,10 @@ export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
   async function execute(job: Job, signal: AbortSignal) {
     try {
       const { model } = job.connector
-      const { remoteId, remoteVersion, skillName } = job.upload
-      const output = await openConnector(tools, job.connector).run({
+      const { skill, upload } = job
+      const output = await openConnector(tools, job.connector, job.component).run({
         model,
-        skill: { remoteId, remoteVersion, name: skillName },
+        skill: { ...skill, ...(upload && { remote: { remoteId: upload.remoteId, remoteVersion: upload.remoteVersion } }) },
         request: job.request,
         files: job.files,
         signal,
@@ -104,15 +123,14 @@ export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
   }
 
   /** Précise la raison d'un échec, et signale ce qu'un ADMIN ou un nouvel envoi doit réparer. */
-  async function explain({ connector, upload }: Job, error: ProviderError): Promise<Failure> {
+  async function explain({ connector, component, upload }: Job, error: ProviderError): Promise<Failure> {
     const { failure, detail } = error
     if (failure === 'invalid_key') await markToCheck(db, connector.id)
     // Une demande refusée ou un élément introuvable : c'est le skill, ou le modèle.
     const unknown = failure === 'model_unavailable' || (failure === 'provider_error' && detail.status === 400)
     if (!unknown) return failure
-    const exists = await openConnector(tools, connector)
-      .exists(upload.remoteId)
-      .catch(() => true)
+    const { storage } = openConnector(tools, connector, component)
+    const exists = !storage || !upload || (await storage.exists(upload.remoteId).catch(() => true))
     if (!exists) {
       await db
         .delete(assistantUpload)
@@ -217,7 +235,8 @@ export async function listRuns(db: Database, organizationId: string, assistantId
     author,
     mine: row.userId === userId,
     connectorName: row.connectorName,
-    provider: row.provider,
+    app: row.providerApp,
+    company: row.providerCompany,
     modelLabel: row.modelLabel,
     request: row.request,
     status: row.status,

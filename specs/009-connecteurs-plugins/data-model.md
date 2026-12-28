@@ -26,7 +26,7 @@ liste n'exécute aucun code.
 | Champ | Changement |
 | --- | --- |
 | `provider` | La contrainte qui limite à `anthropic` et `openai` est retirée. Un composant installé s'écrit `installe:<slug>` |
-| `provider_app` | Nouveau. Nom de l'IA, pour l'afficher si le composant est absent |
+| `provider_app` | Nouveau. Nom de l'IA, pour l'afficher si le composant est absent. Mis à jour avec la clé |
 | `accepted_hosts` | Nouveau, ou rien pour une IA fournie. Adresses acceptées à la saisie de la clé |
 
 ## `run` (modifiée)

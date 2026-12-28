@@ -23,8 +23,8 @@ const start = () =>
 const read = async () => (await call(camille, 'GET', `/assistants/${id}`)).body.assistant
 const upload = (account = camille) => status(account, 'POST', `/assistants/${id}/upload`)
 
-async function addConnector(provider: 'anthropic' | 'openai', name: string, key = 'sk-fleurs-secret-1234') {
-  const model = provider === 'anthropic' ? 'claude-essai' : 'gpt-essai'
+async function addConnector(provider: 'anthropic' | 'openai' | 'gemini', name: string, key = 'sk-fleurs-secret-1234') {
+  const model = { anthropic: 'claude-essai', openai: 'gpt-essai', gemini: 'gemini-3.6-flash' }[provider]
   await call(camille, 'POST', '/connectors', { name, provider, key, model })
   const { body } = await call(camille, 'GET', '/connectors')
   return (body.connectors as { id: string; name: string }[]).find((row) => row.name === name)!.id
@@ -62,7 +62,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await clearDatabase(db)
   Object.assign(ai.state, { down: false, cancelled: 0 })
-  for (const store of ['skills', 'files', 'containers', 'responses', 'retired'] as const) ai.state[store].clear()
+  for (const store of ['skills', 'files', 'containers', 'responses', 'retired', 'environments', 'works'] as const) ai.state[store].clear()
   app = await start()
   camille = await createAccount('camille')
   space = await addSpace(camille)
@@ -167,7 +167,8 @@ describe.each([
       author: 'camille',
       mine: true,
       connectorName: name,
-      provider,
+      app: name,
+      company: provider === 'anthropic' ? 'Anthropic' : 'OpenAI',
       modelLabel: provider === 'anthropic' ? 'Claude Essai' : 'gpt-essai',
       request: 'Un devis PAUSE',
       status: 'done',
@@ -248,6 +249,55 @@ describe.each([
   })
 })
 
+describe('avec Gemini, sans envoi', () => {
+  beforeEach(async () => {
+    const connectorId = await addConnector('gemini', 'Gemini')
+    await call(camille, 'PATCH', `/assistants/${id}`, { connectorId })
+  })
+  const nothingLeft = () =>
+    vi.waitFor(() => expect([ai.state.environments.size, ai.state.works.size]).toEqual([0, 0]))
+
+  test('lance la version du moment, avec des fichiers, puis efface tout chez Google', async () => {
+    expect(await read()).toMatchObject({
+      upload: { state: 'not_needed', uploadedAt: null },
+      connector: { app: 'Gemini', company: 'Google', notice: expect.stringContaining('textes et les images') },
+    })
+    expect(await upload()).toEqual([409, 'not_needed'])
+    await call(camille, 'PATCH', `/assistants/${id}`, { name: 'Tout juste renommé' })
+    expect(await launch('Un devis GROS', [['prix.txt', 'Roses 3 €'], ['prix.txt', 'Lys 4 €']])).toEqual([202, 'ok'])
+    const run = await finished()
+    expect(run).toMatchObject({ status: 'done', app: 'Gemini', company: 'Google', filesSkipped: 1 })
+    expect(run.answer).toMatch(/^Voici le résultat de tout-juste-renomme-/)
+    const { id: file } = run.files.find(({ kind }: { kind: string }) => kind === 'output')
+    const { body } = await app.inject({ url: `/api/runs/${run.id}/files/${file}`, headers: headers(camille.cookie) })
+    expect(body).toContain('prix.txt: Roses 3 €\nprix (2).txt: Lys 4 €')
+    await nothingLeft()
+
+    await launch('Un devis SANS FICHIER')
+    expect(await finished()).toMatchObject({ status: 'done', files: [] })
+    await nothingLeft()
+  })
+
+  test.each([
+    ['LONG', 'too_long', 'connected'],
+    ['MODELE', 'model_unavailable', 'to_check'],
+  ])('%s : le travail échoue avec la raison %s', async (request, failure, connectorState) => {
+    await launch(request)
+    expect(await finished()).toMatchObject({ status: 'failed', failure, files: [] })
+    expect((await read()).connector.status).toBe(connectorState)
+    await nothingLeft()
+  })
+
+  test('supprimer l’assistant arrête le travail et n’en laisse rien', async () => {
+    const before = ai.state.cancelled
+    await launch('ATTENDRE')
+    await vi.waitFor(() => expect(ai.state.works.size).toBe(1))
+    await status(camille, 'DELETE', `/assistants/${id}`)
+    await nothingLeft()
+    expect(ai.state.cancelled).toBe(before + 1)
+  })
+})
+
 test('un autre connecteur demande un nouvel envoi', async () => {
   const first = await addConnector('anthropic', 'Claude')
   const second = await addConnector('openai', 'ChatGPT')
@@ -289,10 +339,10 @@ describe('avec un assistant envoyé', () => {
   })
 
   test('limite les travaux simultanés de l’organisation', async () => {
-    const values = { organizationId: camille.organizationId, assistantId: id, request: 'x', connectorName: 'Claude' }
+    const values = { organizationId: camille.organizationId, assistantId: id, request: 'x', connectorName: 'Claude', providerApp: 'Claude', providerCompany: 'Anthropic' }
     await db
       .insert(schema.run)
-      .values(Array.from({ length: MAX_RUNNING }, () => ({ ...values, provider: 'anthropic' as const, modelLabel: 'x' })))
+      .values(Array.from({ length: MAX_RUNNING }, () => ({ ...values, provider: 'anthropic', modelLabel: 'x' })))
     expect(await launch('Un devis')).toEqual([429, 'too_many_runs'])
   })
 
@@ -302,7 +352,7 @@ describe('avec un assistant envoyé', () => {
     await finished()
     const [{ id: connectorId }] = (await call(camille, 'GET', '/connectors')).body.connectors
     await call(camille, 'DELETE', `/connectors/${connectorId}`)
-    expect(await runs()).toMatchObject([{ status: 'done', connectorName: 'Claude' }])
+    expect(await runs()).toMatchObject([{ status: 'done', connectorName: 'Claude', app: 'Claude', company: 'Anthropic' }])
 
     const today = (since: string) => call(camille, 'GET', `/workspaces/${space}/runs?since=${since}`)
     expect((await today(before)).body.runs).toEqual([

@@ -1,0 +1,19 @@
+import type { Component } from '../../../src/providers/provider.ts'
+
+/** IA fictive : la fournir n'a demandé que ce fichier. */
+export default {
+  id: 'fictive',
+  app: 'Fictive',
+  company: 'Société Fictive',
+  keyUrl: 'https://fictive.test/cles',
+  notice: 'Fictive ne répond que par oui.',
+  keepsAssistants: false,
+  open: () => ({
+    listModels: async () => [{ id: 'fictive-1', label: 'Fictive 1' }],
+    run: async ({ skill, request }) => ({
+      answer: `Oui à « ${request} » pour ${skill.name}`,
+      files: [{ name: 'consignes.md', content: Buffer.from(skill.content) }],
+      filesSkipped: 0,
+    }),
+  }),
+} satisfies Component

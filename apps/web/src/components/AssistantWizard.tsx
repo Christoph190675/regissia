@@ -2,15 +2,16 @@ import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { ask, failureText, UNAVAILABLE, type ApiResult } from '../api.ts'
 import {
+  INSTALLED,
   MAX_DESCRIPTION,
   MAX_MISSION,
   MAX_NAME,
   missionQuestions,
   noMissionAnswers,
-  providers,
   type Assistant,
   type AssistantInput,
   type ConnectorChoice,
+  type ConnectorStatus,
   type MissionAnswers,
   type MissionQuestion,
 } from '../assistants.ts'
@@ -184,6 +185,13 @@ function problemOf(field: 'name' | 'description', value: string, max: number, mi
   return length > max ? { [field]: `${length} caractères, pour ${max} au maximum.` } : {}
 }
 
+const choiceProblems: Record<ConnectorStatus, string> = {
+  connected: '',
+  to_check: ' : à vérifier',
+  key_to_renew: ' : clé à ressaisir',
+  unsupported: ' : plus pris en charge',
+}
+
 type ConnectorSelectProps = { value: string | null; onChange: (id: string | null) => void }
 
 function ConnectorSelect({ value, onChange }: ConnectorSelectProps) {
@@ -214,8 +222,8 @@ function ConnectorSelect({ value, onChange }: ConnectorSelectProps) {
         <option value="">Aucun pour l’instant</option>
         {choices.map((choice) => (
           <option key={choice.id} value={choice.id}>
-            {choice.name} ({providers[choice.provider].app}, {choice.modelLabel})
-            {choice.status === 'to_check' && ' : à vérifier'}
+            {choice.name} ({choice.app}, {choice.modelLabel}){choice.installed && `, ${INSTALLED.toLowerCase()}`}
+            {choiceProblems[choice.status]}
           </option>
         ))}
       </select>
@@ -277,6 +285,8 @@ export function explainAssistant(result: ApiResult): string {
       return 'Cet assistant, son espace ou son connecteur n’existe plus. Rechargez la page.'
     case 'no_connector':
       return 'Choisissez d’abord un connecteur pour cet assistant.'
+    case 'not_needed':
+      return 'Cet assistant n’a plus besoin d’être envoyé. Rechargez la page.'
     case 'not_uploaded':
     case 'outdated':
       return 'L’assistant a changé depuis son dernier envoi. Envoyez-le, puis lancez-le.'

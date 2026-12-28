@@ -1,18 +1,19 @@
 import { posix } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import OpenAI, { toFile } from 'openai'
-import type { Skill } from '../skill.ts'
+import type { Skill } from '../../skill.ts'
 import {
   collectFiles,
   isMissing,
   promptFor,
   ProviderError,
   translate,
+  type Component,
   type Provider,
   type ProviderOptions,
   type RunInput,
   type RunOutput,
-} from './provider.ts'
+} from '../provider.ts'
 
 /** Familles sans rapport avec un assistant. OpenAI ne dit pas ce que chaque modèle sait faire. */
 const UNRELATED =
@@ -20,11 +21,19 @@ const UNRELATED =
 
 type Leftovers = { files: string[]; container?: string; response?: string }
 
-/** `pollInterval` : délai entre deux lectures de l'état d'un travail. */
-export function createOpenAI(
-  { key, baseURL, onCleanupError }: ProviderOptions,
-  pollInterval = 3_000,
-): Provider {
+export default {
+  id: 'openai',
+  app: 'ChatGPT',
+  company: 'OpenAI',
+  keyUrl: 'https://platform.openai.com/api-keys',
+  keepsAssistants: true,
+  open,
+} satisfies Component
+
+function open({ key, testUrl, onCleanupError }: ProviderOptions): Provider {
+  const baseURL = testUrl ? `${testUrl}/openai/v1` : 'https://api.openai.com/v1'
+  /** Délai entre deux lectures de l'état d'un travail. */
+  const pollInterval = testUrl ? 20 : 3_000
   // Tout est donné ici : sinon, la bibliothèque lirait d'autres accès dans l'environnement.
   const client = new OpenAI({
     apiKey: key,
@@ -48,33 +57,35 @@ export function createOpenAI(
       }
     },
 
-    async upload(skill: Skill, existingId?: string) {
-      try {
-        const files = [await toFile(Buffer.from(skill.content), `${skill.name}/SKILL.md`)]
-        if (existingId) {
-          try {
-            const { version } = await client.skills.versions.create(existingId, { files })
-            return { remoteId: existingId, remoteVersion: version }
-          } catch (error) {
-            // Supprimé chez le fournisseur : il est recréé.
-            if (!isMissing(error)) throw error
+    storage: {
+      async upload(skill: Skill, existingId?: string) {
+        try {
+          const files = [await toFile(Buffer.from(skill.content), `${skill.name}/SKILL.md`)]
+          if (existingId) {
+            try {
+              const { version } = await client.skills.versions.create(existingId, { files })
+              return { remoteId: existingId, remoteVersion: version }
+            } catch (error) {
+              // Supprimé chez le fournisseur : il est recréé.
+              if (!isMissing(error)) throw error
+            }
           }
+          const created = await client.skills.create({ files })
+          return { remoteId: created.id, remoteVersion: created.latest_version }
+        } catch (error) {
+          throw translate(error)
         }
-        const created = await client.skills.create({ files })
-        return { remoteId: created.id, remoteVersion: created.latest_version }
-      } catch (error) {
-        throw translate(error)
-      }
-    },
+      },
 
-    async exists(remoteId) {
-      try {
-        await client.skills.retrieve(remoteId)
-        return true
-      } catch (error) {
-        if (isMissing(error)) return false
-        throw translate(error)
-      }
+      async exists(remoteId) {
+        try {
+          await client.skills.retrieve(remoteId)
+          return true
+        } catch (error) {
+          if (isMissing(error)) return false
+          throw translate(error)
+        }
+      },
     },
 
     async run(input) {
@@ -103,6 +114,7 @@ async function execute(
   leftovers: Leftovers,
   pollInterval: number,
 ): Promise<RunOutput> {
+  const { remoteId, remoteVersion } = skill.remote!
   for (const { name, content } of files) {
     const file = await client.files.create({ file: await toFile(content, name), purpose: 'user_data' }, { signal })
     leftovers.files.push(file.id)
@@ -111,7 +123,7 @@ async function execute(
     {
       name: skill.name,
       file_ids: leftovers.files,
-      skills: [{ type: 'skill_reference', skill_id: skill.remoteId, version: skill.remoteVersion }],
+      skills: [{ type: 'skill_reference', skill_id: remoteId, version: remoteVersion }],
       expires_after: { anchor: 'last_active_at', minutes: 20 },
     },
     { signal },

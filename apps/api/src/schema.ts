@@ -286,6 +286,28 @@ export const invitation = pgTable(
   ],
 )
 
+/** Composant installé par une organisation. Ceux que Regissia fournit sont dans src/providers. */
+export const component = pgTable(
+  'component',
+  {
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    app: text('app').notNull(),
+    company: text('company').notNull(),
+    keyUrl: text('key_url').notNull(),
+    /** Seuls noms de domaine que son code peut joindre. */
+    hosts: text('hosts').array().notNull(),
+    notice: text('notice'),
+    keepsAssistants: boolean('keeps_assistants').notNull(),
+    /** Code non relu : il ne s'exécute que dans src/sandbox. */
+    source: text('source').notNull(),
+    installedAt: date('installed_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.slug] })],
+)
+
 /** Accès d'une organisation à une IA, avec une clé d'API et un modèle. */
 export const connector = pgTable(
   'connector',
@@ -295,7 +317,12 @@ export const connector = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
-    provider: text('provider').$type<'anthropic' | 'openai'>().notNull(),
+    /** Identifiant d'un composant, qui peut avoir disparu depuis. Voir components.ts. */
+    provider: text('provider').notNull(),
+    /** Copié à la création : l'IA garde son nom à l'écran même sans son composant. */
+    providerApp: text('provider_app').notNull(),
+    /** Domaines acceptés à la saisie de la clé. Vide pour une IA fournie par Regissia. */
+    acceptedHosts: text('accepted_hosts').array(),
     model: text('model').notNull(),
     modelLabel: text('model_label').notNull(),
     /** Chiffrée par secret-box.ts. Ne quitte jamais le serveur, sauf vers son fournisseur. */
@@ -310,7 +337,6 @@ export const connector = pgTable(
   (table) => [
     unique().on(table.organizationId, table.id),
     uniqueIndex('connector_name_unique').on(table.organizationId, sql`lower(${table.name})`),
-    check('connector_provider', sql`${table.provider} in ('anthropic', 'openai')`),
     check('connector_status', sql`${table.status} in ('connected', 'to_check')`),
   ],
 )
@@ -395,7 +421,9 @@ export const run = pgTable(
     userId: uuid('user_id').references(() => user.id, { onDelete: 'set null' }),
     // Copiés au lancement : le résultat reste lisible si le connecteur change ou disparaît.
     connectorName: text('connector_name').notNull(),
-    provider: text('provider').$type<'anthropic' | 'openai'>().notNull(),
+    provider: text('provider').notNull(),
+    providerApp: text('provider_app').notNull(),
+    providerCompany: text('provider_company').notNull(),
     modelLabel: text('model_label').notNull(),
     request: text('request').notNull(),
     status: text('status').$type<'running' | 'done' | 'failed'>().notNull().default('running'),

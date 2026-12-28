@@ -52,8 +52,11 @@ export default {
 | `fail(raison)` | Arrête avec une raison que Regissia sait expliquer : `invalid_key`, `no_credit`, `rate_limited`, `model_unavailable`, `skill_missing`, `refused`, `too_long` |
 
 Un appel refusé par l'IA (statut 400 ou plus) lève une erreur, traduite automatiquement : 401 et 403 en
-`invalid_key`, 402 en `no_credit`, 404 en `model_unavailable`, 429 en `rate_limited`. Le composant peut
-l'intercepter. Toute autre erreur donne `component_error`. Le message d'origine n'est ni affiché ni
+`invalid_key`, 402 en `no_credit`, 404 en `model_unavailable`, 429 en `rate_limited`, 500 et plus en
+`provider_error`, comme une IA injoignable. Le composant peut l'intercepter et n'en reçoit que le `status`. Toute autre erreur donne `component_error`. Le message d'origine n'est ni affiché ni
 journalisé, car il peut contenir des données.
+
+Adresses : des noms de domaine complets, 5 au maximum, sans numéro IP. Une redirection n'est suivie que
+vers une adresse déclarée. Une réponse qui contient la clé est refusée.
 
 Rien d'autre n'existe : ni `fetch`, ni `import`, ni minuterie, ni mémoire entre deux actions.

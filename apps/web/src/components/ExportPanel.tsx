@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { download, send } from '../api.ts'
-import { providers, type Assistant } from '../assistants.ts'
+import { INSTALLED, type Assistant, type AssistantConnector } from '../assistants.ts'
 import { useUser } from '../session.tsx'
 import { explainAssistant, NoConnector } from './AssistantWizard.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
@@ -18,6 +18,7 @@ type ExportPanelProps = {
 export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: ExportPanelProps) {
   const canExport = useUser().claims.includes('ASSISTANT:EXPORT')
   const { connector, upload } = assistant
+  const usable = connector && isUsable(connector)
   return (
     <section aria-labelledby="ia">
       <h2 id="ia">Son IA</h2>
@@ -26,7 +27,8 @@ export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: E
           <p>
             <strong>{connector.name}</strong>
             <span className="hint block">
-              {providers[connector.provider].app}, {connector.modelLabel}
+              {connector.app}, {connector.modelLabel}
+              {connector.installed && `. ${INSTALLED}.`}
             </span>
           </p>
           {connector.status === 'to_check' && (
@@ -34,11 +36,25 @@ export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: E
               Ce connecteur est à vérifier par un administrateur : sa clé ou son modèle ne convient plus.
             </p>
           )}
+          {!usable && (
+            <>
+              <p className="notice notice-warning">
+                {connector.status === 'unsupported'
+                  ? `${connector.app} n’est plus pris en charge dans votre organisation. Choisissez un autre connecteur pour lancer cet assistant.`
+                  : 'La clé de ce connecteur est à ressaisir par un administrateur, sur la page « Connecteurs ».'}
+              </p>
+              {onChoose && (
+                <button type="button" className="link-button" onClick={onChoose}>
+                  Choisir un autre connecteur
+                </button>
+              )}
+            </>
+          )}
           <div role="status">
-            <p>{describeUpload(upload)}</p>
-            {upload.state === 'up_to_date' && (
+            {usable && <p>{describeUpload(upload)}</p>}
+            {usable && upload.state === 'up_to_date' && (
               <p className="hint">
-                Vous pouvez le lancer d’ici. Il n’apparaît pas dans l’application {providers[connector.provider].app} :
+                Vous pouvez le lancer d’ici. Il n’apparaît pas dans l’application {connector.app} :
                 pour l’y utiliser, téléchargez-le.
               </p>
             )}
@@ -55,14 +71,20 @@ export function ExportPanel({ assistant, hasConnectors, onChoose, onChanged }: E
           )}
         </>
       )}
-      {canExport && connector && <SendForm assistant={assistant} provider={connector.provider} onSent={onChanged} />}
+      {canExport && usable && upload.state !== 'not_needed' && (
+        <SendForm assistant={assistant} company={connector.company} onSent={onChanged} />
+      )}
       {canExport && <Download assistant={assistant} />}
     </section>
   )
 }
 
+/** Son composant est présent, et sa clé peut servir. */
+export const isUsable = ({ status }: AssistantConnector) => status !== 'unsupported' && status !== 'key_to_renew'
+
 function describeUpload({ state, uploadedAt }: Assistant['upload']) {
   const date = uploadedAt && `le ${new Date(uploadedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}`
+  if (state === 'not_needed') return 'Aucun envoi à faire : cette IA ne le conserve pas, il lui est transmis à chaque lancement.'
   if (state === 'never') return 'Jamais envoyé.'
   if (state === 'up_to_date') return `À jour, envoyé ${date}.`
   return (
@@ -73,10 +95,9 @@ function describeUpload({ state, uploadedAt }: Assistant['upload']) {
   )
 }
 
-type SendFormProps = { assistant: Assistant; provider: keyof typeof providers; onSent: () => Promise<unknown> }
+type SendFormProps = { assistant: Assistant; company: string; onSent: () => Promise<unknown> }
 
-function SendForm({ assistant, provider, onSent }: SendFormProps) {
-  const { company } = providers[provider]
+function SendForm({ assistant, company, onSent }: SendFormProps) {
   const { state } = assistant.upload
 
   async function submit(): Promise<Notice | undefined> {

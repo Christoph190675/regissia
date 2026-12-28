@@ -78,6 +78,8 @@ test('ajoute plusieurs connecteurs, vers la même IA ou une autre, avec une clé
       id: expect.any(String),
       name: 'Claude boutique',
       provider: 'anthropic',
+      app: 'Claude',
+      installed: false,
       model: 'claude-essai',
       modelLabel: 'Claude Essai',
       keyHint: '1234',
@@ -99,9 +101,10 @@ test('refuse une clé, un modèle ou un nom qui ne va pas, sans rien garder', as
   expect(await status(camille, 'POST', '/connectors/models', { provider: 'openai', key: 'cle-refusee' })).toEqual([422, 'invalid_key'])
   expect(await add(refused)).toEqual([422, 'invalid_key'])
   expect(await add({ ...claude, model: 'claude-inconnu' })).toEqual([422, 'unknown_model'])
-  for (const wrong of [{ name: ' ' }, { name: 'x'.repeat(61) }, { provider: 'autre' }, { key: 'clé accentuée' }]) {
+  for (const wrong of [{ name: ' ' }, { name: 'x'.repeat(61) }, { provider: 'Autre IA' }, { key: 'clé accentuée' }]) {
     expect(await add({ ...claude, ...wrong })).toEqual([400, 'invalid_request'])
   }
+  expect(await add({ ...claude, provider: 'autre' })).toEqual([422, 'unknown_provider'])
   ai.state.down = true
   expect(await add(claude)).toEqual([502, 'provider_unavailable'])
   expect(await db.$count(schema.connector)).toBe(0)
@@ -177,6 +180,10 @@ test('supprimer un connecteur laisse ses assistants sans connecteur', async () =
     id: connectorId,
     name: 'Claude boutique',
     provider: 'anthropic',
+    app: 'Claude',
+    company: 'Anthropic',
+    installed: false,
+    notice: null,
     modelLabel: 'Claude Essai',
     status: 'connected',
   })
@@ -205,7 +212,15 @@ test('seul un ADMIN gère les connecteurs, les autres ne voient que le choix', a
   }
   const choices = await call(lea, 'GET', '/connectors/choices')
   expect(choices.body.connectors).toEqual([
-    { id, name: 'Claude boutique', provider: 'anthropic', modelLabel: 'Claude Essai', status: 'connected' },
+    {
+      id,
+      name: 'Claude boutique',
+      provider: 'anthropic',
+      app: 'Claude',
+      installed: false,
+      modelLabel: 'Claude Essai',
+      status: 'connected',
+    },
   ])
   await restrict(lea, ['WRITE'])
   expect(await status(lea, 'GET', '/connectors/choices')).toEqual([403, 'forbidden'])

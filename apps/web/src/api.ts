@@ -30,6 +30,13 @@ export type ApiResult =
   | 'invalid_key'
   | 'unknown_model'
   | 'too_many_connectors'
+  | 'unknown_provider'
+  | 'unsupported'
+  | 'key_to_renew'
+  | 'not_needed'
+  | 'changed'
+  | 'invalid_component'
+  | 'too_many_components'
   | 'provider_unavailable'
   | 'too_many_requests'
   | 'unavailable'
@@ -65,6 +72,13 @@ const known = new Set<string>([
   'invalid_key',
   'unknown_model',
   'too_many_connectors',
+  'unknown_provider',
+  'unsupported',
+  'key_to_renew',
+  'not_needed',
+  'changed',
+  'invalid_component',
+  'too_many_components',
   'provider_unavailable',
   'too_many_requests',
 ])
@@ -94,12 +108,15 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export const send = async (method: Method, url: string, body?: object): Promise<ApiResult> =>
   (await ask(method, url, body)).result
 
+/** Refus, avec les précisions du backend : « problem » dit par exemple ce qui manque à un composant. */
+export type Refusal = { result: Exclude<ApiResult, 'ok'>; problem?: string; field?: string }
+
 /** Comme `send`, avec les données reçues quand la demande a réussi. */
 export async function ask<T>(
   method: Method,
   url: string,
   body?: object,
-): Promise<{ result: 'ok'; data: T } | { result: Exclude<ApiResult, 'ok'> }> {
+): Promise<{ result: 'ok'; data: T } | Refusal> {
   try {
     const response = await request(url, {
       method,
@@ -109,7 +126,8 @@ export async function ask<T>(
     })
     const data = await response.json()
     if (response.ok) return { result: 'ok', data }
-    return { result: known.has(data.status) ? data.status : 'unavailable' }
+    const { status, problem, field } = data
+    return { result: known.has(status) ? status : 'unavailable', problem, field }
   } catch {
     return { result: 'unavailable' }
   }
@@ -158,6 +176,10 @@ export function failureText(result: ApiResult): string {
       return 'Une information n’a pas été acceptée. Vérifiez votre saisie.'
     case 'invalid_key':
       return 'L’IA refuse la clé de ce connecteur. Un administrateur doit la remplacer sur la page « Connecteurs ».'
+    case 'unsupported':
+      return 'L’IA de ce connecteur n’est plus prise en charge. Choisissez un autre connecteur.'
+    case 'key_to_renew':
+      return 'La clé de ce connecteur est à ressaisir par un administrateur sur la page « Connecteurs ».'
     case 'provider_unavailable':
       return 'L’IA ne répond pas ou refuse la demande pour le moment. Réessayez dans quelques minutes.'
     default:

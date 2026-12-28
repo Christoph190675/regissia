@@ -10,6 +10,7 @@ import {
   type AssistantInput,
   type AssistantRefusal,
 } from './assistants.ts'
+import type { Catalog } from './components.ts'
 import type { Database } from './database.ts'
 import {
   cleanMissionAnswers,
@@ -81,19 +82,19 @@ type ById = { Params: { id: string } }
 
 export function registerAssistantRoutes(
   app: FastifyInstance,
-  { db, authorize, afterDelete }: { db: Database; authorize: Authorize; afterDelete: () => Promise<void> },
+  { db, catalog, authorize, afterDelete }: { db: Database; catalog: Catalog; authorize: Authorize; afterDelete: () => Promise<void> },
 ) {
   app.get<ById>('/api/workspaces/:id/assistants', { schema: { params: idSchema } }, async (request, reply) => {
     const actor = await authorize(request, reply, 'ASSISTANT:READ')
     if (!actor) return reply
-    const assistants = await listAssistants(db, actor.organization.id, request.params.id)
+    const assistants = await listAssistants(db, catalog, actor.organization.id, request.params.id)
     return assistants ? { status: 'ok', assistants } : answer(reply, { status: 'not_found' })
   })
 
   app.get<ById>('/api/assistants/:id', { schema: { params: idSchema } }, async (request, reply) => {
     const actor = await authorize(request, reply, 'ASSISTANT:READ')
     if (!actor) return reply
-    const assistant = await readAssistant(db, actor.organization.id, request.params.id)
+    const assistant = await readAssistant(db, catalog, actor.organization.id, request.params.id)
     return assistant
       ? { status: 'ok', organization: actor.organization, assistant }
       : answer(reply, { status: 'not_found' })

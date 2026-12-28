@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
 import { ask, failureText, send, UNAVAILABLE, type ApiResult } from '../api.ts'
-import { providers, type ProviderName } from '../assistants.ts'
+import { INSTALLED, type ConnectorStatus } from '../assistants.ts'
+import { ComponentsPanel, type AiComponent } from '../components/ComponentsPanel.tsx'
 import { Field } from '../components/Field.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { Panel } from '../components/Panel.tsx'
@@ -11,11 +12,13 @@ import { useOrganization } from '../session.tsx'
 type Connector = {
   id: string
   name: string
-  provider: ProviderName
+  provider: string
+  app: string
+  installed: boolean
   model: string
   modelLabel: string
   keyHint: string
-  status: 'connected' | 'to_check'
+  status: ConnectorStatus
   checkedAt: string
   assistants: number
 }
@@ -27,25 +30,36 @@ const MAX_NAME = 60
 
 export function ConnectorsPage() {
   const organization = useOrganization()
-  const { data, failed, load } = useListing<{ connectors: Connector[] }>('/api/connectors')
+  const connectors = useListing<{ connectors: Connector[] }>('/api/connectors')
+  const components = useListing<{ components: AiComponent[] }>('/api/components')
+  const ready = connectors.data && components.data
+  const failed = connectors.failed || components.failed
+  const load = () => Promise.all([connectors.load(), components.load()])
   return (
     <PageCard title="Connecteurs" full>
       <p className="space-description">
         Un connecteur relie votre organisation à une IA, pour lancer vos assistants depuis Regissia.
       </p>
       {/* Changer d'organisation referme les formulaires ouverts sur l'ancienne. */}
-      {data && <Connectors key={organization.id} connectors={data.connectors} load={load} />}
-      {failed && !data && (
+      {ready && (
+        <Fragment key={organization.id}>
+          <Connectors connectors={connectors.data!.connectors} components={components.data!.components} load={load} />
+          <ComponentsPanel components={components.data!.components} onChanged={load} />
+        </Fragment>
+      )}
+      {failed && !ready && (
         <p className="notice notice-error" role="alert">
           {UNAVAILABLE}
         </p>
       )}
-      {!failed && !data && <p role="status">Chargement…</p>}
+      {!failed && !ready && <p role="status">Chargement…</p>}
     </PageCard>
   )
 }
 
-function Connectors({ connectors, load }: { connectors: Connector[]; load: () => Promise<unknown> }) {
+type ConnectorsProps = { connectors: Connector[]; components: AiComponent[]; load: () => Promise<unknown> }
+
+function Connectors({ connectors, components, load }: ConnectorsProps) {
   const [opened, setOpened] = useState<Opened>()
   const [notice, setNotice] = useState<Notice>()
 
@@ -80,7 +94,7 @@ function Connectors({ connectors, load }: { connectors: Connector[]; load: () =>
     return (
       <div className="space-form">
         {opened.action === 'edit' && <EditForm {...props} />}
-        {opened.action === 'key' && <KeyForm {...props} />}
+        {opened.action === 'key' && <KeyForm {...props} components={components} />}
         {opened.action === 'delete' && <DeleteForm {...props} />}
       </div>
     )
@@ -99,7 +113,7 @@ function Connectors({ connectors, load }: { connectors: Connector[]; load: () =>
       )}
       {opened === 'add' ? (
         <div className="space-form">
-          <KeyForm onDone={done} onCancel={close} />
+          <KeyForm components={components} onDone={done} onCancel={close} />
         </div>
       ) : (
         <button type="button" className="button" onClick={() => open('add')}>
@@ -112,25 +126,32 @@ function Connectors({ connectors, load }: { connectors: Connector[]; load: () =>
             <h2>{connector.name}</h2>
             <p>
               <span className={`run-status run-${connector.status === 'connected' ? 'done' : 'failed'}`}>
-                {connector.status === 'connected' ? 'Connecté' : 'À vérifier'}
+                {statusLabels[connector.status]}
               </span>{' '}
-              {providers[connector.provider].app}, {connector.modelLabel}
+              {connector.app}, {connector.modelLabel}
+              {connector.installed && `. ${INSTALLED}.`}
             </p>
+            {connector.status === 'unsupported' && (
+              <p>Le composant de cette IA n’est plus installé. Réinstallez-le, ou supprimez ce connecteur.</p>
+            )}
+            {connector.status === 'key_to_renew' && (
+              <p>Le composant peut maintenant joindre une adresse de plus. Ressaisissez la clé si vous l’acceptez.</p>
+            )}
             <p className="hint">
               Clé se terminant par {connector.keyHint}. Vérifié le{' '}
               {new Date(connector.checkedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}.{' '}
               {describeUse(connector.assistants)}
             </p>
             <div className="panel-links" role="group" aria-label={`Actions sur ${connector.name}`}>
-              <CheckButton onCheck={() => check(connector)} />
-              {(['edit', 'key', 'delete'] as const).map((action) => (
+              {isUsable(connector) && <CheckButton onCheck={() => check(connector)} />}
+              {actionsOn(connector).map((action) => (
                 <button
                   key={action}
                   type="button"
                   className="link-button"
                   onClick={() => open({ action, id: connector.id })}
                 >
-                  {{ edit: 'Modifier', key: 'Remplacer la clé', delete: 'Supprimer' }[action]}
+                  {{ edit: 'Modifier', key: isUsable(connector) ? 'Remplacer la clé' : 'Ressaisir la clé', delete: 'Supprimer' }[action]}
                 </button>
               ))}
             </div>
@@ -140,6 +161,20 @@ function Connectors({ connectors, load }: { connectors: Connector[]; load: () =>
       </ul>
     </>
   )
+}
+
+const statusLabels: Record<ConnectorStatus, string> = {
+  connected: 'Connecté',
+  to_check: 'À vérifier',
+  key_to_renew: 'Clé à ressaisir',
+  unsupported: 'Plus pris en charge',
+}
+
+const isUsable = ({ status }: Connector) => status === 'connected' || status === 'to_check'
+
+function actionsOn({ status }: Connector) {
+  if (status === 'unsupported') return ['delete'] as const
+  return status === 'key_to_renew' ? (['key', 'delete'] as const) : (['edit', 'key', 'delete'] as const)
 }
 
 function describeUse(assistants: number) {
@@ -162,17 +197,18 @@ function CheckButton({ onCheck }: { onCheck: () => Promise<void> }) {
   )
 }
 
+type KeyFormProps = Omit<FormProps, 'connector'> & { connector?: Connector; components: AiComponent[] }
 type FormProps = { connector: Connector; onDone: (text: string) => Promise<void>; onCancel: () => void }
 
 /** Ajout d'un connecteur, ou nouvelle clé d'un connecteur existant : la clé, puis un modèle qu'elle permet. */
-function KeyForm({ connector, onDone, onCancel }: Omit<FormProps, 'connector'> & { connector?: Connector }) {
-  const [provider, setProvider] = useState<ProviderName>(connector?.provider ?? 'anthropic')
+function KeyForm({ connector, components, onDone, onCancel }: KeyFormProps) {
+  const [provider, setProvider] = useState(connector?.provider ?? components[0]!.provider)
   const [name, setName] = useState('')
   const [key, setKey] = useState('')
   const [errors, setErrors] = useState<{ name?: string; key?: string }>({})
   const [models, setModels] = useState<Model[]>()
   const [model, setModel] = useState('')
-  const { app, company, keyUrl } = providers[provider]
+  const chosen = components.find((component) => component.provider === provider)
 
   async function findModels(): Promise<Notice | undefined> {
     const found = {
@@ -183,7 +219,7 @@ function KeyForm({ connector, onDone, onCancel }: Omit<FormProps, 'connector'> &
     if (Object.keys(found).length > 0) return undefined
     const answer = await ask<{ models: Model[] }>('POST', '/api/connectors/models', { provider, key })
     if (answer.result === 'invalid_key' || answer.result === 'invalid_request') {
-      setErrors({ key: `${company} refuse cette clé. Vérifiez qu’elle est entière et toujours active.` })
+      setErrors({ key: `${chosen?.company} refuse cette clé. Vérifiez qu’elle est entière et toujours active.` })
       return undefined
     }
     if (answer.result !== 'ok') return { ok: false, text: explain(answer.result) }
@@ -208,6 +244,9 @@ function KeyForm({ connector, onDone, onCancel }: Omit<FormProps, 'connector'> &
     return undefined
   }
 
+  // Le composant a été retiré pendant la saisie.
+  if (!chosen) return <p role="alert">{explain('unknown_provider')}</p>
+  const { app, company, keyUrl, hosts } = chosen
   const title = connector ? `Nouvelle clé pour « ${connector.name} »` : 'Nouveau connecteur'
   if (models) {
     return (
@@ -225,15 +264,18 @@ function KeyForm({ connector, onDone, onCancel }: Omit<FormProps, 'connector'> &
           <>
             <fieldset className="radios">
               <legend>IA</legend>
-              {(Object.keys(providers) as ProviderName[]).map((value) => (
-                <label key={value}>
+              {components.map((component) => (
+                <label key={component.provider}>
                   <input
                     type="radio"
                     name="provider"
-                    checked={provider === value}
-                    onChange={() => setProvider(value)}
+                    checked={provider === component.provider}
+                    onChange={() => setProvider(component.provider)}
                   />
-                  {providers[value].app}
+                  <span>
+                    {component.app}{' '}
+                    {component.hosts && <span className="hint block">{INSTALLED}</span>}
+                  </span>
                 </label>
               ))}
             </fieldset>
@@ -263,6 +305,12 @@ function KeyForm({ connector, onDone, onCancel }: Omit<FormProps, 'connector'> &
           . {company} facture son usage à votre organisation, à part d’un abonnement à {app}. C’est aussi là que se
           règle un plafond de dépense.
         </p>
+        {hosts && (
+          <p className="notice notice-warning">
+            Ce composant a été installé par votre organisation. La clé et les données seront envoyées à{' '}
+            {hosts.join(', ')}.
+          </p>
+        )}
       </SubmitForm>
     </Panel>
   )
@@ -390,6 +438,11 @@ function explain(result: ApiResult): string {
       return 'L’IA refuse la clé. Remplacez-la.'
     case 'unknown_model':
       return 'L’IA ne propose plus ce modèle avec cette clé. Choisissez-en un autre.'
+    case 'unknown_provider':
+    case 'unsupported':
+      return 'Le composant de cette IA n’est plus installé.'
+    case 'key_to_renew':
+      return 'Ressaisissez la clé : le composant peut maintenant joindre une adresse de plus.'
     case 'too_many_connectors':
       return 'Votre organisation a atteint la limite de 20 connecteurs.'
     case 'not_found':

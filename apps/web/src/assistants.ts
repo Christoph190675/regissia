@@ -1,26 +1,28 @@
 import { useEffect, useState } from 'react'
 import { ask } from './api.ts'
 
-export type ProviderName = 'anthropic' | 'openai'
-type ProviderDetails = { app: string; company: string; keyUrl: string }
-
-/** `app` : nom connu des utilisateurs. `company` : société qui reçoit les données et facture. */
-export const providers: Record<ProviderName, ProviderDetails> = {
-  anthropic: { app: 'Claude', company: 'Anthropic', keyUrl: 'https://platform.claude.com/settings/keys' },
-  openai: { app: 'ChatGPT', company: 'OpenAI', keyUrl: 'https://platform.openai.com/api-keys' },
-}
-
 export type MissionQuestion = 'when' | 'task' | 'result' | 'sources' | 'storage' | 'delivery'
 export type MissionAnswers = Record<MissionQuestion, string>
+
+/** `unsupported` : son composant est absent. `key_to_renew` : son composant peut joindre une adresse de plus. */
+export type ConnectorStatus = 'connected' | 'to_check' | 'unsupported' | 'key_to_renew'
+export const INSTALLED = 'Installé par votre organisation'
 
 export type ConnectorChoice = {
   id: string
   name: string
-  provider: ProviderName
+  provider: string
+  /** Nom de l'IA, connu des utilisateurs. */
+  app: string
+  /** Son composant a été installé par l'organisation. */
+  installed: boolean
   modelLabel: string
-  status: 'connected' | 'to_check'
+  status: ConnectorStatus
 }
-export type Upload = { state: 'never' | 'up_to_date' | 'outdated'; uploadedAt: string | null }
+/** Connecteur d'un assistant. `company` : société qui reçoit les données et facture. */
+export type AssistantConnector = ConnectorChoice & { company: string; notice: string | null }
+/** `not_needed` : l'IA ne conserve pas les assistants, ils lui sont transmis à chaque lancement. */
+export type Upload = { state: 'never' | 'up_to_date' | 'outdated' | 'not_needed'; uploadedAt: string | null }
 
 export type Assistant = {
   id: string
@@ -32,7 +34,7 @@ export type Assistant = {
   mission: string
   /** Texte composé avec ces réponses, si la mission a été corrigée à la main. */
   correctedFrom: string | null
-  connector: ConnectorChoice | null
+  connector: AssistantConnector | null
   upload: Upload
 }
 

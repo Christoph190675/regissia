@@ -73,15 +73,16 @@ apps/api/
 ├── migrations/0014_composants.sql
 ├── src/providers/
 │   ├── provider.ts            # contrat commun, erreurs
-│   ├── index.ts               # découverte des composants fournis, recherche d'un composant
+│   ├── index.ts               # découverte des composants fournis
 │   ├── anthropic/index.ts     # un dossier par IA fournie
 │   ├── openai/index.ts
 │   └── gemini/index.ts
 ├── src/sandbox/
 │   ├── sandbox.ts             # une action = un thread, limites, arrêt
 │   ├── worker.ts              # QuickJS et le pont vers l'application
-│   └── outbound.ts            # appels HTTP autorisés, ajout de la clé
-├── src/components.ts          # lecture, contrôle et enregistrement des composants installés
+│   ├── outbound.ts            # appels HTTP autorisés, ajout de la clé
+│   └── installed.ts           # lecture d'un fichier, contrôle de ce qu'il renvoie
+├── src/components.ts          # IA d'une organisation, installation et retrait
 ├── src/component-routes.ts
 ├── src/modele-composant.js    # modèle téléchargeable, aussi utilisé par les tests
 ├── src/connectors.ts, uploads.ts, runs.ts, assistants.ts, schema.ts   # modifiés

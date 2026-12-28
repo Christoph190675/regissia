@@ -3,11 +3,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 
 /**
- * Fausse IA : répond comme les API de Claude et d'OpenAI, sans rien facturer. Les vraies
+ * Fausse IA : répond comme les API de Claude, d'OpenAI et de Google, sans rien facturer. Les vraies
  * bibliothèques l'appellent, donc les demandes envoyées sont aussi celles de l'application.
  *
  * Une clé acceptée s'écrit « sk-compte-suite ». Le texte de la demande choisit ce qui arrive :
  * REFUS, LONG, PAUSE, ATTENDRE, CREDIT, MODELE, INCOMPATIBLE, GROS, NUL ou une réponse normale.
+ *
+ * Elle joue aussi l'IA d'exemple de src/modele-composant.js, sous le nom api.exemple.test.
  */
 type Skill = { account: string; name: string; versions: string[] }
 type StoredFile = { name: string; content: Buffer; size?: number }
@@ -24,6 +26,8 @@ const MODELS = {
     },
   ],
   openai: ['gpt-essai', 'gpt-autre', 'text-embedding-essai', 'gpt-image-essai', 'whisper-essai'],
+  gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-image-essai'],
+  exemple: ['exemple-1', 'exemple-2'],
 }
 
 class Refusal extends Error {
@@ -42,7 +46,14 @@ export async function startFakeAi(port = 0) {
   const files = new Map<string, StoredFile>()
   const containers = new Map<string, { skill: Skill; files: StoredFile[]; outputs: string[] }>()
   const responses = new Map<string, { run: Run; containerId: string; polls: number }>()
+  /** Environnements de Google, et travaux de Google et de l'IA d'exemple. */
+  const environments = new Map<string, { account: string; sources: { target: string; content: string }[]; files: Map<string, StoredFile> }>()
+  const works = new Map<string, { prompt: string; environment?: string; skill: Skill; files: StoredFile[]; outputs: string[]; polls: number }>()
   const state = {
+    environments,
+    works,
+    /** Demandes reçues par l'IA d'exemple. */
+    seen: [] as { path: string; headers: IncomingMessage['headers']; body: string }[],
     skills,
     files,
     containers,
@@ -105,12 +116,13 @@ export async function startFakeAi(port = 0) {
   const answerOf = ({ skill, prompt }: Run) =>
     `Voici le résultat de ${skill.name}.${prompt.includes('NUL') ? '\0' : ''}`
 
-  function failIfAsked(prompt: string, provider: 'anthropic' | 'openai') {
+  function failIfAsked(prompt: string, provider: 'anthropic' | 'openai' | 'gemini' | 'exemple') {
     if (prompt.includes('MODELE')) throw missing()
     if (prompt.includes('INCOMPATIBLE')) {
       throw new Refusal(400, { type: 'invalid_request_error', message: 'outil non accepté par ce modèle' })
     }
     if (!prompt.includes('CREDIT')) return
+    if (provider === 'exemple') throw new Refusal(402, { message: 'crédit épuisé' })
     throw provider === 'anthropic'
       ? new Refusal(400, { type: 'invalid_request_error', message: 'Your credit balance is too low' })
       : new Refusal(429, { type: 'insufficient_quota', code: 'insufficient_quota', message: 'quota' })
@@ -265,6 +277,115 @@ export async function startFakeAi(port = 0) {
     return done('completed', { output: [message({ type: 'output_text', text: answerOf(run), annotations: [] })] })
   }
 
+  async function gemini(path: string, request: IncomingMessage, body: Buffer, reply: ServerResponse) {
+    const account = accountOf(String(request.headers['x-goog-api-key']), 400)
+    const upload = path.startsWith('/upload/')
+    const [, , kind, id, action, ...rest] = path.replace('/upload', '').split('/').map(decodeURIComponent)
+    const json = () => JSON.parse(body.toString('utf8'))
+    if (kind === 'models') {
+      const kept = MODELS.gemini.filter((model) => !state.retired.has(model))
+      return { models: kept.map((model) => ({ name: `models/${model}`, displayName: `Essai ${model}` })) }
+    }
+    if (kind === 'environments') {
+      if (!id) {
+        const created = newId('env')
+        environments.set(created, { account, sources: json().sources, files: new Map() })
+        return { id: created }
+      }
+      const environment = environments.get(id)
+      if (environment?.account !== account) throw missing()
+      if (request.method === 'DELETE') return environments.delete(id) && {}
+      const file = rest.join('/')
+      if (upload && request.method === 'PUT') {
+        environment.files.set(file, { name: rest.at(-1)!, content: Buffer.alloc(0) })
+        reply.setHeader('x-goog-upload-url', `http://${request.headers.host}/gemini/v1beta/depot/${id}/${encodeURIComponent(file)}`)
+        return {}
+      }
+      if (action !== 'files') throw missing()
+      const found = environment.files.get(file)
+      if (found) return sendContent(reply, found)
+      const files = [...environment.files].filter(([name]) => name.startsWith(`${file}/`))
+      if (files.length === 0) throw missing()
+      const entry = (name: string, extra: object) => ({ name: name.split('/').at(-1), path: name, ...extra })
+      return {
+        files: [
+          entry(`${file}/dossier`, { type: 'DIRECTORY' }),
+          ...files.map(([name, { content, size }]) => entry(name, { type: 'FILE', size_bytes: String(size ?? content.length) })),
+        ],
+      }
+    }
+    if (kind === 'depot') {
+      environments.get(id!)!.files.get(action!)!.content = body
+      return { name: action }
+    }
+    if (kind !== 'interactions') throw missing()
+    if (!id) {
+      const asked = json() as { agent: string; agent_config: { model: string }; environment: string; input: string; background: boolean }
+      const environment = environments.get(asked.environment)
+      if (!environment || !asked.background || !asked.agent.startsWith('antigravity-')) throw missing()
+      failIfAsked(asked.input, 'gemini')
+      const [source] = environment.sources
+      const name = /^\/\.agents\/skills\/([^/]+)\/SKILL\.md$/.exec(source!.target)?.[1]
+      if (!name || !source!.content.startsWith(`---\nname: ${name}\n`)) throw missing()
+      const work = newId('int')
+      const skill = { account, name, versions: [source!.content] }
+      works.set(work, { prompt: asked.input, environment: asked.environment, skill, files: [...environment.files.values()], outputs: [], polls: 0 })
+      return { id: work, status: 'queued' }
+    }
+    const work = works.get(id)
+    if (!work) throw missing()
+    if (action === 'cancel') return ++state.cancelled && { id, status: 'cancelled' }
+    if (request.method === 'DELETE') return works.delete(id) && {}
+    if (work.prompt.includes('ATTENDRE') || work.polls++ === 0) return { id, status: 'in_progress' }
+    if (work.prompt.includes('LONG')) return { id, status: 'incomplete' }
+    if (!work.prompt.includes('SANS FICHIER')) {
+      for (const file of produce(work)) {
+        const output = files.get(file)!
+        environments.get(work.environment!)!.files.set(`workspace/resultats/${output.name}`, output)
+        files.delete(file)
+      }
+    }
+    return { id, status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: answerOf(work) }] }] }
+  }
+
+  async function exemple(path: string, request: IncomingMessage, body: Buffer, reply: ServerResponse) {
+    state.seen.push({ path, headers: request.headers, body: body.toString('utf8') })
+    const account = accountOf(String(request.headers.authorization).replace('Bearer ', ''))
+    const [, , kind, id] = path.split('/')
+    if (kind === 'modeles') return { modeles: MODELS.exemple.map((code) => ({ code, nom: `Modèle ${code}` })) }
+    if (kind === 'echo') return { recu: request.headers.authorization }
+    if (kind === 'redirection') {
+      const target = new URL(request.url!, 'http://localhost').searchParams.get('vers')!
+      return void reply.writeHead(302, { location: target }).end()
+    }
+    if (kind === 'fichiers') {
+      const file = files.get(id ?? '')
+      if (id && !file) throw missing()
+      // Cette IA ne donne pas la taille à l'avance : un fichier trop gros se découvre en le lisant.
+      if (file) return sendContent(reply, file.size ? { ...file, content: Buffer.alloc(file.size) } : file)
+      const [sent] = await uploaded(request, body)
+      const code = newId('file')
+      files.set(code, sent!)
+      return { code }
+    }
+    if (kind !== 'travaux') throw missing()
+    if (!id) {
+      const asked = JSON.parse(body.toString('utf8')) as { modele: string; consignes: string; demande: string; fichiers: string[] }
+      failIfAsked(asked.demande, 'exemple')
+      const name = /^---\nname: (.*)\n/.exec(asked.consignes)![1]!
+      const code = newId('travail')
+      const joined = asked.fichiers.map((file) => files.get(file)!)
+      works.set(code, { prompt: asked.demande, skill: { account, name, versions: [] }, files: joined, outputs: [], polls: 0 })
+      return { code, etat: 'en cours' }
+    }
+    const work = works.get(id)
+    if (!work) throw missing()
+    if (work.prompt.includes('ATTENDRE')) return { code: id, etat: 'en cours' }
+    if (work.prompt.includes('REFUS')) return { etat: 'refus' }
+    const produced = produce(work).map((code) => ({ code, nom: files.get(code)!.name }))
+    return { etat: 'fini', reponse: answerOf(work), fichiers: produced }
+  }
+
   async function serveFile(
     request: IncomingMessage,
     body: Buffer,
@@ -293,9 +414,11 @@ export async function startFakeAi(port = 0) {
     try {
       if (path === '/') return void reply.end('ok')
       if (state.down) throw new Refusal(500, { type: 'api_error', message: 'panne' })
-      const answer = path.startsWith('/anthropic/')
-        ? await anthropic(path.slice('/anthropic'.length), request, body, reply)
-        : await openai(path.slice('/openai'.length), request, body, reply)
+      const [, name = ''] = path.split('/')
+      const services = { anthropic, openai, gemini, 'api.exemple.test': exemple }
+      const service = Object.hasOwn(services, name) ? services[name as keyof typeof services] : undefined
+      if (!service) throw missing()
+      const answer = await service(path.slice(name.length + 1), request, body, reply)
       if (answer) reply.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
     } catch (error) {
       if (!(error instanceof Refusal)) console.error(error)
@@ -318,10 +441,14 @@ export async function startFakeAi(port = 0) {
   }
 }
 
-function accountOf(key: string): string {
+/** `refusal` : code du refus d'une clé. Google répond 400, les autres 401. */
+function accountOf(key: string, refusal = 401): string {
   const account = /^sk-(\w+)-/.exec(key)?.[1]
   // Un vrai fournisseur cite parfois la clé dans son message : le journal ne doit pas la reprendre.
-  if (!account) throw new Refusal(401, { type: 'authentication_error', message: `clé refusée : ${key}` })
+  if (!account) {
+    const message = refusal === 400 ? 'API key not valid.' : `clé refusée : ${key}`
+    throw new Refusal(refusal, { type: 'authentication_error', message })
+  }
   return account
 }
 

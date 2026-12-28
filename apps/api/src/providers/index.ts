@@ -1,19 +1,32 @@
-import { createAnthropic } from './anthropic.ts'
-import { createOpenAI } from './openai.ts'
-import type { Provider } from './provider.ts'
+import { existsSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import type { Component } from './provider.ts'
 
-export const PROVIDERS = ['anthropic', 'openai'] as const
-export type ProviderName = (typeof PROVIDERS)[number]
-export type OpenProvider = (name: ProviderName, key: string) => Provider
+export const PROVIDERS = new URL('./', import.meta.url)
 
-/** `testUrl` : fausse IA locale, qui remplace les deux fournisseurs pendant les tests. */
-export function createProviders(testUrl: string | undefined, onCleanupError: (error: unknown) => void): OpenProvider {
-  return (name, key) => {
-    if (name === 'anthropic') {
-      const baseURL = testUrl ? `${testUrl}/anthropic` : 'https://api.anthropic.com'
-      return createAnthropic({ key, baseURL, onCleanupError })
+/** Trouve les composants fournis : un dossier par IA. Un composant mal écrit empêche le démarrage. */
+export async function loadProviders(...directories: URL[]): Promise<Map<string, Component>> {
+  const found = new Map<string, Component>()
+  for (const directory of directories) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const file = new URL(`${entry.name}/index.ts`, directory)
+      if (!entry.isDirectory() || !existsSync(file)) continue
+      const { default: component } = (await import(file.href)) as { default?: Partial<Component> }
+      const problem = problemOf(component) ?? (found.has(component!.id!) ? `identifiant « ${component!.id} » en double` : undefined)
+      if (problem) throw new Error(`Composant « ${entry.name} » : ${problem}.`)
+      found.set(component!.id!, component as Component)
     }
-    const baseURL = testUrl ? `${testUrl}/openai/v1` : 'https://api.openai.com/v1'
-    return createOpenAI({ key, baseURL, onCleanupError }, testUrl ? 20 : undefined)
   }
+  return found
+}
+
+function problemOf(component: Partial<Component> | undefined): string | undefined {
+  if (!component) return 'aucun export par défaut'
+  const { id, keepsAssistants, open, keyUrl } = component
+  // Les deux-points sont réservés aux composants installés.
+  if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) return '« id » absent ou invalide'
+  for (const field of ['app', 'company'] as const) if (!component[field]) return `« ${field} » absent`
+  if (!keyUrl?.startsWith('https://')) return '« keyUrl » absent ou invalide'
+  if (typeof keepsAssistants !== 'boolean') return '« keepsAssistants » absent'
+  return typeof open === 'function' ? undefined : '« open » absent'
 }

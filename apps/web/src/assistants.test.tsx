@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
-import { missionQuestions, type Assistant, type ConnectorChoice } from './assistants.ts'
+import { missionQuestions, type Assistant, type AssistantConnector, type ConnectorChoice } from './assistants.ts'
+import type { AiComponent } from './components/ComponentsPanel.tsx'
 import type { Run } from './components/RunPanel.tsx'
 
 type Answer = { code?: number; body: object }
@@ -20,14 +21,30 @@ let space: { id: string; parentId: null; name: string; assistants: number }
 
 const all = ['READ', 'CREATE', 'WRITE', 'DELETE', 'EXPORT'].map((claim) => `ASSISTANT:${claim}`)
 const answers = { when: 'Au besoin', task: 'Un devis', result: 'Juste', sources: 'Le web', storage: 'Ici', delivery: 'Un PDF' }
-const claude: ConnectorChoice = { id: 'c1', name: 'Boutique', provider: 'anthropic', modelLabel: 'Claude Essai', status: 'connected' }
+const claude: AssistantConnector = {
+  id: 'c1',
+  name: 'Boutique',
+  provider: 'anthropic',
+  app: 'Claude',
+  company: 'Anthropic',
+  installed: false,
+  notice: null,
+  modelLabel: 'Claude Essai',
+  status: 'connected',
+}
+const unused = { slug: null, hosts: null, installedAt: null, connectors: 0, assistants: 0 }
+const components: AiComponent[] = [
+  { ...unused, provider: 'openai', app: 'ChatGPT', company: 'OpenAI', keyUrl: 'https://openai.test' },
+  { ...unused, provider: 'anthropic', app: 'Claude', company: 'Anthropic', keyUrl: 'https://anthropic.test' },
+]
 const managed = { ...claude, model: 'claude-essai', keyHint: '1234', checkedAt: '2026-12-26T10:00:00Z', assistants: 2 }
 const run: Run = {
   id: 'r1',
   author: 'Camille',
   mine: true,
   connectorName: 'Boutique',
-  provider: 'anthropic',
+  app: 'Claude',
+  company: 'Anthropic',
   modelLabel: 'Claude Essai',
   request: 'Un devis pour Léa',
   status: 'done',
@@ -80,6 +97,7 @@ beforeEach(() => {
     [/assistants\/a1\/runs$/, () => ({ runs })],
     [/connectors\/choices$/, () => ({ connectors })],
     [/connectors$/, () => ({ organization, connectors })],
+    [/components$/, () => ({ organization, components })],
     [/\/(skill|files\/f\d)$/, () => ({})],
   ]
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -276,6 +294,36 @@ test('envoyer un assistant dit ce qui part, vers qui, et où il n’apparaîtra 
   expect(await screen.findByText(/refuse la clé de ce connecteur/)).toBeDefined()
 })
 
+test('une IA qui ne conserve pas l’assistant le reçoit à chaque lancement', async () => {
+  const notice = 'Gemini ne lit que les textes et les images.'
+  const connector = { ...claude, provider: 'gemini', app: 'Gemini', company: 'Google', notice }
+  assistant = { ...assistant, connector, upload: { state: 'not_needed', uploadedAt: null } }
+  await openAssistant()
+  expect(screen.getByText(/transmis à chaque lancement/)).toBeDefined()
+  expect(screen.queryByRole('button', { name: /à l’IA$/ })).toBeNull()
+  expect(screen.getByText(notice)).toBeDefined()
+  expect(screen.getByText(/Regissia transmet à Google, à chaque lancement/)).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Lancer l’assistant' })).toBeDefined()
+})
+
+test.each([
+  ['unsupported', /Claude n’est plus pris en charge/, /choisissez un autre connecteur dans/, ' : plus pris en charge'],
+  ['key_to_renew', /à ressaisir par un administrateur/, /quand la clé de son connecteur/, ' : clé à ressaisir'],
+] as const)('un connecteur « %s » ne permet ni envoi ni lancement', async (state, warning, obstacle, label) => {
+  const connector = { ...claude, status: state }
+  assistant = { ...assistant, connector }
+  connectors = [connector]
+  runs = [run]
+  await openAssistant()
+  expect(screen.getByText(warning)).toBeDefined()
+  expect(screen.getByText(obstacle)).toBeDefined()
+  for (const name of ['Renvoyer à l’IA', 'Lancer l’assistant']) expect(screen.queryByRole('button', { name })).toBeNull()
+  // Les résultats déjà reçus gardent le nom de leur IA.
+  expect(await screen.findByText('Lancé par Camille, avec Boutique (Claude, Claude Essai).')).toBeDefined()
+  click('Choisir un autre connecteur')
+  expect(await screen.findByRole('option', { name: `Boutique (Claude, Claude Essai)${label}` })).toBeDefined()
+})
+
 test('sans connecteur, propose d’en choisir un, ou d’en ajouter un à un ADMIN', async () => {
   assistant = { ...assistant, connector: null, upload: { state: 'never', uploadedAt: null } }
   await openAssistant()
@@ -337,6 +385,7 @@ test.each([
   ['skill_missing', /n’existe plus chez Anthropic/],
   ['refused', /Claude a refusé cette demande/],
   ['too_long', /trop long pour l’IA/],
+  ['component_error', /Le composant Claude n’a pas pu terminer/],
   ['interrupted', /interrompu avant la fin/],
   ['provider_error', /n’a pas pu terminer/],
 ])('explique en français un échec « %s »', async (failure, text) => {
@@ -370,6 +419,8 @@ test('ajouter un connecteur : clé refusée, puis acceptée, puis choix du modè
   click('Ajouter un connecteur')
   click('Continuer')
   expect(await screen.findByText('Donnez un nom au connecteur.')).toBeDefined()
+  fireEvent.click(screen.getByLabelText('Claude'))
+  expect(screen.getByText(/Anthropic facture son usage à votre organisation/)).toBeDefined()
   fireEvent.click(screen.getByLabelText('ChatGPT'))
   expect(screen.getByText(/OpenAI facture son usage à votre organisation/)).toBeDefined()
   type('Nom du connecteur', 'Bureau')
