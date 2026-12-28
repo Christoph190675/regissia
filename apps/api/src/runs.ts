@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm'
 import type { FastifyBaseLogger } from 'fastify'
-import { findAssistant, skillSourceOf, uploadStateOf } from './assistants.ts'
+import { findAssistant, uploadStateOf } from './assistants.ts'
 import type { Catalog, Usable } from './components.ts'
 import { findConnector, findUsable, markToCheck, openConnector, type ConnectorTools, type Unusable } from './connectors.ts'
 import { cleanText } from './context.ts'
 import type { Database } from './database.ts'
 import { ProviderError, type Failure, type InputFile, type RunOutput } from './providers/provider.ts'
 import { assistant, assistantUpload, organization, run, runFile, user } from './schema.ts'
-import { buildSkill, uploadName, type Skill } from './skill.ts'
+import { buildAssistantSkill, uploadName, type Skill } from './skill.ts'
 
 export const MAX_RUNNING = 5
 const MAX_DURATION = 30 * 60_000
@@ -27,7 +27,7 @@ type Job = {
   files: InputFile[]
 }
 
-export type StartStatus = 'not_found' | 'no_connector' | 'not_uploaded' | 'outdated' | 'too_many_runs' | Unusable
+export type StartStatus = 'not_found' | 'no_competence' | 'no_connector' | 'not_uploaded' | 'outdated' | 'too_many_runs' | Unusable
 
 /** Lance les travaux et suit ceux de ce serveur. Leur état est en base, leur exécution en mémoire. */
 export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
@@ -43,6 +43,7 @@ export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
   ): Promise<{ status: 'ok'; id: string } | { status: StartStatus }> {
     const found = await findAssistant(db, organizationId, assistantId)
     if (!found) return { status: 'not_found' }
+    if (found.competences.length === 0) return { status: 'no_competence' }
     const { connectorId } = found.row
     const connector = connectorId && (await findConnector(db, organizationId, connectorId))
     if (!connector) return { status: 'no_connector' }
@@ -50,12 +51,11 @@ export function createRunner(tools: ConnectorTools, log: FastifyBaseLogger) {
     if (usable.status !== 'ok') return usable
     const { component } = usable
     const uploads = await db.select().from(assistantUpload).where(eq(assistantUpload.assistantId, assistantId))
-    const { state } = uploadStateOf(found.row, found.context.instructions, uploads, component)
+    const { state } = uploadStateOf(found.source, connectorId, uploads, component)
     const upload = component.keepsAssistants ? uploads.find((row) => row.connectorId === connectorId) : undefined
     if (state === 'never') return { status: 'not_uploaded' }
     if (state === 'outdated') return { status: 'outdated' }
-    const source = skillSourceOf(found.row, found.context.instructions)
-    const skill = buildSkill(source, upload?.skillName ?? uploadName(source))
+    const skill = buildAssistantSkill(found.source, upload?.skillName ?? uploadName(found.source))
 
     const kept = files.map(({ name, content }) => ({ name: fileName(name), content }))
     const id = await db.transaction(async (tx) => {

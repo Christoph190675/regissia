@@ -8,7 +8,7 @@ import { startFakeAi } from './fake-ai.ts'
 
 const key = 'sk-fleurs-secret-1234'
 const hosts = ['api.exemple.test']
-const skill = { name: 'devis', content: '---\nname: devis\n---\n' }
+const skill = { name: 'devis', files: [{ path: 'SKILL.md', content: '---\nname: devis\n---\n' }] }
 let ai: Awaited<ReturnType<typeof startFakeAi>>
 
 beforeAll(async () => {

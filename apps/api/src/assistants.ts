@@ -1,57 +1,57 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { Catalog, Described } from './components.ts'
+import { isComplete, type Competence } from './competences.ts'
 import { choice, present } from './connectors.ts'
 import { cleanText } from './context.ts'
-import type { Database } from './database.ts'
-import { cleanMissionAnswers, composeMission, isComplete, type MissionAnswers } from './mission.ts'
-import { assistant, assistantUpload, connector, workspace } from './schema.ts'
-import { buildSkill, fingerprintOf, type SkillSource } from './skill.ts'
+import { constraintOf, type Database } from './database.ts'
+import { assistant, assistantCompetence, assistantUpload, competence, connector, workspace } from './schema.ts'
+import { buildAssistantSkill, fingerprintOf, type AssistantSource } from './skill.ts'
 import { readContext } from './workspaces.ts'
 
 export const MAX_ASSISTANTS = 100
+export const MAX_COMPETENCES = 20
 
 export type AssistantInput = {
   name: string
   description: string
   connectorId: string | null
-  answers: MissionAnswers
-  /** Texte corrigé à la main, ou rien pour garder le texte composé. */
-  mission: string | null
+  competenceIds: string[]
 }
-export type AssistantRefusal = 'not_found' | 'name_taken' | 'missing_answer' | 'too_many_assistants'
+export type AssistantRefusal = 'not_found' | 'name_taken' | 'unknown_competence' | 'too_many_assistants'
 
 type Row = typeof assistant.$inferSelect
 type Upload = typeof assistantUpload.$inferSelect
 
-const answersOf = (row: Row): MissionAnswers => ({
-  when: row.answerWhen,
-  task: row.answerTask,
-  result: row.answerResult,
-  sources: row.answerSources,
-  storage: row.answerStorage,
-  delivery: row.answerDelivery,
-})
-const missionOf = (row: Row) => row.mission ?? composeMission(answersOf(row))
-
-export const skillSourceOf = (row: Row, context: string): SkillSource => ({
+/** Assistant avec tout ce que son IA doit savoir. */
+export const sourceOf = (row: Row, context: string, competences: Competence[]): AssistantSource => ({
   id: row.id,
   name: row.name,
   description: row.description,
-  when: row.answerWhen,
   context,
-  mission: missionOf(row),
+  competences,
 })
+
+/** Compétences de ces assistants, dans l'ordre de leurs noms. */
+async function competencesOf(db: Database, assistantIds: string[]) {
+  const rows = await db
+    .select({ assistantId: assistantCompetence.assistantId, competence })
+    .from(assistantCompetence)
+    .innerJoin(competence, eq(competence.id, assistantCompetence.competenceId))
+    .where(inArray(assistantCompetence.assistantId, assistantIds))
+    .orderBy(asc(sql`lower(${competence.name})`))
+  return (id: string) => rows.filter(({ assistantId }) => assistantId === id).map((row) => row.competence)
+}
 
 /**
  * État de l'envoi vers le connecteur actuel. Envoyé seulement ailleurs, l'assistant est à renvoyer.
  * `component` : IA de ce connecteur. Certaines reçoivent l'assistant à chaque lancement.
  */
-export function uploadStateOf(row: Row, context: string, uploads: Upload[], component: Described | undefined) {
+export function uploadStateOf(source: AssistantSource, connectorId: string | null, uploads: Upload[], component: Described | undefined) {
   if (component?.keepsAssistants === false) return { state: 'not_needed' as const, uploadedAt: null }
-  const own = uploads.filter(({ assistantId }) => assistantId === row.id)
-  const current = own.find(({ connectorId }) => connectorId === row.connectorId)
+  const own = uploads.filter(({ assistantId }) => assistantId === source.id)
+  const current = own.find((upload) => upload.connectorId === connectorId)
   if (!current) return { state: own.length > 0 ? ('outdated' as const) : ('never' as const), uploadedAt: null }
-  const content = buildSkill(skillSourceOf(row, context), current.skillName)
+  const content = buildAssistantSkill(source, current.skillName)
   return {
     state: fingerprintOf(content) === current.fingerprint ? ('up_to_date' as const) : ('outdated' as const),
     uploadedAt: current.uploadedAt,
@@ -74,6 +74,7 @@ export async function listAssistants(db: Database, catalog: Catalog, organizatio
     .from(assistantUpload)
     .innerJoin(assistant, eq(assistant.id, assistantUpload.assistantId))
     .where(here)
+  const competences = await competencesOf(db, rows.map(({ row }) => row.id))
   const components = await catalog.list(organizationId)
   return rows.map(({ row, connectorName, provider, providerApp }) => {
     const component = components.find((one) => one.provider === provider)
@@ -85,8 +86,8 @@ export async function listAssistants(db: Database, catalog: Catalog, organizatio
       app: component?.app ?? providerApp,
       icon: component?.icon ?? null,
       upload: uploadStateOf(
-        row,
-        context.instructions,
+        sourceOf(row, context.instructions, competences(row.id)),
+        row.connectorId,
         uploads.map(({ upload }) => upload),
         component,
       ),
@@ -94,7 +95,7 @@ export async function listAssistants(db: Database, catalog: Catalog, organizatio
   })
 }
 
-/** Assistant enregistré, avec le contexte actuel de son espace. */
+/** Assistant enregistré, avec ses compétences et le contexte actuel de son espace. */
 export async function findAssistant(db: Database, organizationId: string, id: string) {
   const [found] = await db
     .select({ row: assistant, workspaceName: workspace.name })
@@ -102,14 +103,16 @@ export async function findAssistant(db: Database, organizationId: string, id: st
     .innerJoin(workspace, eq(workspace.id, assistant.workspaceId))
     .where(and(eq(assistant.organizationId, organizationId), eq(assistant.id, id)))
   const context = found && (await readContext(db, organizationId, found.row.workspaceId))
-  return context && { ...found, context }
+  if (!context) return undefined
+  const competences = (await competencesOf(db, [id]))(id)
+  return { ...found, context, competences, source: sourceOf(found.row, context.instructions, competences) }
 }
 
 /** Tout ce qu'affiche la page d'un assistant. */
 export async function readAssistant(db: Database, catalog: Catalog, organizationId: string, id: string) {
   const found = await findAssistant(db, organizationId, id)
   if (!found) return undefined
-  const { row, workspaceName, context } = found
+  const { row, workspaceName, context, competences, source } = found
   const uploads = await db.select().from(assistantUpload).where(eq(assistantUpload.assistantId, id))
   const [used] = row.connectorId
     ? await db
@@ -125,14 +128,16 @@ export async function readAssistant(db: Database, catalog: Catalog, organization
     description: row.description,
     workspace: { id: row.workspaceId, name: workspaceName },
     context: { text: context.instructions, complete: context.complete },
-    answers: answersOf(row),
-    mission: missionOf(row),
-    /** Texte composé avec ces réponses, si la mission a été corrigée à la main. */
-    correctedFrom: row.mission === null ? null : composeMission(answersOf(row)),
+    competences: competences.map((one) => ({
+      id: one.id,
+      name: one.name,
+      description: one.description,
+      complete: isComplete(one),
+    })),
     connector: used
       ? { ...present(used, components), company: component?.company ?? used.providerApp, notice: component?.notice ?? null }
       : null,
-    upload: uploadStateOf(row, context.instructions, uploads, component),
+    upload: uploadStateOf(source, row.connectorId, uploads, component),
   }
 }
 
@@ -142,8 +147,6 @@ export async function createAssistant(
   workspaceId: string,
   input: AssistantInput,
 ): Promise<{ status: 'ok'; id: string } | { status: AssistantRefusal }> {
-  const content = missionColumns(input)
-  if (!content) return { status: 'missing_answer' }
   return refusing(() =>
     db.transaction(async (tx) => {
       // Un seul ajout à la fois dans un espace, pour compter sans erreur.
@@ -164,37 +167,48 @@ export async function createAssistant(
           name: cleanText(input.name),
           description: cleanText(input.description),
           connectorId: input.connectorId,
-          ...content,
         })
         .returning({ id: assistant.id })
+      await linkCompetences(tx, organizationId, created!.id, input.competenceIds)
       return { status: 'ok', id: created!.id }
     }),
   )
 }
 
-/** Change ce qui est donné et rien d'autre. Les réponses et la mission vont ensemble. */
+/** Change ce qui est donné et rien d'autre. Les compétences données remplacent toutes les précédentes. */
 export async function updateAssistant(
   db: Database,
   organizationId: string,
   id: string,
-  change: Partial<AssistantInput>,
+  { name, description, connectorId, competenceIds }: Partial<AssistantInput>,
 ): Promise<{ status: 'ok' | AssistantRefusal }> {
-  const { name, description, connectorId, answers, mission = null } = change
-  const content = answers && missionColumns({ answers, mission })
-  if (answers && !content) return { status: 'missing_answer' }
-  return refusing(async () => {
-    const updated = await db
-      .update(assistant)
-      .set({
-        ...content,
-        ...(name !== undefined && { name: cleanText(name) }),
-        ...(description !== undefined && { description: cleanText(description) }),
-        ...(connectorId !== undefined && { connectorId }),
-      })
-      .where(and(eq(assistant.organizationId, organizationId), eq(assistant.id, id)))
-      .returning({ id: assistant.id })
-    return { status: updated.length > 0 ? 'ok' : 'not_found' }
-  })
+  return refusing(() =>
+    db.transaction(async (tx) => {
+      const updated = await tx
+        .update(assistant)
+        .set({
+          updatedAt: new Date(),
+          ...(name !== undefined && { name: cleanText(name) }),
+          ...(description !== undefined && { description: cleanText(description) }),
+          ...(connectorId !== undefined && { connectorId }),
+        })
+        .where(and(eq(assistant.organizationId, organizationId), eq(assistant.id, id)))
+        .returning({ id: assistant.id })
+      if (updated.length === 0) return { status: 'not_found' as const }
+      if (competenceIds) {
+        await tx.delete(assistantCompetence).where(eq(assistantCompetence.assistantId, id))
+        await linkCompetences(tx, organizationId, id, competenceIds)
+      }
+      return { status: 'ok' as const }
+    }),
+  )
+}
+
+async function linkCompetences(tx: Pick<Database, 'insert'>, organizationId: string, assistantId: string, ids: string[]) {
+  if (ids.length === 0) return
+  await tx
+    .insert(assistantCompetence)
+    .values(ids.map((competenceId) => ({ organizationId, assistantId, competenceId })))
 }
 
 export async function deleteAssistant(db: Database, organizationId: string, id: string) {
@@ -205,33 +219,15 @@ export async function deleteAssistant(db: Database, organizationId: string, id: 
   return { status: deleted.length > 0 ? ('ok' as const) : ('not_found' as const) }
 }
 
-function missionColumns(input: Pick<AssistantInput, 'answers' | 'mission'>) {
-  const answers = cleanMissionAnswers(input.answers)
-  if (!isComplete(answers)) return undefined
-  const written = input.mission === null ? null : cleanText(input.mission)
-  return {
-    answerWhen: answers.when,
-    answerTask: answers.task,
-    answerResult: answers.result,
-    answerSources: answers.sources,
-    answerStorage: answers.storage,
-    answerDelivery: answers.delivery,
-    mission: written === composeMission(answers) ? null : written,
-  }
-}
-
-/** Traduit les refus de la base. Un connecteur d'une autre organisation est « introuvable ». */
-async function refusing<T>(change: () => Promise<T>): Promise<T | { status: 'name_taken' | 'not_found' }> {
+/** Traduit les refus de la base. Un lien vers une autre organisation est « introuvable ». */
+async function refusing<T>(change: () => Promise<T>): Promise<T | { status: 'name_taken' | 'not_found' | 'unknown_competence' }> {
   try {
     return await change()
   } catch (error) {
     const constraint = constraintOf(error)
     if (constraint === 'assistant_name_unique') return { status: 'name_taken' }
     if (constraint === 'assistant_connector_fk') return { status: 'not_found' }
+    if (constraint === 'assistant_competence_competence_fk') return { status: 'unknown_competence' }
     throw error
   }
 }
-
-/** Règle de la base qui a refusé un enregistrement. */
-export const constraintOf = (error: unknown) =>
-  error instanceof Error ? (error.cause as { constraint?: string } | undefined)?.constraint : undefined

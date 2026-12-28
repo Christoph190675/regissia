@@ -1,13 +1,15 @@
 import { and, eq } from 'drizzle-orm'
-import { constraintOf, findAssistant, skillSourceOf } from './assistants.ts'
+import { findAssistant } from './assistants.ts'
 import { attempt, findConnector, findUsable, markToCheck, openConnector, type ConnectorTools, type Unusable } from './connectors.ts'
+import { constraintOf } from './database.ts'
 import { assistantUpload } from './schema.ts'
-import { buildSkill, fingerprintOf, uploadName } from './skill.ts'
+import { buildAssistantSkill, fingerprintOf, uploadName } from './skill.ts'
 
 export type UploadStatus =
   | 'ok'
   | 'not_found'
   | 'no_connector'
+  | 'no_competence'
   | 'upload_running'
   | 'invalid_key'
   /** L'IA reçoit l'assistant à chaque lancement. */
@@ -23,6 +25,7 @@ export function createUploader(tools: ConnectorTools) {
   async function send(organizationId: string, id: string): Promise<{ status: UploadStatus }> {
     const found = await findAssistant(db, organizationId, id)
     if (!found) return { status: 'not_found' }
+    if (found.competences.length === 0) return { status: 'no_competence' }
     const { connectorId } = found.row
     const connector = connectorId && (await findConnector(db, organizationId, connectorId))
     if (!connector) return { status: 'no_connector' }
@@ -35,8 +38,7 @@ export function createUploader(tools: ConnectorTools) {
       .select()
       .from(assistantUpload)
       .where(and(eq(assistantUpload.assistantId, id), eq(assistantUpload.connectorId, connector.id)))
-    const source = skillSourceOf(found.row, found.context.instructions)
-    const skill = buildSkill(source, previous?.skillName ?? uploadName(source))
+    const skill = buildAssistantSkill(found.source, previous?.skillName ?? uploadName(found.source))
     const result = await attempt(tools, async () => ({
       status: 'ok' as const,
       ...(await openConnector(tools, connector, usable.component).storage!.upload(skill, previous?.remoteId)),

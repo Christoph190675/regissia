@@ -32,3 +32,7 @@ export async function applyMigrations(databaseUrl: string): Promise<void> {
     await client.end()
   }
 }
+
+/** Règle de la base qui a refusé un enregistrement. */
+export const constraintOf = (error: unknown) =>
+  error instanceof Error ? (error.cause as { constraint?: string } | undefined)?.constraint : undefined

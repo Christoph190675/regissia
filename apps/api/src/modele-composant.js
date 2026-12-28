@@ -48,7 +48,8 @@ export default {
   /**
    * Un lancement, 30 minutes au maximum.
    * - model : identifiant choisi dans la liste ci-dessus.
-   * - skill : l'assistant. « name » est son nom, « content » ses consignes, au format SKILL.md.
+   * - skill : l'assistant. « name » est son nom, « content » ses consignes, au format SKILL.md,
+   *   avec toutes ses compétences à la suite.
    * - prompt : la demande de la personne.
    * - files : ses fichiers joints, [{ name, size, ref }]. Passez-les tels quels à http.
    */

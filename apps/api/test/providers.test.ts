@@ -4,14 +4,14 @@ import { buildApp } from '../src/app.ts'
 import { createDatabase } from '../src/database.ts'
 import { loadProviders, PROVIDERS } from '../src/providers/index.ts'
 import type { Failure } from '../src/providers/provider.ts'
-import { buildSkill } from '../src/skill.ts'
+import { buildAssistantSkill } from '../src/skill.ts'
 import { startFakeAi } from './fake-ai.ts'
 import { testConfig, testOptions } from './helpers.ts'
-import { clearDatabase, createTeam, devis } from './team.ts'
+import { chiffrage, clearDatabase, createTeam, devis, relance } from './team.ts'
 
 const extra = new URL('./providers/', import.meta.url)
 const provided = await loadProviders(PROVIDERS)
-const skill = buildSkill({ id: 'x'.repeat(8), name: 'Devis', description: 'Un devis', when: 'Au besoin', context: '', mission: 'Fais-le.' })
+const skill = buildAssistantSkill({ id: 'x'.repeat(8), name: 'Devis', description: 'Un devis', context: '', competences: [chiffrage, relance] })
 
 let ai: Awaited<ReturnType<typeof startFakeAi>>
 beforeAll(async () => {
@@ -76,7 +76,7 @@ describe('une IA fictive, ajoutée sans modifier l’application', () => {
   const options = testOptions()
   const db = createDatabase(options.pool)
   let app: FastifyInstance
-  const { headers, createAccount, call, status, addSpace } = createTeam(() => app, db)
+  const { headers, createAccount, call, status, addSpace, addCompetence } = createTeam(() => app, db)
   beforeEach(async () => {
     await clearDatabase(db)
     app = await buildApp({ ...options, config: { ...testConfig, trustedProxies: 1 }, extraProviders: extra })
@@ -92,7 +92,7 @@ describe('une IA fictive, ajoutée sans modifier l’application', () => {
     expect(await status(camille, 'POST', '/connectors', created)).toEqual([200, 'ok'])
     const [{ id: connectorId }] = (await call(camille, 'GET', '/connectors/choices')).body.connectors
     const space = await addSpace(camille)
-    const { id } = (await call(camille, 'POST', `/workspaces/${space}/assistants`, { ...devis, connectorId })).body
+    const { id } = (await call(camille, 'POST', `/workspaces/${space}/assistants`, { ...devis, connectorId, competenceIds: [await addCompetence(camille)] })).body
     const { assistant } = (await call(camille, 'GET', `/assistants/${id}`)).body
     expect(assistant.upload).toEqual({ state: 'not_needed', uploadedAt: null })
     expect(assistant.connector).toMatchObject({ app: 'Fictive', company: 'Société Fictive', notice: 'Fictive ne répond que par oui.' })

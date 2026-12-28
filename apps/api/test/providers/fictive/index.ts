@@ -13,7 +13,7 @@ export default {
     listModels: async () => [{ id: 'fictive-1', label: 'Fictive 1' }],
     run: async ({ skill, request }) => ({
       answer: `Oui à « ${request} » pour ${skill.name}`,
-      files: [{ name: 'consignes.md', content: Buffer.from(skill.content) }],
+      files: [{ name: 'consignes.md', content: Buffer.from(skill.files.map(({ content }) => content).join('\n')) }],
       filesSkipped: 0,
     }),
   }),

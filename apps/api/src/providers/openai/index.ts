@@ -62,7 +62,7 @@ function open({ key, testUrl, onCleanupError }: ProviderOptions): Provider {
     storage: {
       async upload(skill: Skill, existingId?: string) {
         try {
-          const files = [await toFile(Buffer.from(skill.content), `${skill.name}/SKILL.md`)]
+          const files = await filesOf(skill)
           if (existingId) {
             try {
               const { version } = await client.skills.versions.create(existingId, { files })
@@ -108,6 +108,10 @@ function open({ key, testUrl, onCleanupError }: ProviderOptions): Provider {
     },
   }
 }
+
+/** Fichiers du skill, dans un même dossier à son nom. */
+const filesOf = ({ name, files }: Skill) =>
+  Promise.all(files.map(({ path, content }) => toFile(Buffer.from(content), `${name}/${path}`)))
 
 /** `leftovers` reçoit ce qu'il faudra effacer ensuite chez le fournisseur. */
 async function execute(

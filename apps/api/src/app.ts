@@ -5,6 +5,7 @@ import type pg from 'pg'
 import { registerAccountRoutes } from './accounts.ts'
 import { createAuth } from './auth.ts'
 import { registerAssistantRoutes } from './assistant-routes.ts'
+import { registerCompetenceRoutes } from './competence-routes.ts'
 import { registerComponentRoutes } from './component-routes.ts'
 import { createCatalog } from './components.ts'
 import type { Config } from './config.ts'
@@ -133,6 +134,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     registerRoleRoutes(scope, { db, authorize })
     registerWorkspaceRoutes(scope, { db, authorize, afterDelete: runner.stopDeleted })
     registerAssistantRoutes(scope, { db, catalog, authorize, afterDelete: runner.stopDeleted })
+    registerCompetenceRoutes(scope, { db, authorize })
     registerComponentRoutes(scope, { db, catalog, authorize })
     registerConnectorRoutes(scope, { tools, authorize })
     registerRunRoutes(scope, { db, catalog, authorize, runner, upload: createUploader(tools) })

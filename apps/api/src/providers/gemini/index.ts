@@ -86,7 +86,11 @@ async function execute(
 ): Promise<RunOutput> {
   // Cette bibliothèque n'accepte pas partout un signal d'arrêt : il est vérifié entre deux appels.
   const environment = await client.environments.create({
-    sources: [{ type: 'inline', target: `/.agents/skills/${skill.name}/SKILL.md`, content: skill.content }],
+    sources: skill.files.map(({ path, content }) => ({
+      type: 'inline',
+      target: `/.agents/skills/${skill.name}/${path}`,
+      content,
+    })),
   })
   leftovers.environment = environment.id
   const names = new Set<string>()

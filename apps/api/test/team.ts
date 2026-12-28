@@ -78,21 +78,31 @@ export function createTeam(app: () => FastifyInstance, db: Database) {
     return (body.workspaces as { id: string; name: string }[]).find((row) => row.name === name)!.id
   }
 
-  return { headers, createAccount, restrict, call, status, addSpace }
+  const addCompetence = async (account: Account, texts: object = chiffrage) =>
+    (await call(account, 'POST', '/competences', texts)).body.id as string
+
+  return { headers, createAccount, restrict, call, status, addSpace, addCompetence }
 }
 
-export const answers = {
-  when: 'Quand un client demande un prix',
-  task: 'Préparer un devis',
-  result: 'Un devis clair et juste',
-  sources: 'Mes documents',
-  storage: 'Dans le dossier Devis',
-  delivery: 'Un document à envoyer',
+export const relance = {
+  name: 'Relance de facture',
+  description: 'Quand une facture n’est pas payée',
+  activity: 'Écrire un rappel poli',
+  audience: 'Le client en retard',
+  checks: 'Le montant et la date',
+  limits: 'Aucune menace',
+}
+export const chiffrage = {
+  name: 'Chiffrage',
+  description: 'Quand un client demande un prix',
+  activity: 'Préparer un devis',
+  audience: 'De futurs mariés',
+  checks: 'Le total est juste',
+  limits: 'Aucun prix inventé',
 }
 export const devis = {
   name: 'Devis de mariage',
   description: 'Prépare les devis',
   connectorId: null as string | null,
-  answers,
-  mission: null as string | null,
+  competenceIds: [] as string[],
 }

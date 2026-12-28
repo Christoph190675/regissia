@@ -8,6 +8,7 @@ import {
   type Provider,
   type ProviderOptions,
 } from '../providers/provider.ts'
+import { asOneText } from '../skill.ts'
 import { componentError, isRecord, runInSandbox, type Action, type SandboxOptions, type StoredFile } from './sandbox.ts'
 
 const SHORT = 60_000
@@ -98,12 +99,12 @@ export function openInstalled(
 
     async run({ model, skill, request, files, signal }) {
       const stored = new Map<string, StoredFile>(files.map((file, index) => [`joint-${index + 1}`, file]))
-      const { remote, name, content } = skill
+      const { remote, name } = skill
       const answer = await act({
         name: 'run',
         input: {
           model,
-          skill: { name, content, ...remote },
+          skill: { name, content: asOneText(skill), ...remote },
           prompt: promptFor(name, request),
           files: [...stored].map(([ref, file]) => ({ name: file.name, size: file.content.length, ref })),
         },
@@ -137,7 +138,7 @@ export function openInstalled(
     ...provider,
     storage: {
       async upload(skill, remoteId) {
-        const sent = await act({ name: 'upload', input: { skill, ...(remoteId && { remoteId }) }, timeout: SHORT })
+        const sent = await act({ name: 'upload', input: { skill: { name: skill.name, content: asOneText(skill) }, ...(remoteId && { remoteId }) }, timeout: SHORT })
         if (!isRecord(sent) || !isLine(sent.remoteId, 500) || !isLine(sent.remoteVersion, 500)) {
           throw componentError('invalid_answer')
         }
