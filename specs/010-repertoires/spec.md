@@ -36,6 +36,7 @@ lancement.
 - Q: Que deviennent les sous-dossiers déjà présents quand on associe un dossier ? → A: Regissia les liste, et la personne choisit ceux qui deviennent des sous-espaces.
 - Q: À quoi sert le dossier ? → A: Usage proposé dans la spécification et validé par Christoph : y prendre les fichiers à confier aux assistants et y ranger leurs résultats.
 - Q: Quels services cloud ? → A: Google Drive et OneDrive, après le dossier local, proposé dans la spécification et validé par Christoph.
+- Q: Google Drive impose un audit annuel pour voir tout un dossier. Que faire ? → A: Google Drive en accès limité. Regissia n'y voit pas les fichiers déjà présents, sauf ceux que la personne lui désigne.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -145,6 +146,9 @@ confier un de ses fichiers à un assistant et y ranger le résultat.
 5. **Given** l'accord retiré chez Google ou Microsoft, **When** l'espace s'ouvre, **Then** il indique que le dossier est à relier de nouveau et les assistants restent utilisables.
 6. **Given** une personne sans le droit de modifier l'espace, **When** elle l'ouvre, **Then** elle ne peut ni changer ni dissocier le dossier cloud.
 7. **Given** un dossier cloud dissocié, **When** plus aucun espace n'utilise ce compte, **Then** l'accès conservé par Regissia est effacé.
+8. **Given** un dossier Google Drive, **When** l'espace ou le choix des fichiers l'affiche, **Then** l'écran précise que seuls les éléments ajoutés à Regissia ou rangés par lui sont visibles, sans jamais présenter le dossier comme vide.
+9. **Given** un dossier Google Drive, **When** la personne qui a relié le compte choisit « Ajouter depuis Google Drive », **Then** elle désigne des fichiers ou des sous-dossiers de ce dossier dans la fenêtre de Google, et ils deviennent visibles pour les membres qui utilisent l'espace.
+10. **Given** un élément désigné hors du dossier associé, **When** elle valide, **Then** il est refusé avec une explication.
 
 ---
 
@@ -194,26 +198,28 @@ puis lancer un assistant avec un fichier joint et télécharger le résultat.
 - **FR-004**: Une personne qui peut modifier un espace de premier niveau DOIT pouvoir lui associer un dossier Google Drive ou OneDrive, commun à l'organisation. Un espace a soit un dossier cloud, soit des dossiers locaux.
 - **FR-005**: Le dossier est proposé pour chaque espace, mais son absence NE DOIT rien bloquer.
 
+- **FR-006**: Avec Google Drive, Regissia NE DOIT demander que l'accès limité aux éléments qu'il crée ou que la personne lui désigne. La reprise des sous-dossiers et le choix des fichiers portent sur ces seuls éléments. OneDrive n'a pas cette limite.
+
 **Arborescence**
 
-- **FR-006**: Le dossier d'un sous-espace DOIT être un sous-dossier direct de celui de son parent. Il NE DOIT PAS être choisi ailleurs.
-- **FR-007**: À l'association et sur demande ensuite, Regissia DOIT proposer les sous-dossiers existants, à tous les niveaux permis, et ne créer que les sous-espaces cochés. Cocher un sous-dossier coche ses parents.
-- **FR-008**: Créer un sous-espace dans un espace relié DOIT créer son sous-dossier s'il n'existe pas. Si le dossier n'est pas accessible à ce moment-là, le sous-espace est créé et l'écran proposera le sous-dossier plus tard.
-- **FR-009**: Renommer, déplacer ou supprimer un espace NE DOIT ni renommer, ni déplacer, ni supprimer un dossier. Aucun espace n'est renommé, déplacé ou supprimé à cause d'un changement dans les dossiers.
+- **FR-007**: Le dossier d'un sous-espace DOIT être un sous-dossier direct de celui de son parent. Il NE DOIT PAS être choisi ailleurs.
+- **FR-008**: À l'association et sur demande ensuite, Regissia DOIT proposer les sous-dossiers existants, à tous les niveaux permis, et ne créer que les sous-espaces cochés. Cocher un sous-dossier coche ses parents.
+- **FR-009**: Créer un sous-espace dans un espace relié DOIT créer son sous-dossier s'il n'existe pas. Si le dossier n'est pas accessible à ce moment-là, le sous-espace est créé et l'écran proposera le sous-dossier plus tard.
+- **FR-010**: Renommer, déplacer ou supprimer un espace NE DOIT ni renommer, ni déplacer, ni supprimer un dossier. Aucun espace n'est renommé, déplacé ou supprimé à cause d'un changement dans les dossiers.
 
 **Fichiers**
 
-- **FR-010**: La personne DOIT pouvoir parcourir le dossier et choisir des fichiers à joindre à une demande. Les limites actuelles s'appliquent au total des fichiers joints : 5 fichiers, 10 Mo chacun.
-- **FR-011**: La personne DOIT pouvoir ranger la réponse et les fichiers d'un travail terminé dans le dossier, dans un sous-dossier au nom de l'assistant.
-- **FR-012**: Regissia NE DOIT JAMAIS supprimer, déplacer ni remplacer un fichier du dossier.
+- **FR-011**: La personne DOIT pouvoir parcourir le dossier et choisir des fichiers à joindre à une demande. Les limites actuelles s'appliquent au total des fichiers joints : 5 fichiers, 10 Mo chacun.
+- **FR-012**: La personne DOIT pouvoir ranger la réponse et les fichiers d'un travail terminé dans le dossier, dans un sous-dossier au nom de l'assistant.
+- **FR-013**: Regissia NE DOIT JAMAIS supprimer, déplacer ni remplacer un fichier du dossier.
 
 **Confidentialité et droits**
 
-- **FR-013**: Aucun fichier NE DOIT être transmis à Regissia ou à l'IA sans avoir été choisi pour un lancement. L'écran le dit avant l'association.
-- **FR-014**: Pour un dossier local, Regissia NE DOIT conserver sur ses serveurs ni le nom du dossier, ni son emplacement, ni la liste de ses fichiers. Seuls les noms des sous-dossiers cochés y arrivent, comme noms de sous-espaces. Les fichiers joints à un lancement sont conservés avec son résultat, comme aujourd'hui.
-- **FR-015**: Choisir des fichiers pour un lancement demande le droit d'exporter des assistants, comme le lancement. Ranger un résultat demande le droit de consulter l'assistant, comme son téléchargement. Créer des sous-espaces à partir de sous-dossiers demande le droit de créer des espaces.
-- **FR-016**: Les autres membres de l'organisation, ADMIN et SUPER_ADMIN compris, NE DOIVENT voir ni le dossier local associé par une personne, ni son contenu.
-- **FR-017**: Regissia NE DOIT JAMAIS demander le mot de passe d'un compte cloud. L'accès accordé DOIT être chiffré, jamais affiché ni écrit dans un journal, et limité à l'organisation et au dossier choisi : aucun écran NE DOIT permettre d'en sortir.
+- **FR-014**: Aucun fichier NE DOIT être transmis à Regissia ou à l'IA sans avoir été choisi pour un lancement. L'écran le dit avant l'association.
+- **FR-015**: Pour un dossier local, Regissia NE DOIT conserver sur ses serveurs ni le nom du dossier, ni son emplacement, ni la liste de ses fichiers. Seuls les noms des sous-dossiers cochés y arrivent, comme noms de sous-espaces. Les fichiers joints à un lancement sont conservés avec son résultat, comme aujourd'hui.
+- **FR-016**: Choisir des fichiers pour un lancement demande le droit d'exporter des assistants, comme le lancement. Ranger un résultat demande le droit de consulter l'assistant, comme son téléchargement. Créer des sous-espaces à partir de sous-dossiers demande le droit de créer des espaces.
+- **FR-017**: Les autres membres de l'organisation, ADMIN et SUPER_ADMIN compris, NE DOIVENT voir ni le dossier local associé par une personne, ni son contenu.
+- **FR-018**: Regissia NE DOIT JAMAIS demander le mot de passe d'un compte cloud. L'accès accordé DOIT être chiffré, jamais affiché ni écrit dans un journal, et limité à l'organisation et au dossier choisi : aucun écran NE DOIT permettre d'en sortir.
 
 ### Key Entities
 
@@ -239,6 +245,6 @@ puis lancer un assistant avec un fichier joint et télécharger le résultat.
 - Le rangement se fait à la demande, pour les deux sortes de dossiers : un travail peut finir alors que la page est fermée, et Regissia n'a alors aucun accès à un dossier local.
 - Un accès permanent à un dossier local, page fermée ou dans tous les navigateurs, demanderait un logiciel à installer sur chaque ordinateur. Il n'est pas prévu.
 - Le contenu du dossier n'est ni copié ni synchronisé avec Regissia.
-- Google Drive, vérifié le 2026-12-28 (https://developers.google.com/workspace/drive/api/guides/api-specific-auth) : l'accès simple ne porte que sur les fichiers que la personne choisit ou que Regissia crée. Lire tout un dossier existant demande un accès dit restreint, soumis à une vérification par Google et, si les données passent par un serveur, à un audit de sécurité. Le plan a établi que l'accès simple ne suffit pas : voir research.md.
+- Google Drive, vérifié le 2026-12-28 (https://developers.google.com/workspace/drive/api/guides/api-specific-auth) : l'accès simple ne porte que sur les fichiers que la personne choisit ou que Regissia crée. Lire tout un dossier existant demande un accès dit restreint, soumis à une vérification par Google et, si les données passent par un serveur, à un audit de sécurité. Christoph a choisi l'accès simple le 2026-12-28 : voir research.md.
 - OneDrive : l'accès demandé porte sur tous les fichiers de la personne, et c'est Regissia qui se limite au dossier choisi. Voir research.md.
 - Relier Google Drive et OneDrive demande d'inscrire Regissia chez Google et Microsoft. Christoph devra le faire avec ses comptes, et ajouter les réglages obtenus dans `.env`.

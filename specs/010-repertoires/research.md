@@ -37,12 +37,16 @@ Les tests Playwright remplacent la fenêtre de choix par ce dossier privé. Le r
 ## Google Drive
 
 - **Constat** : avec l'accès simple (`drive.file`), choisir un dossier donne accès au dossier, pas aux fichiers qu'il contient. La liste revient vide, sans erreur.
-- **Conséquence** : il faut l'accès complet (`drive`), dit restreint : vérification par Google, estimée à 6 semaines environ, et audit de sécurité par un organisme agréé, à renouveler tous les 12 mois, car les fichiers passent par le serveur. Le prix se négocie avec l'organisme. Google réserve cet accès à certains types d'applications, dont la productivité.
-- **En attendant** : mode test, avec des comptes déclarés, un avertissement à l'écran et un accès de durée limitée.
-- **Decision proposée**: remettre Google Drive à plus tard.
+- **Pour tout voir** : il faudrait l'accès complet (`drive`), dit restreint : vérification par Google, estimée à 6 semaines environ, et audit de sécurité par un organisme agréé, à renouveler tous les 12 mois, car les fichiers passent par le serveur. Le prix se négocie avec l'organisme. Google réserve cet accès à certains types d'applications, dont la productivité.
+- **Decision** (Christoph, 2026-12-28) : accès simple, `drive.file`. Regissia voit ce qu'il a créé et ce que la personne désigne.
+- **Désigner** : la fenêtre de choix de Google (Google Picker), pour le dossier d'abord, puis pour y ajouter des fichiers ou des sous-dossiers. Regissia ne peut pas lister lui-même les dossiers du compte.
+- **Mise en œuvre** : script chargé chez Google après un clic. La fenêtre reçoit un accès de courte durée, donné seulement à la personne qui a relié le compte. L'accès durable reste sur le serveur.
+- **À vérifier avec un vrai compte** : créer un élément dans un dossier désigné, lire le dossier parent d'un fichier désigné, et ce que voit Regissia d'un sous-dossier désigné.
 - **Alternatives considered**:
-  - Accès simple, avec un dossier créé par Regissia : ni audit ni avertissement, mais les fichiers déposés par la personne dans Google Drive resteraient invisibles, sauf à les choisir un par un.
-  - Google Drive pour ordinateur ou le dossier OneDrive de Windows : le dossier apparaît sur le PC et peut être associé comme un dossier local. Fonctionne sans développement, mais chacun doit l'installer.
+  - Accès complet : audit annuel, écarté par Christoph.
+  - Le parcours de choix par redirection, sans script : Google le réserve aux applications de bureau et mobiles.
+  - Google Drive pour ordinateur : le dossier apparaît sur le PC et peut être associé comme un dossier local. Reste possible sans développement.
+- Sources du choix : https://developers.google.com/workspace/drive/picker/guides/web-picker, https://developers.google.com/workspace/drive/picker/guides/overview-desktop
 - Sources : https://developers.google.com/workspace/drive/api/guides/api-specific-auth, https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification, https://support.google.com/cloud/answer/13463817, et pour le dossier vide https://www.eghuro.cz/posts/google-drive-file-picker-folder-empty-list/
 
 ## OneDrive
@@ -58,7 +62,7 @@ Les tests Playwright remplacent la fenêtre de choix par ce dossier privé. Le r
 - **Decision**: connexion OAuth par redirection, avec `state` et PKCE, gardés 10 minutes dans un cookie chiffré, `HttpOnly` et `SameSite=Lax`, lié au compte et à l'espace. Appels écrits avec `fetch`.
 - **Rationale**: une dizaine d'appels par service ne justifie pas une bibliothèque. Le mot de passe n'est saisi que chez Google ou Microsoft.
 - **Accès gardé** : chiffré avec `secret-box`, avec une clé dérivée de `CONNECTOR_SECRET` propre à cet usage. Aucun nouveau secret à créer.
-- **Choix du dossier** : un écran de Regissia liste les dossiers, pour un parcours identique d'un service à l'autre et sans script extérieur.
+- **Choix du dossier** : un écran de Regissia liste les dossiers de OneDrive. Pour Google Drive, c'est la fenêtre de Google.
 
 ## Rester dans le dossier choisi
 

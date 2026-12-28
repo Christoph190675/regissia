@@ -69,6 +69,7 @@ apps/web/src/
 │   └── useFolder.ts           # dossier d'un espace, déduit de celui de son parent
 ├── components/FolderPanel.tsx       # associer, état, changer, dissocier
 ├── components/SubfolderImport.tsx   # cocher les sous-dossiers à reprendre
+├── components/GooglePicker.tsx      # fenêtre de Google, chargée à la demande
 ├── components/FilePicker.tsx        # parcourir et cocher des fichiers
 └── components/RunPanel.tsx, pages/WorkspacesPage.tsx, pages/AssistantPage.tsx   # modifiés
 
@@ -77,7 +78,7 @@ apps/api/
 ├── src/workspaces.ts, workspace-routes.ts   # création de plusieurs sous-espaces en une fois
 ├── src/cloud/service.ts          # contrat commun aux services cloud
 ├── src/cloud/onedrive.ts
-├── src/cloud/google-drive.ts     # selon la décision de Christoph
+├── src/cloud/google-drive.ts     # accès limité aux éléments créés ou désignés
 ├── src/cloud-accounts.ts         # connexion, renouvellement et retrait de l'accès
 ├── src/cloud-folders.ts, cloud-routes.ts
 ├── src/secret-box.ts, config.ts, run-routes.ts, schema.ts   # modifiés
@@ -96,18 +97,17 @@ fois le choix des fichiers, le rangement et la reprise des sous-dossiers.
 3. Choix des fichiers au lancement (US3), puis rangement des résultats (US4).
 4. **Essai par Christoph sur son PC.** Le dossier local est complet.
 5. Connexion à un compte cloud et OneDrive (US5).
-6. Google Drive (US5), selon la décision ci-dessous.
+6. Google Drive en accès limité (US5).
 
-## Décision attendue de Christoph
+## Décision de Christoph
 
-**Google Drive.** Pour voir les fichiers déjà présents dans un dossier, Google exige un accès à tout le
-Drive. Il impose alors une vérification de l'application et un audit de sécurité à renouveler chaque
-année avant l'ouverture au public. Sans cela, l'application reste en mode test, avec des comptes
-déclarés à l'avance. OneDrive n'a pas cet audit. Proposé : livrer le local et OneDrive, et remettre
-Google Drive à plus tard. La spécification sera alors corrigée avant le code.
+**Google Drive en accès limité** (2026-12-28). Pas d'audit de sécurité. En contrepartie, Regissia ne voit
+que ce qu'il a créé et ce que la personne lui désigne dans la fenêtre de Google.
 
 ## Risques
 
+- **Google Drive partiel** : une personne peut croire que ses fichiers ont disparu. L'écran le dit à chaque endroit où le dossier s'affiche.
+- **Script de Google** : la fenêtre de choix est un script chargé chez Google. Il n'est chargé qu'après un clic, et la politique de sécurité des pages n'autorise que ses adresses.
 - **Accès large chez Microsoft** : l'accord donné par la personne porte sur tous ses fichiers. Regissia doit donc vérifier à chaque appel que l'élément demandé est dans le dossier associé. C'est la partie la plus testée.
 - **Comptes professionnels Microsoft** : une organisation peut refuser une application dont l'éditeur n'est pas vérifié. La vérification est gratuite, mais demande un compte partenaire Microsoft et un nom de domaine.
 - **Fenêtre de choix du navigateur** : les tests automatiques ne peuvent pas la piloter. Christoph vérifie ce point, en suivant [quickstart.md](./quickstart.md).
