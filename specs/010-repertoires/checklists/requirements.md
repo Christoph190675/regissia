@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Trois points attendent Christoph : les sous-dossiers existants, l'usage du dossier et les services cloud. La spécification est complète avec les réponses proposées.
+- Deux points attendent Christoph : l'usage du dossier et les services cloud. La spécification est complète avec les réponses proposées.
 - Les navigateurs sont cités parce qu'ils déterminent ce que la personne peut faire, pas comme choix technique.

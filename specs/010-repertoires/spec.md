@@ -33,7 +33,7 @@ lancement.
 
 - Q: Quels types de répertoires en dehors du local ? → A: Un répertoire sur le cloud est aussi possible.
 - Précision de Christoph : la hiérarchie des workspaces suit la hiérarchie des répertoires.
-- Q: Que deviennent les sous-dossiers déjà présents quand on associe un dossier ? → [NEEDS CLARIFICATION: Proposé ici : Regissia les liste, et la personne coche ceux qui deviennent des sous-espaces.]
+- Q: Que deviennent les sous-dossiers déjà présents quand on associe un dossier ? → A: Regissia les liste, et la personne choisit ceux qui deviennent des sous-espaces.
 - Q: À quoi sert le dossier ? → [NEEDS CLARIFICATION: Proposé ici : y prendre les fichiers à confier aux assistants et y ranger leurs résultats.]
 - Q: Quels services cloud ? → [NEEDS CLARIFICATION: Christoph a répondu oui à une question qui citait Google Drive et OneDrive, sans en choisir un. Proposé ici : les deux.]
 
