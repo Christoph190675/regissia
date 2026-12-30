@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Trois choix sont écrits avec la réponse proposée et attendent celle de Christoph : le compte utilisé, l'accord avant une modification, les premiers outils.
+- Deux choix sont écrits avec la réponse proposée et attendent celle de Christoph : le compte utilisé et l'accord avant une modification.
 - Catalogue vérifié, liste automatique des actions et compatibilité avec l'IA : réponses acceptées par Christoph le 2026-12-30.
 - MCP est cité parce que c'est la décision de Christoph, pas comme choix technique ajouté.
