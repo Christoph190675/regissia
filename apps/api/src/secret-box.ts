@@ -5,10 +5,11 @@ const TAG = 16
 
 /**
  * Chiffre les clés d'API en AES-256-GCM. `owner`, l'identifiant du connecteur, est lié au
- * résultat : une clé chiffrée recopiée sur un autre connecteur ne s'ouvre pas.
+ * résultat : une clé chiffrée recopiée sur un autre connecteur ne s'ouvre pas. Les accès aux
+ * outils ont leur propre `use` : ils ne s'ouvrent pas à la place d'une clé, ni l'inverse.
  */
-export function createSecretBox(secret: string) {
-  const key = Buffer.from(hkdfSync('sha256', secret, '', 'regissia-connector-key', 32))
+export function createSecretBox(secret: string, use: 'connector' | 'tool' = 'connector') {
+  const key = Buffer.from(hkdfSync('sha256', secret, '', `regissia-${use}-key`, 32))
   return {
     seal(text: string, owner: string): Buffer {
       const iv = randomBytes(IV)

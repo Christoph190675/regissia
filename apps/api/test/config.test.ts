@@ -53,3 +53,13 @@ test('refuse la fausse IA des tests en production', () => {
 test('refuse un port invalide', () => {
   expect(() => readConfig({ ...complete, PORT: 'abc' })).toThrow('PORT')
 })
+
+test('démarre sans inscription chez Google, mais pas avec une inscription incomplète', () => {
+  expect(readConfig(complete).google).toBeUndefined()
+  expect(readConfig({ ...complete, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' }).google).toBeUndefined()
+  expect(() => readConfig({ ...complete, GOOGLE_CLIENT_ID: 'client' })).toThrow('GOOGLE_CLIENT_SECRET')
+  expect(readConfig({ ...complete, GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'cle' }).google).toEqual({
+    clientId: 'client',
+    clientSecret: 'cle',
+  })
+})

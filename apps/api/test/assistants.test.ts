@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeEach, expect, test } from 'vitest'
 import { buildApp } from '../src/app.ts'
-import { MAX_ASSISTANTS, MAX_COMPETENCES } from '../src/assistants.ts'
+import { MAX_ASSISTANTS, MAX_COMPETENCES, MAX_TOOLS } from '../src/assistants.ts'
 import { createDatabase } from '../src/database.ts'
 import * as schema from '../src/schema.ts'
 import { composeCompetence } from '../src/skill.ts'
@@ -19,11 +19,18 @@ let space: string
 
 const add = async (change: object = {}, account = camille) =>
   (await call(account, 'POST', `/workspaces/${space}/assistants`, { ...devis, ...change })).body.id as string
-const read = async (id: string) => (await call(camille, 'GET', `/assistants/${id}`)).body.assistant
+const read = async (id: string, account = camille) => (await call(account, 'GET', `/assistants/${id}`)).body.assistant
+const write = (id: string, change: object, account = camille) => status(account, 'PATCH', `/assistants/${id}`, change)
+const activate = (tool: string) => status(camille, 'PUT', `/tools/${tool}`)
 
 beforeEach(async () => {
   await clearDatabase(db)
-  app = await buildApp({ ...options, config: { ...testConfig, trustedProxies: 1 } })
+  app = await buildApp({
+    ...options,
+    config: { ...testConfig, trustedProxies: 1 },
+    extraTools: new URL('./tools/', import.meta.url),
+    extraProviders: new URL('./providers/', import.meta.url),
+  })
   camille = await createAccount('camille')
   space = await addSpace(camille)
 })
@@ -43,6 +50,7 @@ test('crée un assistant et le relit avec ses compétences et le contexte de son
     workspace: { id: space, name: 'Clients' },
     context: { text: expect.stringContaining('Une fleuriste'), complete: true },
     competences: [card(chiffrage, first), card(relance, second)],
+    tools: [],
     connector: null,
     upload: { state: 'never', uploadedAt: null },
   })
@@ -190,4 +198,112 @@ test('télécharge un seul ZIP, avec le contexte et toutes ses compétences', as
     ['devis-d-ete-elegance-coeur/competences/chiffrage.md', composeCompetence(chiffrage)],
     ['devis-d-ete-elegance-coeur/competences/relance-de-facture.md', composeCompetence(relance)],
   ])
+})
+
+test('donne des outils actifs, les règle, et garde ceux que l’ADMIN désactive', async () => {
+  const id = await add()
+  const notion = { tool: 'notion', mode: 'read' }
+  expect(await write(id, { tools: [notion] })).toEqual([422, 'unknown_tool'])
+  await activate('notion')
+  await activate('gmail')
+  expect(await write(id, { tools: [{ tool: 'gmail', mode: 'approve' }, notion] })).toEqual([200, 'ok'])
+  expect((await read(id)).tools).toEqual([
+    expect.objectContaining({ tool: 'gmail', name: 'Gmail', mode: 'approve', available: true, compatible: true, account: null }),
+    {
+      tool: 'notion',
+      name: 'Notion',
+      icon: expect.stringMatching(/^<svg /),
+      company: 'Notion',
+      mode: 'read',
+      available: true,
+      compatible: true,
+      reason: null,
+      onlyWith: null,
+      account: null,
+    },
+  ])
+
+  await status(camille, 'DELETE', '/tools/notion')
+  expect((await read(id)).tools[1]).toMatchObject({ tool: 'notion', available: false })
+  // Il peut être gardé, réglé ou retiré, mais plus ajouté.
+  expect(await write(id, { name: 'Autre nom' })).toEqual([200, 'ok'])
+  expect(await write(id, { tools: [{ ...notion, mode: 'approve' }] })).toEqual([200, 'ok'])
+  expect(await write(id, { tools: [] })).toEqual([200, 'ok'])
+  expect(await write(id, { tools: [notion] })).toEqual([422, 'unknown_tool'])
+  expect((await read(id)).tools).toEqual([])
+})
+
+test('refuse des outils en trop, en double, inconnus ou mal réglés, sans rien enregistrer', async () => {
+  const ids = ['notion', 'gmail', 'google-drive', 'google-sheets', 'google-agenda', 'reserve']
+  for (const tool of ids) await activate(tool)
+  const id = await add({ tools: [{ tool: 'gmail', mode: 'read' }] })
+  const all = ids.map((tool) => ({ tool, mode: 'read' }))
+  expect(await write(id, { tools: all })).toEqual([400, 'invalid_request'])
+  expect(await write(id, { tools: [all[0], { ...all[0], mode: 'approve' }] })).toEqual([400, 'invalid_request'])
+  expect(await write(id, { tools: [{ tool: 'notion', mode: 'tout' }] })).toEqual([400, 'invalid_request'])
+  expect(await write(id, { name: 'Perdu', tools: [{ tool: 'inconnu', mode: 'read' }] })).toEqual([422, 'unknown_tool'])
+  expect(await read(id)).toMatchObject({ name: devis.name, tools: [{ tool: 'gmail' }] })
+  expect(await write(id, { tools: all.slice(0, MAX_TOOLS) })).toEqual([200, 'ok'])
+  const before = await db.$count(schema.assistant)
+  await call(camille, 'POST', `/workspaces/${space}/assistants`, { ...devis, name: 'Raté', tools: [{ tool: 'inconnu', mode: 'read' }] })
+  expect(await db.$count(schema.assistant)).toBe(before)
+})
+
+test('choisir des outils demande le droit de modifier, et une autre organisation n’a pas les mêmes', async () => {
+  await activate('notion')
+  const id = await add({ tools: [{ tool: 'notion', mode: 'read' }] })
+  const louis = await createAccount('louis')
+  await restrict(louis, ['READ', 'EXPORT'], camille)
+  expect(await write(id, { tools: [] }, louis)).toEqual([403, 'forbidden'])
+  expect((await read(id, louis)).tools).toMatchObject([{ tool: 'notion', mode: 'read' }])
+  const autre = await createAccount('autre')
+  expect(await write(id, { tools: [] }, autre)).toEqual([404, 'not_found'])
+  const other = await addSpace(autre)
+  const payload = { ...devis, tools: [{ tool: 'notion', mode: 'read' }] }
+  expect(await status(autre, 'POST', `/workspaces/${other}/assistants`, payload)).toEqual([422, 'unknown_tool'])
+})
+
+test('dit pourquoi un outil ne marche pas avec l’IA choisie, et combien d’assistants le changement touche', async () => {
+  for (const tool of ['notion', 'reserve']) await activate(tool)
+  const id = await add({ tools: [{ tool: 'notion', mode: 'read' }, { tool: 'reserve', mode: 'read' }] })
+  const reasons = async () => (await read(id)).tools.map(({ reason }: { reason: string | null }) => reason)
+  // Sans connecteur, rien à vérifier.
+  expect(await reasons()).toEqual([null, null])
+
+  await call(camille, 'POST', '/connectors', { name: 'Fictive', provider: 'fictive', key: 'cle', model: 'fictive-1' })
+  const list = async () => (await call(camille, 'GET', '/connectors')).body.connectors
+  const [{ id: connectorId }] = await list()
+  await write(id, { connectorId })
+  await add({ name: 'Sans outil', connectorId })
+  expect(await reasons()).toEqual([null, 'reserved'])
+  expect((await read(id)).tools[1]).toMatchObject({ compatible: false, onlyWith: [{ provider: 'anthropic', app: 'Claude' }] })
+  expect(await list()).toMatchObject([{ usesTools: true, assistants: 2, assistantsWithTools: 1 }])
+
+  const { models } = (await call(camille, 'POST', '/connectors/models', { connectorId })).body
+  expect(models.map(({ usesTools }: { usesTools: boolean }) => usesTools)).toEqual([true, false])
+  await call(camille, 'PATCH', `/connectors/${connectorId}`, { model: 'fictive-sans-outils' })
+  expect(await reasons()).toEqual(['no_tools', 'no_tools'])
+  expect(await list()).toMatchObject([{ usesTools: false }])
+  // Rien n'est retiré.
+  expect((await read(id)).tools).toHaveLength(2)
+})
+
+test('l’export cite les outils sans aucun compte, et un changement de réglage est à renvoyer', async () => {
+  await activate('notion')
+  const id = await add({ competenceIds: [await addCompetence(camille)], tools: [{ tool: 'notion', mode: 'approve' }] })
+  await db.insert(schema.toolAccount).values({
+    id,
+    organizationId: camille.organizationId,
+    userId: camille.id,
+    tool: 'notion',
+    label: 'compte-personnel',
+    encryptedTokens: Buffer.from('acces'),
+    status: 'linked',
+    linkedAt: new Date(),
+  })
+  const response = await app.inject({ url: `/api/assistants/${id}/skill`, headers: headers(camille.cookie) })
+  const text = Object.values(unzipSync(new Uint8Array(response.rawPayload))).map((file) => strFromU8(file)).join('\n')
+  expect(text).toContain('- Notion : consulter, et modifier seulement avec l’accord')
+  expect(text).not.toMatch(/compte-personnel|acces/)
+  expect((await read(id)).tools).toMatchObject([{ account: 'linked' }])
 })

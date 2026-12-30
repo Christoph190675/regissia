@@ -5,10 +5,12 @@ export type Config = {
   /** Adresse publique de l'application, sans barre finale. */
   appUrl: string
   authSecret: string
-  /** Chiffre les clés d'API des connecteurs. Le changer les rend illisibles. */
+  /** Chiffre les clés d'API des connecteurs et les accès aux outils. Le changer les rend illisibles. */
   connectorSecret: string
-  /** Fausse IA locale, pour les tests seulement. */
+  /** Fausses IA et applications locales, pour les tests seulement. */
   aiTestUrl?: string
+  /** Inscription de Regissia chez Google. Absente, les outils Google ne peuvent pas être activés. */
+  google?: { clientId: string; clientSecret: string }
   smtpUrl: string
   mailFrom: string
   /** Nombre de serveurs intermédiaires de confiance devant l'application. */
@@ -58,6 +60,11 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error('AI_TEST_URL est réservé aux tests : retirez-le en production.')
   }
 
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = env
+  if (Boolean(clientId) !== Boolean(clientSecret)) {
+    throw new Error('GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET vont ensemble : complétez les deux, ou aucun.')
+  }
+
   return {
     production,
     port: readInteger('PORT', 1, 65535),
@@ -66,6 +73,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     authSecret,
     connectorSecret,
     ...(aiTestUrl ? { aiTestUrl } : {}),
+    ...(clientId && clientSecret ? { google: { clientId, clientSecret } } : {}),
     smtpUrl: read('SMTP_URL'),
     mailFrom: read('MAIL_FROM'),
     trustedProxies: readInteger('TRUSTED_PROXIES', 0, 10),

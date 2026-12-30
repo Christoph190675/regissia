@@ -8,6 +8,7 @@ import {
   securityEvent,
   session,
   signInAttempt,
+  toolLink,
   user,
   verification,
 } from './schema.ts'
@@ -21,6 +22,7 @@ export async function purgeExpired(db: Database): Promise<void> {
   await db.delete(session).where(lt(session.expiresAt, now))
   await db.delete(verification).where(lt(verification.expiresAt, now))
   await db.delete(invitation).where(lt(invitation.expiresAt, now))
+  await db.delete(toolLink).where(lt(toolLink.expiresAt, now))
   await db.delete(securityEvent).where(lt(securityEvent.createdAt, sql`now() - interval '6 months'`))
   // Reste d'une inscription interrompue. L'âge est lu dans l'identifiant (uuidv7).
   await db.delete(organization).where(

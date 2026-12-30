@@ -10,6 +10,8 @@ export type Failure =
   | 'skill_missing'
   | 'refused'
   | 'too_long'
+  /** L'IA a dépassé le nombre d'actions permises dans les applications. */
+  | 'too_many_actions'
   | 'interrupted'
   | 'provider_error'
   /** Un composant installé échoue, ou dépasse une limite. */
@@ -30,12 +32,21 @@ export class ProviderError extends Error {
 export type Model = { id: string; label: string }
 export type RemoteSkill = { remoteId: string; remoteVersion: string }
 export type InputFile = { name: string; content: Buffer }
+/** Applications permises pour un travail. L'IA ne fait que demander : Regissia contrôle et agit. */
+export type RunTools = {
+  /** Mode d'emploi et liste des actions, à joindre à la demande. */
+  prompt: string
+  /** Répond à l'appel d'une des fonctions TOOL_FUNCTIONS. Rend toujours un texte destiné à l'IA. */
+  call(name: string, input: unknown): Promise<string>
+}
 export type RunInput = {
   model: string
   /** Contenu actuel de l'assistant, et sa copie chez le fournisseur s'il y a été envoyé. */
   skill: Skill & { remote?: RemoteSkill }
   request: string
   files: InputFile[]
+  /** Absent si le travail n'utilise aucune application. */
+  tools?: RunTools
   signal: AbortSignal
 }
 export type RunOutput = { answer: string; files: InputFile[]; filesSkipped: number }
@@ -86,6 +97,8 @@ export type Component = Presentation & {
   id: string
   /** `open` rend un `storage`. */
   keepsAssistants: boolean
+  /** Ce modèle sait appeler les fonctions TOOL_FUNCTIONS. Vrai si l'information est inconnue. */
+  usesTools(model: string): boolean
   open(options: ProviderOptions): Provider
 }
 
@@ -101,10 +114,38 @@ export const MAX_OUTPUT_FILES = 20
 export const MAX_OUTPUT_BYTES = 50 * 1_024 * 1_024
 
 /** Demande transmise à l'IA. Le nom du skill évite qu'elle réponde sans le lire. */
-export const promptFor = (skillName: string, request: string) =>
+export const promptFor = (skillName: string, request: string, tools?: RunTools) =>
   `Utilise le skill « ${skillName} » pour traiter la demande ci-dessous. ` +
   'Écris ta réponse finale en texte simple, sans mise en forme Markdown.\n\n' +
+  (tools ? `${tools.prompt}\n\n` : '') +
   `Demande :\n${request}`
+
+const text = (description: string) => ({ type: 'string', description }) as const
+/** Les deux mêmes fonctions pour toutes les IA et toutes les applications. */
+export const TOOL_FUNCTIONS = [
+  {
+    name: 'mode_emploi',
+    description: 'Rend la description d’une action et les arguments qu’elle attend. À lire avant de s’en servir.',
+    schema: {
+      type: 'object' as const,
+      properties: { outil: text('Identifiant de l’outil'), action: text('Nom exact de l’action') },
+      required: ['outil', 'action'],
+    },
+  },
+  {
+    name: 'utiliser_outil',
+    description: 'Fait une action dans une application, avec le compte de la personne, et rend la réponse.',
+    schema: {
+      type: 'object' as const,
+      properties: {
+        outil: text('Identifiant de l’outil'),
+        action: text('Nom exact de l’action'),
+        arguments: text('Arguments de l’action : un objet JSON, écrit dans un texte'),
+      },
+      required: ['outil', 'action', 'arguments'],
+    },
+  },
+]
 
 type HttpError = { status?: unknown; type?: unknown; code?: unknown; requestID?: unknown }
 

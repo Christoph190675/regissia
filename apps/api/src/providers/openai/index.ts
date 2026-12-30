@@ -8,6 +8,7 @@ import {
   promptFor,
   ProviderError,
   readIcon,
+  TOOL_FUNCTIONS,
   translate,
   type Component,
   type Provider,
@@ -20,7 +21,8 @@ import {
 const UNRELATED =
   /embedding|tts|whisper|dall-e|image|realtime|audio|moderation|sora|transcribe|translate|babbage|davinci|instruct|live/
 
-type Leftovers = { files: string[]; container?: string; response?: string }
+/** `responses` : un échange par série d'actions demandées, le dernier à la fin. */
+type Leftovers = { files: string[]; container?: string; responses: string[] }
 
 export default {
   id: 'openai',
@@ -29,6 +31,7 @@ export default {
   icon: readIcon(import.meta.url),
   keyUrl: 'https://platform.openai.com/api-keys',
   keepsAssistants: true,
+  usesTools: () => true,
   open,
 } satisfies Component
 
@@ -91,19 +94,18 @@ function open({ key, testUrl, onCleanupError }: ProviderOptions): Provider {
     },
 
     async run(input) {
-      const leftovers: Leftovers = { files: [] }
+      const leftovers: Leftovers = { files: [], responses: [] }
       try {
         return await execute(client, input, leftovers, pollInterval)
       } catch (error) {
-        if (input.signal.aborted && leftovers.response) {
-          await client.responses.cancel(leftovers.response).catch(onCleanupError)
-        }
+        const last = leftovers.responses.at(-1)
+        if (input.signal.aborted && last) await client.responses.cancel(last).catch(onCleanupError)
         throw translate(error, input.signal)
       } finally {
-        const { files, container, response } = leftovers
+        const { files, container, responses } = leftovers
         for (const id of files) await client.files.delete(id).catch(onCleanupError)
         if (container) await client.containers.delete(container).catch(onCleanupError)
-        if (response) await client.responses.delete(response).catch(onCleanupError)
+        for (const id of responses) await client.responses.delete(id).catch(onCleanupError)
       }
     },
   }
@@ -116,7 +118,7 @@ const filesOf = ({ name, files }: Skill) =>
 /** `leftovers` reçoit ce qu'il faudra effacer ensuite chez le fournisseur. */
 async function execute(
   client: OpenAI,
-  { model, skill, request, files, signal }: RunInput,
+  { model, skill, request, files, tools, signal }: RunInput,
   leftovers: Leftovers,
   pollInterval: number,
 ): Promise<RunOutput> {
@@ -136,22 +138,42 @@ async function execute(
   )
   leftovers.container = container.id
 
-  let response = await client.responses.create(
-    {
-      model,
-      background: true,
-      input: promptFor(skill.name, request),
-      tools: [
-        { type: 'shell', environment: { type: 'container_reference', container_id: container.id } },
-        { type: 'web_search' },
-      ],
-    },
-    { signal },
-  )
-  leftovers.response = response.id
-  while (response.status === 'queued' || response.status === 'in_progress') {
-    await wait(pollInterval, undefined, { signal })
-    response = await client.responses.retrieve(response.id, {}, { signal })
+  const settings = {
+    model,
+    background: true,
+    tools: [
+      { type: 'shell' as const, environment: { type: 'container_reference' as const, container_id: container.id } },
+      { type: 'web_search' as const },
+      ...(tools
+        ? TOOL_FUNCTIONS.map(({ name, description, schema }) => ({
+            type: 'function' as const,
+            name,
+            description,
+            parameters: schema,
+            strict: false,
+          }))
+        : []),
+    ],
+  }
+  async function finished(asked: { input: string | OpenAI.Responses.ResponseInput; previous_response_id?: string }) {
+    let response = await client.responses.create({ ...settings, ...asked }, { signal })
+    leftovers.responses.push(response.id)
+    while (response.status === 'queued' || response.status === 'in_progress') {
+      await wait(pollInterval, undefined, { signal })
+      response = await client.responses.retrieve(response.id, {}, { signal })
+    }
+    return response
+  }
+  let response = await finished({ input: promptFor(skill.name, request, tools) })
+  while (tools && response.status === 'completed') {
+    const results: OpenAI.Responses.ResponseInput = []
+    for (const item of response.output) {
+      if (item.type !== 'function_call') continue
+      const output = await tools.call(item.name, parsed(item.arguments))
+      results.push({ type: 'function_call_output', call_id: item.call_id, output })
+    }
+    if (results.length === 0) break
+    response = await finished({ input: results, previous_response_id: response.id })
   }
 
   const refused = response.output.some(
@@ -171,4 +193,13 @@ async function execute(
     found.push({ name: posix.basename(path), size: bytes, download })
   }
   return { answer: response.output_text.trim(), ...(await collectFiles(found)) }
+}
+
+/** Arguments d'un appel, écrits en JSON par l'IA. Mal écrits, ils sont traités comme absents. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
 }

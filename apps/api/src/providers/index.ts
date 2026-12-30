@@ -22,12 +22,13 @@ export async function loadProviders(...directories: URL[]): Promise<Map<string, 
 
 function problemOf(component: Partial<Component> | undefined): string | undefined {
   if (!component) return 'aucun export par défaut'
-  const { id, keepsAssistants, open, keyUrl, icon } = component
+  const { id, keepsAssistants, usesTools, open, keyUrl, icon } = component
   // Les deux-points sont réservés aux composants installés.
   if (typeof id !== 'string' || !/^[a-z0-9-]+$/.test(id)) return '« id » absent ou invalide'
   for (const field of ['app', 'company'] as const) if (!component[field]) return `« ${field} » absent`
   if (!keyUrl?.startsWith('https://')) return '« keyUrl » absent ou invalide'
   if (!isIcon(icon)) return '« icon » absent ou invalide'
   if (typeof keepsAssistants !== 'boolean') return '« keepsAssistants » absent'
+  if (typeof usesTools !== 'function') return '« usesTools » absent'
   return typeof open === 'function' ? undefined : '« open » absent'
 }

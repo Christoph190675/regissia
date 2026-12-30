@@ -7,6 +7,7 @@ import {
   foreignKey,
   index,
   integer,
+  json,
   pgTable,
   primaryKey,
   text,
@@ -14,6 +15,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
 // user, session, account, verification et rate_limit suivent le modèle de Better Auth.
@@ -512,5 +514,149 @@ export const runFile = pgTable(
     }).onDelete('cascade'),
     index().on(table.runId),
     check('run_file_kind', sql`${table.kind} in ('input', 'output')`),
+  ],
+)
+
+/** Outil activé par un ADMIN. `tool` est partout l'identifiant d'un outil de src/tools. */
+export const organizationTool = pgTable(
+  'organization_tool',
+  {
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    tool: text('tool').notNull(),
+    activatedAt: date('activated_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.tool] })],
+)
+
+// Désactiver un outil efface les comptes reliés et les liaisons commencées.
+const activeTool = (table: { organizationId: AnyPgColumn; tool: AnyPgColumn }, name: string) =>
+  foreignKey({
+    columns: [table.organizationId, table.tool],
+    foreignColumns: [organizationTool.organizationId, organizationTool.tool],
+    name,
+  }).onDelete('cascade')
+
+/** Compte d'une personne dans une application. Il ne sert qu'à elle, et dans cette organisation. */
+export const toolAccount = pgTable(
+  'tool_account',
+  {
+    /** Lié au chiffrement des accès. */
+    id: uuid('id').notNull().unique(),
+    organizationId: uuid('organization_id').notNull(),
+    userId: ownerId(),
+    tool: text('tool').notNull(),
+    /** Nom du compte, si l'application l'indique. */
+    label: text('label'),
+    /** Chiffrés par secret-box.ts. Ne quittent le serveur que vers l'application. */
+    encryptedTokens: bytes('encrypted_tokens').notNull(),
+    status: text('status').$type<'linked' | 'to_relink'>().notNull(),
+    linkedAt: date('linked_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.userId, table.tool] }),
+    activeTool(table, 'tool_account_tool_fk'),
+    index().on(table.userId),
+    index().on(table.organizationId, table.tool),
+    check('tool_account_status', sql`${table.status} in ('linked', 'to_relink')`),
+    check('tool_account_label', sql`length(${table.label}) <= 200`),
+  ],
+)
+
+/** Liaison commencée, jusqu'au retour de la page de l'application. */
+export const toolLink = pgTable(
+  'tool_link',
+  {
+    /** Empreinte de la valeur confiée à l'application, qui ne sert qu'une fois. */
+    stateHash: text('state_hash').primaryKey(),
+    organizationId: uuid('organization_id').notNull(),
+    userId: ownerId(),
+    tool: text('tool').notNull(),
+    encryptedVerifier: bytes('encrypted_verifier').notNull(),
+    expiresAt: date('expires_at').notNull(),
+  },
+  (table) => [
+    activeTool(table, 'tool_link_tool_fk'),
+    index().on(table.userId),
+    index().on(table.organizationId, table.tool),
+    index().on(table.expiresAt),
+  ],
+)
+
+/** Inscription de Regissia chez un éditeur qui la fait à la demande. Commune à toutes les organisations. */
+export const toolClient = pgTable('tool_client', {
+  tool: text('tool').primaryKey(),
+  encryptedClient: bytes('encrypted_client').notNull(),
+  createdAt: createdAt(),
+})
+
+/** Outil donné à un assistant. La ligne reste si l'outil est désactivé, pour le signaler. */
+export const assistantTool = pgTable(
+  'assistant_tool',
+  {
+    organizationId: uuid('organization_id').notNull(),
+    assistantId: uuid('assistant_id').notNull(),
+    tool: text('tool').notNull(),
+    /** `read` : consulter seulement. `approve` : modifier aussi, avec l'accord de la personne. */
+    mode: text('mode').$type<'read' | 'approve'>().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.assistantId, table.tool] }),
+    foreignKey({
+      columns: [table.organizationId, table.assistantId],
+      foreignColumns: [assistant.organizationId, assistant.id],
+      name: 'assistant_tool_assistant_fk',
+    }).onDelete('cascade'),
+    index().on(table.organizationId, table.tool),
+    check('assistant_tool_mode', sql`${table.mode} in ('read', 'approve')`),
+  ],
+)
+
+export type ActionStatus =
+  | 'waiting'
+  | 'running'
+  | 'done'
+  | 'failed'
+  | 'uncertain'
+  | 'refused'
+  | 'expired'
+  | 'cancelled'
+
+/** Action demandée par une IA pendant un travail. Ce que l'application a répondu n'est pas gardé. */
+export const runAction = pgTable(
+  'run_action',
+  {
+    id: id(),
+    organizationId: uuid('organization_id').notNull(),
+    runId: uuid('run_id').notNull(),
+    tool: text('tool').notNull(),
+    /** Copié : la liste reste lisible si l'outil quitte le catalogue. */
+    toolName: text('tool_name').notNull(),
+    action: text('action').notNull(),
+    /** Nom de l'action donné par l'application, pour l'écran. */
+    actionTitle: text('action_title').notNull(),
+    /** Modification, et non simple consultation. */
+    changes: boolean('changes').notNull(),
+    /** Contenu proposé d'une modification, tel qu'il sera envoyé. « json » le garde au caractère près. */
+    content: json('content').$type<Record<string, unknown>>(),
+    status: text('status').$type<ActionStatus>().notNull(),
+    createdAt: createdAt(),
+    answeredAt: date('answered_at'),
+    finishedAt: date('finished_at'),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.runId],
+      foreignColumns: [run.organizationId, run.id],
+      name: 'run_action_run_fk',
+    }).onDelete('cascade'),
+    index().on(table.runId, table.id),
+    index('run_action_open_index').on(table.status).where(sql`${table.status} in ('waiting', 'running')`),
+    check(
+      'run_action_status',
+      sql`${table.status} in ('waiting', 'running', 'done', 'failed', 'uncertain', 'refused', 'expired', 'cancelled')`,
+    ),
+    check('run_action_content', sql`${table.changes} = (${table.content} is not null)`),
   ],
 )

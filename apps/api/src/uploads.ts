@@ -19,11 +19,11 @@ export type UploadStatus =
 
 /** Envoie les assistants à leur IA. Un second envoi du même assistant attend la fin du premier. */
 export function createUploader(tools: ConnectorTools) {
-  const { db } = tools
+  const { db, catalog } = tools
   const sending = new Set<string>()
 
   async function send(organizationId: string, id: string): Promise<{ status: UploadStatus }> {
-    const found = await findAssistant(db, organizationId, id)
+    const found = await findAssistant(db, catalog, organizationId, id)
     if (!found) return { status: 'not_found' }
     if (found.competences.length === 0) return { status: 'no_competence' }
     const { connectorId } = found.row

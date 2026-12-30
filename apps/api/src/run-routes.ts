@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { idSchema } from './assistant-routes.ts'
+import { MAX_TOOLS } from './assistants.ts'
 import type { Catalog } from './components.ts'
 import type { Database } from './database.ts'
 import type { InputFile } from './providers/provider.ts'
 import type { Authorize } from './role-routes.ts'
-import { deleteRun, findRunFile, listRecentRuns, listRuns, type Runner, type StartStatus } from './runs.ts'
+import { answerAction, deleteRun, findRunFile, listRecentRuns, listRuns, type Runner, type StartStatus, type ToolRefusal } from './runs.ts'
 import type { createUploader, UploadStatus } from './uploads.ts'
 
 const MAX_REQUEST = 10_000
@@ -18,13 +19,19 @@ const fileSchema = {
   required: ['id', 'fileId'],
   properties: { id: { type: 'string', format: 'uuid' }, fileId: { type: 'string', format: 'uuid' } },
 } as const
+const actionSchema = {
+  type: 'object',
+  required: ['id', 'actionId'],
+  properties: { id: { type: 'string', format: 'uuid' }, actionId: { type: 'string', format: 'uuid' } },
+} as const
+const answerSchema = { type: 'object', required: ['accept'], properties: { accept: { type: 'boolean' } } } as const
 const sinceSchema = {
   type: 'object',
   required: ['since'],
   properties: { since: { type: 'string', format: 'date-time' } },
 } as const
 
-type Status = UploadStatus | StartStatus | 'forbidden' | 'still_running' | 'too_large' | 'invalid_request'
+type Status = UploadStatus | StartStatus | ToolRefusal['status'] | 'already_answered' | 'forbidden' | 'still_running' | 'too_large' | 'invalid_request'
 const codes: Record<Status, number> = {
   ok: 200,
   invalid_request: 400,
@@ -36,6 +43,11 @@ const codes: Record<Status, number> = {
   key_to_renew: 409,
   outdated: 409,
   still_running: 409,
+  already_answered: 409,
+  tool_inactive: 409,
+  tool_incompatible: 409,
+  not_linked: 409,
+  to_relink: 409,
   upload_running: 409,
   too_large: 413,
   no_competence: 422,
@@ -93,8 +105,9 @@ export function registerRunRoutes(
           request.params.id,
           form.request,
           form.files,
+          form.tools,
         )
-        return result.status === 'ok' ? reply.code(202).send(result) : answer(reply, result.status)
+        return reply.code(result.status === 'ok' ? 202 : codes[result.status]).send(result)
       },
     )
   })
@@ -114,6 +127,18 @@ export function registerRunRoutes(
       if (!actor) return reply
       const since = new Date(request.query.since)
       return { status: 'ok', runs: await listRecentRuns(db, actor.organization.id, request.params.id, since) }
+    },
+  )
+
+  app.post<{ Params: { id: string; actionId: string }; Body: { accept: boolean } }>(
+    '/api/runs/:id/actions/:actionId',
+    { schema: { params: actionSchema, body: answerSchema } },
+    async (request, reply) => {
+      const actor = await authorize(request, reply, 'ASSISTANT:EXPORT')
+      if (!actor) return reply
+      const { id, actionId } = request.params
+      const owner = { organizationId: actor.organization.id, userId: actor.id }
+      return answer(reply, await answerAction(db, owner, id, actionId, request.body.accept))
     },
   )
 
@@ -145,7 +170,7 @@ export function registerRunRoutes(
 /** Demande et fichiers joints, ou la raison du refus. */
 async function readForm(
   request: FastifyRequest<{ Body: Buffer }>,
-): Promise<{ request: string; files: InputFile[] } | 'invalid_request' | 'too_large'> {
+): Promise<{ request: string; files: InputFile[]; tools: string[] } | 'invalid_request' | 'too_large'> {
   if (!Buffer.isBuffer(request.body)) return 'invalid_request'
   const headers = { 'content-type': request.headers['content-type']! }
   const form = await new Response(new Uint8Array(request.body), { headers }).formData().catch(() => undefined)
@@ -153,6 +178,8 @@ async function readForm(
   if (typeof text !== 'string' || !text.trim() || text.includes('\0') || text.length > MAX_REQUEST) {
     return 'invalid_request'
   }
+  const tools = form!.getAll('tools').filter((tool) => typeof tool === 'string')
+  if (tools.length > MAX_TOOLS) return 'invalid_request'
   const files = form!.getAll('files')
   if (files.length > MAX_FILES) return 'invalid_request'
   const read: InputFile[] = []
@@ -161,7 +188,7 @@ async function readForm(
     if (file.size > MAX_FILE_SIZE) return 'too_large'
     read.push({ name: file.name, content: Buffer.from(await file.arrayBuffer()) })
   }
-  return { request: text, files: read }
+  return { request: text, files: read, tools }
 }
 
 // encodeURIComponent laisse passer trois caractères réservés dans cet en-tête, et refuse un demi-caractère.

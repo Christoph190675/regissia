@@ -119,6 +119,7 @@ describe.each([
 
     const own = { identity: 'Une photographe', audience: 'Des mariés', priority: 'Vite' }
     const second = await addCompetence(camille, relance)
+    await call(camille, 'PUT', '/tools/notion')
     for (const change of [
       () => call(camille, 'PATCH', `/assistants/${id}`, { name: 'Autre nom' }),
       () => call(camille, 'PATCH', `/assistants/${id}`, { description: 'Autre description' }),
@@ -126,6 +127,8 @@ describe.each([
       () => call(camille, 'PATCH', `/assistants/${id}`, { competenceIds: [competenceId, second] }),
       () => call(camille, 'PATCH', `/assistants/${id}`, { competenceIds: [second] }),
       () => call(camille, 'PATCH', `/workspaces/${space}`, { context: { answers: own, instructions: null } }),
+      () => call(camille, 'PATCH', `/assistants/${id}`, { tools: [{ tool: 'notion', mode: 'read' }] }),
+      () => call(camille, 'PATCH', `/assistants/${id}`, { tools: [{ tool: 'notion', mode: 'approve' }] }),
     ]) {
       await change()
       expect((await read()).upload.state).toBe('outdated')
@@ -136,7 +139,7 @@ describe.each([
       expect((await read()).upload.state).toBe('up_to_date')
     }
     expect(skills()).toHaveLength(1)
-    expect(skills()[0]!.versions).toHaveLength(7)
+    expect(skills()[0]!.versions).toHaveLength(9)
     // Chaque version est complète : le contexte, et le fichier de chaque compétence du moment.
     expect(skills()[0]!.versions[4]).toMatch(/# Chiffrage[^]*Jamais de remise[^]*# Relance de facture[^]*Aucune menace/)
     expect(skills()[0]!.versions.at(-1)).toContain('Une photographe')
@@ -198,6 +201,7 @@ describe.each([
       filesSkipped: 0,
       createdAt: expect.any(String),
       finishedAt: expect.any(String),
+      actions: [],
       files: [
         expect.objectContaining({ kind: 'input', name: 'prix.txt', size: 11 }),
         expect.objectContaining({ kind: 'input', name: 'été.txt' }),
@@ -385,6 +389,7 @@ describe('avec un assistant envoyé', () => {
         assistantName: devis.name,
         request: 'Un devis',
         status: 'done',
+        waiting: false,
         createdAt: expect.any(String),
       },
     ])

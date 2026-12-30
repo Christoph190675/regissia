@@ -62,7 +62,7 @@ afterAll(async () => {
 
 test('liste les modèles de la clé, sans ceux qui ne peuvent pas utiliser un assistant', async () => {
   const models = (provider: string) => call(camille, 'POST', '/connectors/models', { provider, key: ` ${key}\n` })
-  expect((await models('anthropic')).body.models).toEqual([{ id: 'claude-essai', label: 'Claude Essai' }])
+  expect((await models('anthropic')).body.models).toEqual([{ id: 'claude-essai', label: 'Claude Essai', usesTools: true }])
   expect((await models('openai')).body.models.map(({ id }: { id: string }) => id)).toEqual(['gpt-autre', 'gpt-essai'])
   expect(await db.$count(schema.connector)).toBe(0)
 })
@@ -87,6 +87,8 @@ test('ajoute plusieurs connecteurs, vers la même IA ou une autre, avec une clé
       status: 'connected',
       checkedAt: expect.any(String),
       assistants: 0,
+      assistantsWithTools: 0,
+      usesTools: true,
     },
   ])
   const rows = await db.select().from(schema.connector)
@@ -186,8 +188,10 @@ test('supprimer un connecteur laisse ses assistants sans connecteur', async () =
     icon: expect.stringMatching(/^<svg /),
     installed: false,
     notice: null,
+    model: 'claude-essai',
     modelLabel: 'Claude Essai',
     status: 'connected',
+    usesTools: true,
   })
 
   expect(await status(camille, 'DELETE', `/connectors/${connectorId}`)).toEqual([200, 'ok'])
@@ -221,8 +225,10 @@ test('seul un ADMIN gère les connecteurs, les autres ne voient que le choix', a
       app: 'Claude',
       icon: expect.stringMatching(/^<svg /),
       installed: false,
+      model: 'claude-essai',
       modelLabel: 'Claude Essai',
       status: 'connected',
+      usesTools: true,
     },
   ])
   await restrict(lea, ['WRITE'])
