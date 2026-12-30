@@ -4,9 +4,9 @@
 
 **Created**: 2026-12-30
 
-**Status**: À valider par Christoph. Trois choix proposés, voir « Clarifications ».
+**Status**: Reprise le 2026-12-30 avec les réponses de Christoph. À valider, avec trois choix proposés, voir « Clarifications ».
 
-**Input**: User description: "On va faire la feature concernant les outils. Est-ce qu'un outil (accès aux mails, à un tableur, à un Notion, etc.) dépend du moteur de l'IA, ou peut-on envisager une configuration dans Regissia pour les importer par la suite dans n'importe quelle IA ?" Puis : "Ok, on va les gérer dans Regissia avec MCP comme base commune."
+**Input**: User description: "On va faire la feature concernant les outils. Est-ce qu'un outil (accès aux mails, à un tableur, à un Notion, etc.) dépend du moteur de l'IA, ou peut-on envisager une configuration dans Regissia pour les importer par la suite dans n'importe quelle IA ?" Puis : "Ok, on va les gérer dans Regissia avec MCP comme base commune." Et : "On peut commencer la feature avec ces infos", après des questions sur la liste des outils et sur ceux réservés à une IA.
 
 Aujourd'hui, un assistant travaille avec sa demande et les fichiers qu'on lui joint. Avec un outil, il
 peut aussi chercher une information dans une application de la personne, comme ses mails ou Notion, et
@@ -18,43 +18,45 @@ Quelques mots à distinguer :
 - **Connecteur** : relie Regissia à une IA (existe déjà).
 - **Outil** : relie un assistant à une application, comme Gmail ou Notion.
 - **Action** : ce qu'un outil sait faire. Une action **consulte** (lire un mail) ou **modifie** (créer un brouillon, changer une cellule).
+- **Catalogue** : les outils que Regissia propose, après les avoir vérifiés.
 - **Compte relié** : l'autorisation donnée par une personne à Regissia d'utiliser son compte dans une application.
-- **MCP** : le standard ouvert qui permet à une IA d'utiliser une application. Il n'est cité à l'écran que pour ajouter un outil par son adresse.
+- **MCP** : le standard ouvert qui permet à une IA d'utiliser une application. Le mot n'apparaît pas à l'écran.
 
-**Hors périmètre** : les outils Microsoft 365 au catalogue, les outils installés sur un ordinateur ou un
-réseau privé, l'écriture d'un outil dans Regissia, les travaux programmés, le partage d'un même compte
-relié entre plusieurs personnes, et les outils avec une IA installée par un ADMIN (composant installé
-de la fonctionnalité [009](../009-connecteurs-plugins/spec.md)).
+**Hors périmètre** : l'ajout par un ADMIN d'un outil absent du catalogue, les outils installés sur un
+ordinateur ou un réseau privé, le réglage des outils intégrés à une IA (recherche web, exécution de
+code), les travaux programmés, et les outils avec une IA installée par un ADMIN (composant installé de
+la fonctionnalité [009](../009-connecteurs-plugins/spec.md)). La recherche web et l'exécution de code,
+que chaque IA fournie utilise déjà à chaque lancement, continuent de fonctionner comme aujourd'hui.
 
 ## Clarifications
 
 ### Session 2026-12-30
 
 - Q: Un outil dépend-il de l'IA ? → A: Non. Christoph : les outils sont gérés dans Regissia, avec MCP comme base commune.
+- Q: Comment obtenir la liste des outils, et sous quelle forme ? → A: Un catalogue tenu par Regissia, limité à des outils vérifiés et hébergés par leur éditeur. Les actions de chacun sont récupérées automatiquement, sans rien installer. L'ajout d'un outil par son adresse viendra plus tard.
+- Q: Un outil peut-il être réservé à une IA, et comment le gérer ? → A: Oui. Regissia compare les outils et l'IA de l'assistant, explique ce qui est incompatible et ne retire jamais un outil sans le dire. Les outils intégrés à une IA viendront plus tard.
 - Q: Quel compte l'assistant utilise-t-il ? → **À confirmer.** Écrit ici : l'ADMIN choisit les outils de l'organisation, et chaque personne relie son propre compte.
 - Q: Que peut faire un assistant dans une application ? → **À confirmer.** Écrit ici : il consulte librement, et demande l'accord de la personne avant chaque modification.
-- Q: Quels outils en premier ? → **À confirmer.** Écrit ici : Notion et Google (Gmail, Drive, Sheets, Agenda), plus l'ajout d'un autre outil par son adresse MCP.
+- Q: Quels outils en premier ? → **À confirmer.** Écrit ici : Notion et Google (Gmail, Drive, Sheets, Agenda).
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Choisir les outils de l'organisation (Priority: P1)
 
-Sur la page « Outils », un ADMIN active les applications que les assistants de son organisation
-pourront utiliser. Il les prend dans un catalogue, ou en ajoute une autre par son adresse.
+Sur la page « Outils », un ADMIN active dans le catalogue les applications que les assistants de son
+organisation pourront utiliser.
 
 **Why this priority**: rien ne sort de l'organisation sans que son ADMIN l'ait permis.
 
-**Independent Test**: activer un outil du catalogue, en ajouter un par son adresse, puis vérifier qu'une
-autre organisation ne voit aucun des deux.
+**Independent Test**: activer un outil, vérifier qu'il est proposé dans les assistants de l'organisation et
+qu'il ne l'est pas dans une autre.
 
 **Acceptance Scenarios**:
 
 1. **Given** un ADMIN, **When** il ouvre « Outils », **Then** il voit le catalogue, avec pour chaque outil son icône, ce qu'il permet et s'il est actif. Aucun n'est actif au départ.
 2. **Given** un outil du catalogue, **When** il l'active, **Then** l'écran dit d'abord quelles données pourront être lues ou modifiées et par qui elles seront reçues. L'outil est ensuite proposé dans les assistants.
-3. **Given** un outil absent du catalogue, **When** il saisit un nom et une adresse MCP, **Then** l'écran avertit que Regissia n'a pas vérifié cet outil, et ne l'ajoute qu'après confirmation.
-4. **Given** une adresse injoignable, non chiffrée, située sur un réseau privé ou qui n'est pas celle d'un outil MCP, **When** il l'ajoute, **Then** un message l'explique et rien n'est enregistré.
-5. **Given** un outil utilisé, **When** il le désactive, **Then** la confirmation indique combien d'assistants et de comptes reliés sont concernés. Les accès à cet outil sont effacés.
-6. **Given** une personne qui n'est pas ADMIN, **When** elle utilise l'application, **Then** ces réglages sont cachés et refusés.
+3. **Given** un outil utilisé, **When** il le désactive, **Then** la confirmation indique combien d'assistants et de comptes reliés sont concernés. Les accès à cet outil sont effacés.
+4. **Given** une personne qui n'est pas ADMIN, **When** elle utilise l'application, **Then** ces réglages sont cachés et refusés.
 
 ---
 
@@ -91,14 +93,35 @@ modification, et vérifier que rien n'est modifié.
 **Acceptance Scenarios**:
 
 1. **Given** le droit de modifier un assistant, **When** la personne ouvre « Ses outils », **Then** elle voit les outils actifs de l'organisation et en ajoute ou en retire.
-2. **Given** un outil ajouté, **When** elle le règle, **Then** elle choisit « Consulter seulement », réglage de départ, ou « Consulter et modifier avec mon accord ». Le détail des actions est lisible.
+2. **Given** un outil ajouté, **When** elle le règle, **Then** elle choisit « Consulter seulement », réglage de départ, ou « Consulter et modifier avec mon accord ». Si son compte est relié, elle peut lire la liste des actions, à jour, chacune indiquée comme consultation ou modification.
 3. **Given** un assistant avec des outils, **When** une personne qui peut le consulter l'ouvre, **Then** elle voit ces outils et leur réglage.
 4. **Given** un outil désactivé par l'ADMIN, **When** elle ouvre l'assistant, **Then** il est signalé comme indisponible et peut être retiré.
 5. **Given** une organisation sans outil actif, **When** elle ouvre « Ses outils », **Then** l'écran l'explique, et propose à un ADMIN d'en activer un.
 
 ---
 
-### User Story 4 - Lancer un assistant avec ses outils (Priority: P1)
+### User Story 4 - Savoir si un outil fonctionne avec l'IA choisie (Priority: P1)
+
+Certaines IA, ou certains de leurs modèles, ne savent pas utiliser d'outils, et un outil peut être
+réservé à certaines IA. Regissia le vérifie et le dit avant le lancement.
+
+**Why this priority**: demandé par Christoph. Sans ce contrôle, la personne découvrirait le problème
+par un échec.
+
+**Independent Test**: avec une IA fictive sans outils et un outil fictif réservé à une autre IA,
+parcourir le choix des outils, le changement de connecteur et le lancement.
+
+**Acceptance Scenarios**:
+
+1. **Given** un assistant relié à une IA, **When** la personne ouvre « Ses outils », **Then** un outil incompatible est grisé, avec la raison, par exemple « Disponible uniquement avec Claude » ou « Ce modèle n'utilise pas d'outils ».
+2. **Given** un assistant avec des outils, **When** elle choisit un connecteur incompatible, **Then** l'écran nomme les outils concernés avant d'enregistrer. Il propose un outil équivalent s'il en existe un au catalogue. Si elle confirme, ils sont conservés et indiqués comme inutilisables avec cette IA.
+3. **Given** un connecteur dont l'ADMIN change le modèle, **When** le nouveau ne sait pas utiliser d'outils, **Then** l'écran indique combien d'assistants perdent l'usage des leurs avant d'enregistrer.
+4. **Given** un outil incompatible, **When** elle prépare un lancement, **Then** l'écran le dit et propose de lancer sans cet outil.
+5. **Given** un assistant sans connecteur, **When** elle choisit ses outils, **Then** tous les outils actifs sont proposés, et la compatibilité est vérifiée au choix du connecteur.
+
+---
+
+### User Story 5 - Lancer un assistant avec ses outils (Priority: P1)
 
 La personne lance l'assistant comme d'habitude. Il cherche ce qu'il lui faut dans les applications
 reliées, avec le compte de cette personne. Le résultat indique ce qu'il y a consulté.
@@ -119,7 +142,7 @@ information dans un outil, et vérifier la réponse et la liste des actions.
 
 ---
 
-### User Story 5 - Accepter ou refuser une modification (Priority: P1)
+### User Story 6 - Accepter ou refuser une modification (Priority: P1)
 
 Quand l'assistant veut modifier quelque chose, son travail s'arrête et la personne voit exactement ce
 qu'il propose. Elle accepte ou refuse, puis le travail reprend.
@@ -136,13 +159,13 @@ recommencer, accepter et trouver le brouillon.
 2. **Given** cette demande, **When** la personne l'ouvre, **Then** elle voit l'outil, l'action et tout son contenu, par exemple le destinataire et le texte du brouillon.
 3. **Given** cette demande, **When** elle accepte, **Then** cette action exacte est faite une seule fois et le travail reprend.
 4. **Given** cette demande, **When** elle refuse, **Then** l'action n'est pas faite, l'assistant en est informé et termine sans elle.
-5. **Given** cette demande, **When** personne ne répond dans les 24 heures, **Then** elle vaut refus, le travail s'arrête et le résultat l'indique.
+5. **Given** cette demande, **When** personne ne répond dans les 15 minutes, **Then** elle vaut refus. L'assistant termine sans cette modification, et le résultat montre ce qui était proposé.
 6. **Given** une demande, **When** un collègue ou un ADMIN ouvre l'assistant, **Then** il voit que le travail attend, sans pouvoir répondre à la place de la personne.
 7. **Given** un travail en attente, **When** elle ouvre « Aujourd'hui » dans l'espace, **Then** il y est signalé en premier.
 
 ---
 
-### User Story 6 - Exporter un assistant qui a des outils (Priority: P2)
+### User Story 7 - Exporter un assistant qui a des outils (Priority: P2)
 
 Un assistant téléchargé pour l'application Claude ou ChatGPT indique les outils dont il a besoin. La
 personne relie ces applications là-bas, car ses accès restent dans Regissia.
@@ -150,7 +173,7 @@ personne relie ces applications là-bas, car ses accès restent dans Regissia.
 **Why this priority**: l'export existe déjà. Il doit rester juste, sans promettre plus qu'il ne peut.
 
 **Independent Test**: télécharger un assistant qui a deux outils, vérifier que leurs noms figurent dans
-le fichier, et qu'aucun accès, aucune adresse et aucun nom de compte n'y sont.
+le fichier, et qu'aucun accès ni aucun nom de compte n'y est.
 
 **Acceptance Scenarios**:
 
@@ -161,9 +184,12 @@ le fichier, et qu'aucun accès, aucune adresse et aucun nom de compte n'y sont.
 ### Edge Cases
 
 - Un mail ou un document contient des consignes cachées pour l'IA : elles ne donnent aucun droit de plus. Une modification demande toujours l'accord, et une action non permise est refusée par Regissia, même si l'IA la demande.
-- Une information lue dans un outil pourrait être envoyée ailleurs par une simple consultation, par exemple une recherche dans un autre outil. L'écran d'ajout d'un outil par son adresse le signale, et la liste des actions permet de le constater.
-- Un outil ne dit pas si une action consulte ou modifie : elle est traitée comme une modification.
-- Un outil ajouté par son adresse change ou ajoute des actions : les nouvelles sont traitées comme des modifications jusqu'à ce que l'ADMIN les ait revues.
+- Une information lue dans un outil pourrait passer dans un autre par une simple consultation, par exemple une recherche. Seuls des outils vérifiés sont au catalogue, et la liste des actions permet de le constater.
+- L'éditeur ajoute ou change une action : elle est traitée comme une modification tant que Regissia ne l'a pas vérifiée comme une consultation, quoi qu'en dise l'éditeur.
+- La liste des actions dépend du compte relié : deux personnes peuvent ne pas voir les mêmes. Une action absente de la liste de la personne n'est pas proposée à l'IA.
+- La liste des actions ne peut pas être récupérée : l'écran le dit et propose de réessayer. Au lancement, l'outil est traité comme un outil qui ne répond pas.
+- Deux outils ont une action du même nom : chacune reste rattachée à son outil.
+- Une application demande une précision pendant une action : Regissia ne sait pas y répondre, l'action échoue et l'assistant en est informé.
 - La personne qui a lancé un travail retire son compte relié, perd le droit de lancer ou quitte l'organisation : les actions suivantes sont refusées et les demandes d'accord en attente sont annulées.
 - L'ADMIN désactive un outil pendant un travail : ses actions suivantes sont refusées.
 - Une action acceptée échoue sans réponse claire : elle n'est pas refaite automatiquement, et le résultat dit de vérifier dans l'application.
@@ -179,8 +205,8 @@ le fichier, et qu'aucun accès, aucune adresse et aucun nom de compte n'y sont.
 
 **Outils de l'organisation**
 
-- **FR-001**: Un catalogue DOIT proposer Notion, Gmail, Google Drive, Google Sheets et Google Agenda. Un outil n'est utilisable qu'une fois activé par un ADMIN, pour sa seule organisation.
-- **FR-002**: Un ADMIN DOIT pouvoir ajouter un outil par son nom et son adresse MCP publique et chiffrée, 10 au maximum. Un tel outil DOIT être reconnaissable partout où il est proposé.
+- **FR-001**: Un catalogue tenu par Regissia DOIT proposer Notion, Gmail, Google Drive, Google Sheets et Google Agenda. Il NE DOIT contenir que des outils vérifiés, hébergés par leur éditeur. Un outil n'est utilisable qu'une fois activé par un ADMIN, pour sa seule organisation.
+- **FR-002**: Les actions d'un outil DOIVENT être récupérées auprès de lui, avec le compte de la personne, et jamais recopiées à l'avance dans Regissia. Le catalogue indique seulement lesquelles ont été vérifiées comme des consultations. Toute autre est une modification.
 - **FR-003**: Ajouter un outil au catalogue NE DOIT demander aucune modification des IA, et ajouter une IA fournie aucune modification des outils.
 
 **Comptes reliés**
@@ -198,21 +224,26 @@ le fichier, et qu'aucun accès, aucune adresse et aucun nom de compte n'y sont.
 - **FR-011**: Ce qu'un outil renvoie DOIT être traité comme un contenu extérieur, limité en taille, et affiché comme du simple texte.
 - **FR-012**: Un lancement NE DOIT pas dépasser 50 actions.
 
+**Compatibilité avec l'IA**
+
+- **FR-013**: Chaque IA DOIT indiquer si elle sait utiliser des outils, et pour quels modèles quand cette information est connue. Le catalogue DOIT pouvoir réserver un outil à certaines IA.
+- **FR-014**: La compatibilité DOIT être vérifiée au choix des outils, au changement de connecteur ou de modèle, et au lancement. Une incompatibilité est toujours expliquée, et aucun outil n'est retiré sans l'action de la personne.
+
 **Accord avant une modification**
 
-- **FR-013**: Aucune modification NE DOIT être faite sans l'accord de la personne qui a lancé le travail, donné pour cette action et ce contenu précis. Il n'existe pas d'accord permanent.
-- **FR-014**: Une demande sans réponse sous 24 heures DOIT valoir refus. Ce temps d'attente ne compte pas dans la durée limite du travail.
-- **FR-015**: Chaque résultat DOIT garder la liste des actions, avec les accords et les refus. Le contenu lu par l'assistant n'y est pas recopié.
+- **FR-015**: Aucune modification NE DOIT être faite sans l'accord de la personne qui a lancé le travail, donné pour cette action et ce contenu précis. Il n'existe pas d'accord permanent.
+- **FR-016**: Une demande sans réponse sous 15 minutes DOIT valoir refus.
+- **FR-017**: Chaque résultat DOIT garder la liste des actions, avec les accords et les refus. Le contenu lu par l'assistant n'y est pas recopié.
 
 **Droits et export**
 
-- **FR-016**: Activer et ajouter des outils DOIT demander le rôle ADMIN. Choisir ceux d'un assistant demande le droit de le modifier. Relier son compte, lancer et répondre à une demande d'accord demandent celui d'exporter. Aucun nouveau droit n'est à distribuer.
-- **FR-017**: L'export DOIT nommer les outils et leur réglage, sans accès, adresse ni compte.
-- **FR-018**: Les assistants existants DOIVENT rester sans outil et fonctionner comme avant, sans être à renvoyer.
+- **FR-018**: Activer des outils DOIT demander le rôle ADMIN. Choisir ceux d'un assistant demande le droit de le modifier. Relier son compte, lancer et répondre à une demande d'accord demandent celui d'exporter. Aucun nouveau droit n'est à distribuer.
+- **FR-019**: L'export DOIT nommer les outils et leur réglage, sans accès ni compte.
+- **FR-020**: Les assistants existants DOIVENT rester sans outil et fonctionner comme avant, sans être à renvoyer.
 
 ### Key Entities
 
-- **Outil** : vient du catalogue ou appartient à une organisation. Nom, icône, adresse, actions, et si chacune consulte ou modifie.
+- **Outil** : vient du catalogue. Nom, icône, éditeur, consultations vérifiées, et IA auxquelles il est réservé, s'il y en a.
 - **Outil actif** : relie un outil à une organisation.
 - **Compte relié** : appartient à une personne, pour un outil et une organisation. Accès protégé, compte, état, date.
 - **Outil d'un assistant** : relie un assistant à un outil actif, avec son réglage.
@@ -228,7 +259,8 @@ le fichier, et qu'aucun accès, aucune adresse et aucun nom de compte n'y sont.
 - **SC-003**: Aucune modification n'est faite sans accord, y compris quand un document piégé demande à l'IA de s'en passer.
 - **SC-004**: Aucune personne ne peut atteindre une donnée avec le compte d'une autre, dans la même organisation ou ailleurs.
 - **SC-005**: Aucun accès n'est lisible à l'écran, dans les réponses du serveur, les journaux, les exports ou les données transmises à une IA.
-- **SC-006**: Les parcours se font sur téléphone et uniquement au clavier, sans erreur d'accessibilité détectée par les contrôles automatiques.
+- **SC-006**: Aucun lancement n'échoue à cause d'une incompatibilité connue entre un outil et une IA.
+- **SC-007**: Les parcours se font sur téléphone et uniquement au clavier, sans erreur d'accessibilité détectée par les contrôles automatiques.
 
 ## Assumptions
 
@@ -239,7 +271,10 @@ le fichier, et qu'aucun accès, aucune adresse et aucun nom de compte n'y sont.
   - Notion (https://developers.notion.com/guides/mcp/build-mcp-client) et Google (https://developers.google.com/workspace/guides/configure-mcp-servers) fournissent leurs propres outils MCP. Celui de Gmail prépare des brouillons ; sa page n'indique pas d'envoi. Un assistant ne promet donc pas d'envoyer un mail.
 - Ces différences conduisent à faire passer chaque action par Regissia plutôt que de confier les accès à l'IA. Le plan dira comment.
 - Google demande une inscription de Regissia, à faire par Christoph. Tant qu'elle est en mode test, elle est limitée à 100 personnes, dont l'accord expire au bout de 7 jours (https://support.google.com/cloud/answer/15549945). L'ouverture à tous peut demander une vérification par Google (https://support.google.com/cloud/answer/9110914). Elle ne fait pas partie de cette fonctionnalité.
-- Un outil ajouté par son adresse reste sous la responsabilité de l'organisation.
+- La liste des actions suit le standard (https://modelcontextprotocol.io/specification/latest/server/tools.md). Celui-ci demande de ne pas se fier à ce qu'un outil dit de lui-même s'il n'est pas de confiance, d'où la vérification par Regissia.
+- Le registre public des outils MCP (https://modelcontextprotocol.io/registry/about.md) aide à en trouver, mais n'alimente pas le catalogue : il est en préversion et ne garantit pas leur sécurité.
+- Le délai de 15 minutes vient des IA : l'espace de travail d'un lancement avec ChatGPT est effacé après 20 minutes sans activité.
+- Un éditeur peut n'accepter que certaines applications. Pour chaque outil du catalogue, l'accès de Regissia sera vérifié au moment du plan.
 - L'usage des outils allonge les échanges avec l'IA, donc le coût facturé par son fournisseur. L'écran le rappelle.
 - Aucun e-mail ne prévient d'une demande d'accord : elle est visible dans l'application.
 - La landing page n'est pas modifiée ici.
