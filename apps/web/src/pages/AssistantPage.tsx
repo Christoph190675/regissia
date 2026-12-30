@@ -4,6 +4,7 @@ import { ask, send, UNAVAILABLE } from '../api.ts'
 import type { Assistant, AssistantInput, ConnectorChoice } from '../assistants.ts'
 import { competenceAddress, TO_COMPLETE, type CompetenceCard } from '../competences.ts'
 import { AssistantWizard, explainAssistant, InheritedContext } from '../components/AssistantWizard.tsx'
+import { AiIcon } from '../components/AiIcon.tsx'
 import { ExportPanel } from '../components/ExportPanel.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { Panel } from '../components/Panel.tsx'
@@ -13,6 +14,7 @@ import { canUseFolders } from '../folders/local.ts'
 import { useFolder } from '../folders/useFolder.ts'
 import { useListing } from '../listing.ts'
 import { useOrganization, useUser } from '../session.tsx'
+import { explainIncompatibility, type AssistantTool } from '../tools.ts'
 import { buildTree, pathTo, type Space, type Workspace } from '../tree.ts'
 
 export function AssistantPage() {
@@ -41,7 +43,7 @@ function LoadedAssistant({ id }: { id: string }) {
   return <AssistantDetails assistant={data.assistant} load={load} />
 }
 
-type Opened = 'edit' | 'competences' | 'delete'
+type Opened = 'edit' | 'competences' | 'tools' | 'delete'
 type AssistantDetailsProps = { assistant: Assistant; load: () => Promise<unknown> }
 
 function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
@@ -74,11 +76,15 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
     const known = competences.map(({ id }) => id)
     const sameCompetences = known.length === input.competenceIds.length && known.every((id) => input.competenceIds.includes(id))
     // Seul ce qui change est envoyé, pour ne pas annuler la modification d'un collègue.
+    const sameTools =
+      assistant.tools.length === input.tools.length &&
+      assistant.tools.every(({ tool, mode }) => input.tools.some((one) => one.tool === tool && one.mode === mode))
     const change = {
       ...(input.name !== assistant.name && { name: input.name }),
       ...(input.description !== assistant.description && { description: input.description }),
       ...(input.connectorId !== (connector?.id ?? null) && { connectorId: input.connectorId }),
       ...(!sameCompetences && { competenceIds: input.competenceIds }),
+      ...(!sameTools && { tools: input.tools }),
     }
     if (Object.keys(change).length > 0) {
       const result = await send('PATCH', `/api/assistants/${assistant.id}`, change)
@@ -125,11 +131,12 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
           {opened !== 'delete' ? (
             <AssistantWizard
               title="Modifier l’assistant"
+              main
               submitLabel="Enregistrer"
               space={workspace}
               context={context}
               current={assistant}
-              start={opened === 'competences' ? 'competences' : 'identity'}
+              {...(opened !== 'edit' && { only: opened })}
               onSubmit={edit}
               onCancel={close}
             />
@@ -154,6 +161,10 @@ function AssistantDetails({ assistant, load }: AssistantDetailsProps) {
           <Competences
             competences={assistant.competences}
             onChoose={claims.includes('ASSISTANT:WRITE') ? () => open('competences') : undefined}
+          />
+          <Tools
+            tools={assistant.tools}
+            onChoose={claims.includes('ASSISTANT:WRITE') ? () => open('tools') : undefined}
           />
           <ExportPanel
             assistant={assistant}
@@ -190,6 +201,38 @@ function Competences({ competences, onChoose }: CompetencesProps) {
       {onChoose && (
         <button type="button" className="link-button" onClick={onChoose}>
           Ajouter ou retirer des compétences
+        </button>
+      )}
+    </section>
+  )
+}
+
+/** Ce que tout membre qui peut consulter l'assistant voit de ses outils. */
+function Tools({ tools, onChoose }: { tools: AssistantTool[]; onChoose: (() => void) | undefined }) {
+  return (
+    <section className="section" aria-labelledby="outils">
+      <h2 id="outils">Ses outils</h2>
+      {tools.length === 0 && <p>Aucun. Avec un outil, il peut utiliser une application, comme vos mails ou Notion.</p>}
+      <ul className="tools">
+        {tools.map(({ tool, name, icon, mode, available, reason, onlyWith }) => (
+          <li key={tool}>
+            <p className="with-icon">
+              <AiIcon app={name} icon={icon} />
+              <span>
+                <strong>{name}</strong>
+                <span className="hint block">{mode === 'read' ? 'Consulte seulement' : 'Consulte, et modifie avec l’accord de la personne'}</span>
+              </span>
+            </p>
+            {!available && <p className="notice notice-warning">Indisponible : il n’est plus actif dans votre organisation.</p>}
+            {available && reason && (
+              <p className="notice notice-warning">Inutilisable avec cette IA. {explainIncompatibility(reason, onlyWith)}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {onChoose && (
+        <button type="button" className="link-button" onClick={onChoose}>
+          Ajouter ou retirer des outils
         </button>
       )}
     </section>

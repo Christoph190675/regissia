@@ -1,6 +1,7 @@
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { createFakeApps } from './fake-apps.ts'
 
 /**
  * Fausse IA : répond comme les API de Claude, d'OpenAI et de Google, sans rien facturer. Les vraies
@@ -9,11 +10,16 @@ import type { AddressInfo } from 'node:net'
  * Une clé acceptée s'écrit « sk-compte-suite ». Le texte de la demande choisit ce qui arrive :
  * REFUS, LONG, PAUSE, ATTENDRE, CREDIT, MODELE, INCOMPATIBLE, GROS, NUL ou une réponse normale.
  *
+ * Quand Regissia lui donne des outils, chaque ligne « OUTIL gmail search_threads {"texte":"devis"} » de la
+ * demande est une action à faire, après lecture du mode d'emploi de la première. ENSEMBLE les demande
+ * toutes à la fois, et BOUCLE les redemande sans fin. La réponse reprend ce que les outils ont rendu.
+ *
  * Elle joue aussi l'IA d'exemple de src/modele-composant.js, sous le nom api.exemple.test.
  */
 type Skill = { account: string; name: string; versions: string[] }
 type StoredFile = { name: string; content: Buffer; size?: number }
-type Run = { skill: Skill; prompt: string; files: StoredFile[] }
+type Run = { skill: Skill; prompt: string; files: StoredFile[]; results?: string[] }
+type Call = { name: string; input: Record<string, unknown> }
 
 const MODELS = {
   anthropic: [
@@ -28,6 +34,19 @@ const MODELS = {
   openai: ['gpt-essai', 'gpt-autre', 'text-embedding-essai', 'gpt-image-essai', 'whisper-essai'],
   gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-image-essai'],
   exemple: ['exemple-1', 'exemple-2'],
+}
+
+/** Actions suivantes d'un travail, d'après les réponses déjà reçues. Rien quand il est temps de conclure. */
+function nextCalls(prompt: string, received: number, functions: string[]): Call[] {
+  if (functions.length === 0) return []
+  if (!functions.includes('mode_emploi') || !functions.includes('utiliser_outil')) throw new Error('fonctions absentes')
+  const asked = [...prompt.matchAll(/^OUTIL (\S+) (\S+) (.*)$/gm)].map(([, outil, action, args]) => ({ outil, action, arguments: args }))
+  const [first] = asked
+  if (!first) return []
+  if (received === 0) return [{ name: 'mode_emploi', input: { outil: first.outil, action: first.action } }]
+  const uses = asked.map((input) => ({ name: 'utiliser_outil', input }))
+  if (prompt.includes('BOUCLE')) return uses.slice(0, 1)
+  return prompt.includes('ENSEMBLE') ? (received === 1 ? uses : []) : uses.slice(received - 1, received)
 }
 
 class Refusal extends Error {
@@ -45,10 +64,10 @@ export async function startFakeAi(port = 0) {
   const skills = new Map<string, Skill>()
   const files = new Map<string, StoredFile>()
   const containers = new Map<string, { skill: Skill; files: StoredFile[]; outputs: string[] }>()
-  const responses = new Map<string, { run: Run; containerId: string; polls: number }>()
+  const responses = new Map<string, { run: Run; containerId: string; polls: number; functions: string[] }>()
   /** Environnements de Google, et travaux de Google et de l'IA d'exemple. */
   const environments = new Map<string, { account: string; sources: { target: string; content: string }[]; files: Map<string, StoredFile> }>()
-  const works = new Map<string, { prompt: string; environment?: string; skill: Skill; files: StoredFile[]; outputs: string[]; polls: number }>()
+  const works = new Map<string, { prompt: string; environment?: string; skill: Skill; files: StoredFile[]; outputs: string[]; polls: number; results?: string[]; functions?: string[] }>()
   const state = {
     environments,
     works,
@@ -59,6 +78,10 @@ export async function startFakeAi(port = 0) {
     containers,
     responses,
     cancelled: 0,
+    /** Tout ce que les trois IA ont reçu. */
+    received: [] as string[],
+    /** Google refuse un travail en arrière-plan qui a des fonctions. */
+    foregroundOnly: false,
     /** Panne générale : toutes les demandes échouent. */
     down: false,
     /** Modèles retirés par le fournisseur. */
@@ -116,8 +139,8 @@ export async function startFakeAi(port = 0) {
     }
     return produced
   }
-  const answerOf = ({ skill, prompt }: Run) =>
-    `Voici le résultat de ${skill.name}.${prompt.includes('NUL') ? '\0' : ''}`
+  const answerOf = ({ skill, prompt, results = [] }: Run) =>
+    `Voici le résultat de ${skill.name}.${prompt.includes('NUL') ? '\0' : ''}${results.map((result) => `\n[${result}]`).join('')}`
 
   function failIfAsked(prompt: string, provider: 'anthropic' | 'openai' | 'gemini' | 'exemple') {
     if (prompt.includes('MODELE')) throw missing()
@@ -154,7 +177,7 @@ export async function startFakeAi(port = 0) {
     const message = JSON.parse(body.toString('utf8')) as {
       container: { id?: string; skills: { skill_id: string; version: string }[] }
       tools: { name: string }[]
-      messages: { role: string; content: { type: string; text?: string; file_id?: string }[] }[]
+      messages: { role: string; content: { type: string; text?: string; file_id?: string; tool_use_id?: string; content?: string }[] }[]
     }
     const [reference] = message.container.skills
     const skill = skillIn(account, reference!.skill_id)
@@ -164,7 +187,8 @@ export async function startFakeAi(port = 0) {
     const prompt = asked[0]!.text!
     failIfAsked(prompt, 'anthropic')
     const joined = asked.flatMap(({ file_id }) => (file_id ? [files.get(file_id)!] : []))
-    const run = { skill, prompt, files: joined }
+    const results = message.messages.flatMap(({ content }) => content.flatMap((block) => (block.type === 'tool_result' ? [block.content!] : [])))
+    const run = { skill, prompt, files: joined, results }
 
     const stream = (stopReason: string, content: object[]) => {
       reply.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -175,7 +199,10 @@ export async function startFakeAi(port = 0) {
       const base = { id: 'msg', type: 'message', role: 'assistant', model: 'claude-essai', content: [], usage }
       send('message_start', { message: { ...base, container, stop_reason: null, stop_sequence: null } })
       content.forEach((block, index) => {
-        send('content_block_start', { index, content_block: block })
+        const { type, input } = block as { type: string; input?: object }
+        const called = type === 'tool_use'
+        send('content_block_start', { index, content_block: called ? { ...block, input: {} } : block })
+        if (called) send('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } })
         send('content_block_stop', { index })
       })
       send('message_delta', { delta: { stop_reason: stopReason, stop_sequence: null, container }, usage })
@@ -193,6 +220,14 @@ export async function startFakeAi(port = 0) {
     if (prompt.includes('LONG')) return stream('max_tokens', [text('Voici le dé')])
     if (prompt.includes('PAUSE') && message.messages.length === 1) return stream('pause_turn', [text('Je cherche.')])
     if (message.messages.length > 1 && message.container.id !== 'conteneur') throw missing()
+    const functions = message.tools.map(({ name }) => name).filter((name) => /^(mode_emploi|utiliser_outil)$/.test(name))
+    const calls = nextCalls(prompt, results.length, functions)
+    if (calls.length > 0) {
+      return stream('tool_use', [
+        text('Je regarde.'),
+        ...calls.map((call, index) => ({ type: 'tool_use', id: `appel_${results.length + index}`, caller: { type: 'direct' }, ...call })),
+      ])
+    }
     return stream('end_turn', [
       text('Je commence.'),
       { type: 'server_tool_use', id: 'outil', name: 'bash_code_execution', input: {}, caller: { type: 'direct' } },
@@ -253,29 +288,50 @@ export async function startFakeAi(port = 0) {
 
     if (!id) {
       const asked = JSON.parse(body.toString('utf8')) as {
-        input: string
+        input: string | { type: string; output: string }[]
+        previous_response_id?: string
         background: boolean
-        tools: { type: string; environment?: { container_id: string } }[]
+        tools: { type: string; name?: string; environment?: { container_id: string } }[]
       }
       const containerId = asked.tools.find(({ type }) => type === 'shell')!.environment!.container_id
       const container = containers.get(containerId)
       if (!container || !asked.background) throw missing()
-      failIfAsked(asked.input, 'openai')
       const response = newId('resp')
-      const run = { skill: container.skill, prompt: asked.input, files: container.files }
-      responses.set(response, { run, containerId, polls: 0 })
+      const functions = asked.tools.flatMap(({ type, name }) => (type === 'function' ? [name!] : []))
+      if (typeof asked.input === 'string') {
+        failIfAsked(asked.input, 'openai')
+        const run = { skill: container.skill, prompt: asked.input, files: container.files, results: [] }
+        responses.set(response, { run, containerId, polls: 0, functions })
+      } else {
+        const previous = responses.get(asked.previous_response_id!)
+        if (previous?.containerId !== containerId) throw missing()
+        const results = [...previous.run.results!, ...asked.input.map(({ output }) => output)]
+        responses.set(response, { run: { ...previous.run, results }, containerId, polls: 0, functions })
+      }
       return { id: response, object: 'response', status: 'queued', output: [] }
     }
     const found = responses.get(id)
     if (!found) throw missing()
     if (action === 'cancel') return ++state.cancelled && { id, status: 'cancelled', output: [] }
     if (request.method === 'DELETE') return responses.delete(id) && {}
-    const { run, containerId } = found
+    const { run, containerId, functions } = found
     const message = (part: object) => ({ type: 'message', id: 'msg', role: 'assistant', status: 'completed', content: [part] })
     const done = (status: string, extra: object) => ({ id, object: 'response', status, output: [], ...extra })
     if (run.prompt.includes('ATTENDRE') || found.polls++ === 0) return done('in_progress', {})
     if (run.prompt.includes('REFUS')) return done('completed', { output: [message({ type: 'refusal', refusal: 'Non' })] })
     if (run.prompt.includes('LONG')) return done('incomplete', { incomplete_details: { reason: 'max_output_tokens' } })
+    const calls = nextCalls(run.prompt, run.results!.length, functions)
+    if (calls.length > 0) {
+      const output = calls.map(({ name, input }, index) => ({
+        type: 'function_call',
+        id: `fc_${index}`,
+        call_id: `appel_${index}`,
+        name,
+        arguments: JSON.stringify(input),
+        status: 'completed',
+      }))
+      return done('completed', { output })
+    }
     containers.get(containerId)!.outputs.push(...produce(run))
     return done('completed', { output: [message({ type: 'output_text', text: answerOf(run), annotations: [] })] })
   }
@@ -323,9 +379,22 @@ export async function startFakeAi(port = 0) {
     }
     if (kind !== 'interactions') throw missing()
     if (!id) {
-      const asked = json() as { agent: string; agent_config: { model: string }; environment: string; input: string; background: boolean }
+      const asked = json() as { agent: string; agent_config: { model: string }; environment: string; input: string | { result: string }[]; background: boolean; previous_interaction_id?: string; tools?: { type: string; name?: string }[] }
       const environment = environments.get(asked.environment)
-      if (!environment || !asked.background || !asked.agent.startsWith('antigravity-')) throw missing()
+      if (!environment || !asked.agent.startsWith('antigravity-')) throw missing()
+      const functions = (asked.tools ?? []).flatMap(({ type, name: own }) => (type === 'function' ? [own!] : []))
+      if (asked.background === (functions.length > 0 && state.foregroundOnly)) {
+        throw new Refusal(400, { code: 400, message: 'arrière-plan refusé' })
+      }
+      if (functions.length > 0 && !asked.tools!.some(({ type }) => type === 'code_execution')) throw missing()
+      const polls = asked.background ? 0 : 1
+      if (typeof asked.input !== 'string') {
+        const previous = works.get(asked.previous_interaction_id!)
+        if (previous?.environment !== asked.environment) throw missing()
+        const next = newId('int')
+        works.set(next, { ...previous, results: [...previous.results!, ...asked.input.map(({ result }) => result)], functions, polls })
+        return asked.background ? { id: next, status: 'queued' } : progress(next)
+      }
       failIfAsked(asked.input, 'gemini')
       const [source] = environment.sources
       const name = /^\/\.agents\/skills\/([^/]+)\/SKILL\.md$/.exec(source!.target)?.[1]
@@ -334,15 +403,26 @@ export async function startFakeAi(port = 0) {
       if (!linksOf(source!.content).every((link) => targets.includes(`/.agents/skills/${name}/${link}`))) throw missing()
       const work = newId('int')
       const skill = { account, name, versions: [environment.sources.map(({ content }) => content).join('\n')] }
-      works.set(work, { prompt: asked.input, environment: asked.environment, skill, files: [...environment.files.values()], outputs: [], polls: 0 })
-      return { id: work, status: 'queued' }
+      works.set(work, { prompt: asked.input, environment: asked.environment, skill, files: [...environment.files.values()], outputs: [], polls, results: [], functions })
+      return asked.background ? { id: work, status: 'queued' } : progress(work)
     }
     const work = works.get(id)
     if (!work) throw missing()
     if (action === 'cancel') return ++state.cancelled && { id, status: 'cancelled' }
     if (request.method === 'DELETE') return works.delete(id) && {}
+    return progress(id)
+  }
+
+  /** État d'un travail de Google. */
+  function progress(id: string) {
+    const work = works.get(id)!
     if (work.prompt.includes('ATTENDRE') || work.polls++ === 0) return { id, status: 'in_progress' }
     if (work.prompt.includes('LONG')) return { id, status: 'incomplete' }
+    const calls = nextCalls(work.prompt, work.results!.length, work.functions!)
+    if (calls.length > 0) {
+      const steps = calls.map(({ name, input }, index) => ({ type: 'function_call', id: `appel_${index}`, name, arguments: input }))
+      return { id, status: 'requires_action', steps }
+    }
     if (!work.prompt.includes('SANS FICHIER')) {
       for (const file of produce(work)) {
         const output = files.get(file)!
@@ -411,6 +491,8 @@ export async function startFakeAi(port = 0) {
     return { id, filename: file.name, size_bytes: file.size ?? file.content.length, downloadable: true }
   }
 
+  const apps = createFakeApps(() => address)
+  let address = ''
   const server = createServer(async (request, reply) => {
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(chunk as Buffer)
@@ -418,8 +500,10 @@ export async function startFakeAi(port = 0) {
     const path = request.url!.split('?')[0]!
     try {
       if (path === '/') return void reply.end('ok')
+      if (await apps.handle(path, request, body, reply)) return
       if (state.down) throw new Refusal(500, { type: 'api_error', message: 'panne' })
       const [, name = ''] = path.split('/')
+      if (!path.includes('exemple')) state.received.push(body.toString('utf8'))
       const services = { anthropic, openai, gemini, 'api.exemple.test': exemple }
       const service = Object.hasOwn(services, name) ? services[name as keyof typeof services] : undefined
       if (!service) throw missing()
@@ -435,10 +519,12 @@ export async function startFakeAi(port = 0) {
   })
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
+  address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   return {
     ...state,
     state,
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    apps: apps.state,
+    url: address,
     close: async () => {
       server.closeAllConnections()
       await new Promise((resolve) => server.close(resolve))

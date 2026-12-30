@@ -12,6 +12,8 @@ const env = {
   AUTH_SECRET: 'cle-utilisee-seulement-par-les-tests',
   CONNECTOR_SECRET: 'autre-cle-utilisee-seulement-par-les-tests',
   AI_TEST_URL: '',
+  GOOGLE_CLIENT_ID: 'client-de-test',
+  GOOGLE_CLIENT_SECRET: 'cle-du-client-de-test',
   SMTP_URL: 'smtp://127.0.0.1:1025',
   MAIL_FROM: 'Regissia <bonjour@regissia.test>',
   TRUSTED_PROXIES: '0',

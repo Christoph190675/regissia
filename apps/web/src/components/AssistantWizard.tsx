@@ -14,44 +14,55 @@ import { isAdmin } from '../claims.ts'
 import { MAX_COMPETENCES, type CompetenceTexts, type ListedCompetence } from '../competences.ts'
 import { useListing } from '../listing.ts'
 import { useUser } from '../session.tsx'
+import { useToolAccounts, type Tool, type ToolSetting } from '../tools.ts'
 import { AiIcon } from './AiIcon.tsx'
 import { CompetencePicker } from './CompetencePicker.tsx'
 import { CompetenceWizard } from './CompetenceWizard.tsx'
 import { Field } from './Field.tsx'
 import { Panel } from './Panel.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
+import { ToolPicker, ToolWarning } from './ToolPicker.tsx'
 
-const steps = { identity: 'L’assistant', competences: 'Ses compétences' }
+const steps = { identity: 'L’assistant', competences: 'Ses compétences', tools: 'Ses outils' }
 export type Step = keyof typeof steps
-const path = Object.keys(steps) as Step[]
 
 const NAME_TAKEN = 'Un assistant de cet espace porte déjà ce nom.'
 
 type AssistantWizardProps = {
   title: string
+  /** Quand aucun autre titre n'est affiché au-dessus. */
+  main?: boolean
   submitLabel: string
   /** Espace de l'assistant, dont il reçoit le contexte. */
   space: { id: string; name: string }
   context: { text: string; complete: boolean }
   /** Assistant à modifier. Absent pour une création. */
   current?: Assistant
-  /** Étape ouverte en premier. */
-  start?: Step
+  /** Seule étape à montrer. Absente : toutes. */
+  only?: Step
   /** Renvoie le résultat d'un refus, ou rien si l'action est terminée. */
   onSubmit: (input: AssistantInput) => Promise<Exclude<ApiResult, 'ok'> | undefined>
   onCancel: () => void
 }
 
 /** Parcours en étapes. Rien n'est enregistré avant la dernière, et revenir en arrière garde la saisie. */
-export function AssistantWizard({ title, submitLabel, space, context, current, start, onSubmit, onCancel }: AssistantWizardProps) {
+export function AssistantWizard({ title, main, submitLabel, space, context, current, only, onSubmit, onCancel }: AssistantWizardProps) {
   const { claims } = useUser()
-  const [step, setStep] = useState<Step>(start ?? 'identity')
+  const [step, setStep] = useState<Step>(only ?? 'identity')
+  const path = only ? [only] : (Object.keys(steps) as Step[])
+  const last = step === path.at(-1)
   const [name, setName] = useState(current?.name ?? '')
   const [description, setDescription] = useState(current?.description ?? '')
   const [connectorId, setConnectorId] = useState(current?.connector?.id ?? null)
   const [errors, setErrors] = useState<{ name?: string; description?: string }>({})
   const [competenceIds, setCompetenceIds] = useState(() => current?.competences.map(({ id }) => id) ?? [])
   const { data, failed, load } = useListing<{ competences: ListedCompetence[] }>('/api/competences')
+  const [tools, setTools] = useState<ToolSetting[]>(() => current?.tools.map(({ tool, mode }) => ({ tool, mode })) ?? [])
+  const catalog = useListing<{ tools: Tool[] }>('/api/tools')
+  const activeTools = catalog.data?.tools.filter(({ active }) => active)
+  const { accounts } = useToolAccounts()
+  const choices = useConnectorChoices()
+  const connector = choices === 'failed' ? undefined : choices?.find(({ id }) => id === connectorId)
   /** Création d'une compétence, à la place du parcours, dont la saisie est gardée. */
   const [creating, setCreating] = useState(false)
 
@@ -65,8 +76,13 @@ export function AssistantWizard({ title, submitLabel, space, context, current, s
     return undefined
   }
 
+  async function leaveCompetences() {
+    setStep('tools')
+    return undefined
+  }
+
   async function finish(): Promise<Notice | undefined> {
-    const refused = await onSubmit({ name: name.trim(), description: description.trim(), connectorId, competenceIds })
+    const refused = await onSubmit({ name: name.trim(), description: description.trim(), connectorId, competenceIds, tools })
     if (!refused) return undefined
     if (refused === 'name_taken') {
       setErrors({ name: NAME_TAKEN })
@@ -76,7 +92,9 @@ export function AssistantWizard({ title, submitLabel, space, context, current, s
     if (refused === 'unknown_competence') {
       const latest = await load()
       if (latest) setCompetenceIds(competenceIds.filter((id) => latest.competences.some((one) => one.id === id)))
+      if (!only) setStep('competences')
     }
+    if (refused === 'unknown_tool') await catalog.load()
     return { ok: false, text: explainAssistant(refused) }
   }
 
@@ -104,14 +122,16 @@ export function AssistantWizard({ title, submitLabel, space, context, current, s
   const previous = path[path.indexOf(step) - 1]
   return (
     // La clé replace le curseur au début de chaque étape.
-    <Panel key={step} title={title} onCancel={onCancel} onBack={previous && (() => setStep(previous))}>
-      <ol className="steps" aria-label="Étapes">
-        {path.map((key, index) => (
-          <li key={key} aria-current={key === step ? 'step' : undefined}>
-            {index + 1}. {steps[key]}
-          </li>
-        ))}
-      </ol>
+    <Panel key={step} title={title} main={main} onCancel={onCancel} onBack={previous && (() => setStep(previous))}>
+      {!only && (
+        <ol className="steps" aria-label="Étapes">
+          {path.map((key, index) => (
+            <li key={key} aria-current={key === step ? 'step' : undefined}>
+              {index + 1}. {steps[key]}
+            </li>
+          ))}
+        </ol>
+      )}
 
       {step === 'identity' && (
         <SubmitForm submitLabel="Continuer" sendingLabel="Un instant…" onSubmit={leaveIdentity}>
@@ -129,19 +149,38 @@ export function AssistantWizard({ title, submitLabel, space, context, current, s
             onChange={(event) => setDescription(event.target.value)}
             error={errors.description}
           />
-          <ConnectorSelect value={connectorId} onChange={setConnectorId} />
+          <ConnectorSelect choices={choices} value={connectorId} onChange={setConnectorId} />
+          <ToolWarning tools={activeTools ?? []} connector={connector} chosen={tools} onChange={setTools} />
           <InheritedContext space={space} context={context} />
         </SubmitForm>
       )}
 
       {step === 'competences' && (
-        <SubmitForm submitLabel={submitLabel} sendingLabel="Enregistrement…" onSubmit={finish}>
+        <SubmitForm
+          submitLabel={last ? submitLabel : 'Continuer'}
+          sendingLabel={last ? 'Enregistrement…' : 'Un instant…'}
+          onSubmit={last ? finish : leaveCompetences}
+        >
           <CompetencePicker
             competences={data?.competences}
             failed={failed}
             chosen={competenceIds}
             onChange={setCompetenceIds}
             onCreate={claims.includes('ASSISTANT:CREATE') ? () => setCreating(true) : undefined}
+          />
+        </SubmitForm>
+      )}
+
+      {step === 'tools' && (
+        <SubmitForm submitLabel={submitLabel} sendingLabel="Enregistrement…" onSubmit={finish}>
+          <ToolPicker
+            tools={activeTools}
+            failed={catalog.failed}
+            current={current?.tools ?? []}
+            connector={connector}
+            accounts={Array.isArray(accounts) ? accounts : []}
+            chosen={tools}
+            onChange={setTools}
           />
         </SubmitForm>
       )}
@@ -162,11 +201,10 @@ const choiceProblems: Record<ConnectorStatus, string> = {
   unsupported: ' : plus pris en charge',
 }
 
-type ConnectorSelectProps = { value: string | null; onChange: (id: string | null) => void }
+type Choices = ConnectorChoice[] | 'failed' | undefined
 
-function ConnectorSelect({ value, onChange }: ConnectorSelectProps) {
-  const id = useId()
-  const [choices, setChoices] = useState<ConnectorChoice[] | 'failed'>()
+function useConnectorChoices(): Choices {
+  const [choices, setChoices] = useState<Choices>()
   useEffect(() => {
     let left = false
     void ask<{ connectors: ConnectorChoice[] }>('GET', '/api/connectors/choices').then((answer) => {
@@ -176,7 +214,13 @@ function ConnectorSelect({ value, onChange }: ConnectorSelectProps) {
       left = true
     }
   }, [])
+  return choices
+}
 
+type ConnectorSelectProps = { choices: Choices; value: string | null; onChange: (id: string | null) => void }
+
+function ConnectorSelect({ choices, value, onChange }: ConnectorSelectProps) {
+  const id = useId()
   if (!choices) return <p role="status">Chargement des connecteurs…</p>
   if (choices === 'failed') return <p role="alert">{UNAVAILABLE}</p>
   if (choices.length === 0) return <NoConnector />
@@ -256,6 +300,8 @@ export function explainAssistant(result: ApiResult): string {
       return 'Cet espace a atteint la limite de 100 assistants.'
     case 'unknown_competence':
       return 'Une compétence choisie vient d’être supprimée. Elle est retirée de votre choix : vérifiez-le, puis enregistrez.'
+    case 'unknown_tool':
+      return 'Un outil choisi vient d’être désactivé. Vérifiez votre choix, puis enregistrez.'
     case 'no_competence':
       return 'Donnez d’abord une compétence à cet assistant.'
     case 'not_found':

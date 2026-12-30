@@ -22,6 +22,7 @@ const assistant: AssistantSource = {
   description: 'Gère mes devis et mes factures',
   context: 'Je suis fleuriste.',
   competences: [chiffrage, relance],
+  tools: [],
 }
 
 /** En-tête de SKILL.md, contrôlé selon https://agentskills.io/specification. */
@@ -136,4 +137,19 @@ test('l’empreinte suit chaque fichier', () => {
   const changed = { ...assistant, competences: [chiffrage, { ...relance, limits: 'Autre' }] }
   expect(fingerprintOf(buildAssistantSkill(assistant))).toBe(before)
   expect(fingerprintOf(buildAssistantSkill(changed))).not.toBe(before)
+  // Celle d'avant les outils : un assistant déjà envoyé, sans outil, n'est pas à renvoyer.
+  expect(before).toBe('ab3293a37575d0e776eb6d43f212e8908eacb814f81c81597e0bf89a4de50156')
+})
+
+test('un assistant cite ses outils et leur réglage, et tout changement se voit', () => {
+  const notion = { name: 'Notion', mode: 'read' as const }
+  const skill = buildAssistantSkill({ ...assistant, tools: [notion, { name: 'Gmail', mode: 'approve' }] })
+  const [main] = skill.files.map(({ content }) => content)
+  expect(main).toContain('## Outils')
+  expect(main).toContain('- Notion : consulter seulement, ne rien modifier.')
+  expect(main).toContain('- Gmail : consulter, et modifier seulement avec l’accord de la personne')
+  const prints = [[], [notion], [{ ...notion, mode: 'approve' as const }]].map((tools) =>
+    fingerprintOf(buildAssistantSkill({ ...assistant, tools })),
+  )
+  expect(new Set(prints).size).toBe(3)
 })

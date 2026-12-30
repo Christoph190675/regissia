@@ -5,6 +5,7 @@ import {
   findAssistant,
   listAssistants,
   MAX_COMPETENCES,
+  MAX_TOOLS,
   readAssistant,
   updateAssistant,
   type AssistantInput,
@@ -29,9 +30,20 @@ const properties = {
     items: { type: 'string', format: 'uuid' },
   },
 } as const
+const tools = {
+  type: 'array',
+  maxItems: MAX_TOOLS,
+  items: {
+    type: 'object',
+    required: ['tool', 'mode'],
+    properties: { tool: { type: 'string', pattern: '^[a-z0-9-]{1,40}$' }, mode: { enum: ['read', 'approve'] } },
+  },
+} as const
 
-const createSchema = { type: 'object', required: Object.keys(properties), properties } as const
-const updateSchema = { type: 'object', minProperties: 1, properties } as const
+const createSchema = { type: 'object', required: Object.keys(properties), properties: { ...properties, tools } } as const
+const updateSchema = { type: 'object', minProperties: 1, properties: { ...properties, tools } } as const
+/** Un même outil ne peut pas avoir deux réglages. */
+const hasDuplicates = ({ tools = [] }: Partial<AssistantInput>) => new Set(tools.map(({ tool }) => tool)).size < tools.length
 
 export const idSchema = {
   type: 'object',
@@ -42,13 +54,15 @@ export const idSchema = {
 // Un texte de 20 000 caractères accentués dépasse la limite habituelle des demandes.
 export const bodyLimit = 128 * 1_024
 
-type Status = 'ok' | AssistantRefusal | 'no_competence'
+type Status = 'ok' | AssistantRefusal | 'no_competence' | 'invalid_request'
 const codes: Record<Status, number> = {
   ok: 200,
+  invalid_request: 400,
   not_found: 404,
   name_taken: 409,
   no_competence: 422,
   unknown_competence: 422,
+  unknown_tool: 422,
   too_many_assistants: 422,
 }
 const answer = (reply: FastifyReply, result: { status: Status }) =>
@@ -76,7 +90,7 @@ export function registerAssistantRoutes(
   app.get<ById>('/api/assistants/:id', { schema: { params: idSchema } }, async (request, reply) => {
     const actor = await authorize(request, reply, 'ASSISTANT:READ')
     if (!actor) return reply
-    const assistant = await readAssistant(db, catalog, actor.organization.id, request.params.id)
+    const assistant = await readAssistant(db, catalog, actor.organization.id, request.params.id, actor.id)
     return assistant
       ? { status: 'ok', organization: actor.organization, assistant }
       : answer(reply, { status: 'not_found' })
@@ -88,7 +102,8 @@ export function registerAssistantRoutes(
     async (request, reply) => {
       const actor = await authorize(request, reply, 'ASSISTANT:CREATE')
       if (!actor) return reply
-      return answer(reply, await createAssistant(db, actor.organization.id, request.params.id, request.body))
+      if (hasDuplicates(request.body)) return answer(reply, { status: 'invalid_request' })
+      return answer(reply, await createAssistant(db, catalog, actor.organization.id, request.params.id, request.body))
     },
   )
 
@@ -98,7 +113,8 @@ export function registerAssistantRoutes(
     async (request, reply) => {
       const actor = await authorize(request, reply, 'ASSISTANT:WRITE')
       if (!actor) return reply
-      return answer(reply, await updateAssistant(db, actor.organization.id, request.params.id, request.body))
+      if (hasDuplicates(request.body)) return answer(reply, { status: 'invalid_request' })
+      return answer(reply, await updateAssistant(db, catalog, actor.organization.id, request.params.id, request.body))
     },
   )
 
@@ -113,7 +129,7 @@ export function registerAssistantRoutes(
   app.get<ById>('/api/assistants/:id/skill', { schema: { params: idSchema } }, async (request, reply) => {
     const actor = await authorize(request, reply, 'ASSISTANT:EXPORT')
     if (!actor) return reply
-    const found = await findAssistant(db, actor.organization.id, request.params.id)
+    const found = await findAssistant(db, catalog, actor.organization.id, request.params.id)
     if (!found) return answer(reply, { status: 'not_found' })
     if (found.competences.length === 0) return answer(reply, { status: 'no_competence' })
     return sendSkill(reply, buildAssistantSkill(found.source))

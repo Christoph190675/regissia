@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { download, send } from '../api.ts'
 import { INSTALLED, type Assistant, type AssistantConnector } from '../assistants.ts'
 import { useUser } from '../session.tsx'
+import { listNames } from '../tools.ts'
 import { AiIcon } from './AiIcon.tsx'
 import { explainAssistant, NoConnector } from './AssistantWizard.tsx'
 import { ImportGuides } from './ImportGuides.tsx'
@@ -142,6 +143,13 @@ function Download({ assistant }: { assistant: Assistant }) {
     <section className="section" aria-labelledby="telecharger">
       <h2 id="telecharger">L’utiliser dans votre application</h2>
       <p>Téléchargez l’assistant, puis ajoutez le fichier à votre IA, sans le décompresser.</p>
+      {assistant.tools.length > 0 && (
+        <p className="notice notice-warning">
+          Le fichier cite ses outils ({listNames(assistant.tools.map(({ name }) => name))}), mais ne contient aucun accès.
+          Reliez ces applications dans l’autre IA, si elle et votre abonnement le permettent. L’accord que Regissia
+          demande avant chaque modification ne s’y applique pas.
+        </p>
+      )}
       <button type="button" className="button button-wide button-light" onClick={() => void start()}>
         Télécharger l’assistant
       </button>

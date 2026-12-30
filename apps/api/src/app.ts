@@ -20,6 +20,9 @@ import { createAuthorize, registerRoleRoutes } from './role-routes.ts'
 import { registerRunRoutes } from './run-routes.ts'
 import { createRunner } from './runs.ts'
 import { createSecretBox } from './secret-box.ts'
+import { createToolClient } from './tool-client.ts'
+import { registerToolRoutes } from './tool-routes.ts'
+import { loadTools, TOOLS } from './tools/index.ts'
 import { createUploader } from './uploads.ts'
 import { registerWorkspaceRoutes } from './workspace-routes.ts'
 
@@ -36,6 +39,8 @@ export type AppOptions = {
   webDirectory?: string
   /** Dossier d'IA supplémentaires, pour les tests. */
   extraProviders?: URL
+  /** Dossier d'outils supplémentaires, pour les tests. */
+  extraTools?: URL
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -104,6 +109,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   }
   const catalog = createCatalog({
     db,
+    tools: await loadTools(TOOLS, ...(options.extraTools ? [options.extraTools] : [])),
     provided: await loadProviders(PROVIDERS, ...(options.extraProviders ? [options.extraProviders] : [])),
     testUrl: config.aiTestUrl,
     onCleanupError: logFailure,
@@ -114,7 +120,21 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     catalog,
     logFailure,
   }
-  const runner = createRunner(tools, app.log)
+  const services = {
+    db,
+    catalog: catalog.tools,
+    client: createToolClient(config.aiTestUrl),
+    secretBox: createSecretBox(config.connectorSecret, 'tool'),
+    clients: { google: config.google },
+    appUrl: config.appUrl,
+    testUrl: config.aiTestUrl,
+    logFailure: (tool: string, error: unknown) => {
+      // Le message vient de l'application et peut citer un accès ou un contenu : seule sa nature est écrite.
+      const { name, code, failure } = (error instanceof Error ? error : {}) as { name?: string; code?: unknown; failure?: string }
+      app.log.warn({ tool, type: name, code, failure }, 'échec d’un appel à un outil')
+    },
+  }
+  const runner = createRunner(tools, services, app.log)
   app.addHook('onReady', async () => {
     // Sans base, l'application démarre quand même : /api/health le signale.
     await runner.markInterrupted().catch((error: unknown) => app.log.error(error, 'travaux interrompus non signalés'))
@@ -136,6 +156,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     registerAssistantRoutes(scope, { db, catalog, authorize, afterDelete: runner.stopDeleted })
     registerCompetenceRoutes(scope, { db, authorize })
     registerComponentRoutes(scope, { db, catalog, authorize })
+    registerToolRoutes(scope, { services, catalog, authorize })
     registerConnectorRoutes(scope, { tools, authorize })
     registerRunRoutes(scope, { db, catalog, authorize, runner, upload: createUploader(tools) })
     registerInvitationRoutes(scope, { db, config, authorize, ...accountTools })

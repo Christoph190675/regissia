@@ -7,6 +7,7 @@ import {
   ADMIN,
   changeRoles,
   claimsOf,
+  isAdmin,
   listRoles,
   rolesOf,
   SUPER_ADMIN,
@@ -19,6 +20,9 @@ export type SignedIn = { id: string; name: string; email: string }
 export type CurrentUser = (request: FastifyRequest, reply: FastifyReply) => Promise<SignedIn | undefined>
 
 export type Authorize = ReturnType<typeof createAuthorize>
+
+/** À la place d'un droit : une page que toute personne connectée peut ouvrir. */
+export const SIGNED_IN = 'SIGNED_IN'
 
 const PAGE_SIZE = 50
 
@@ -61,11 +65,11 @@ const rolesSchema = {
  * sont relus en base à chaque demande : un rôle retiré cesse aussitôt d'agir.
  * Un claim ne vaut que dans une organisation : filtrer les données avec `organization.id`.
  * C'est celle de la personne, sauf si un SUPER_ADMIN en a choisi une autre.
- * « ADMIN » demande ce rôle, ou celui de SUPER_ADMIN, au lieu d'un claim.
+ * « ADMIN » demande ce rôle, ou celui de SUPER_ADMIN, au lieu d'un claim. « SIGNED_IN » ne demande rien.
  * Sans résultat, la réponse de refus est déjà partie.
  */
 export function createAuthorize(db: Database, currentUser: CurrentUser) {
-  return async (request: FastifyRequest, reply: FastifyReply, permission: Permission | typeof ADMIN) => {
+  return async (request: FastifyRequest, reply: FastifyReply, permission: Permission | typeof ADMIN | typeof SIGNED_IN) => {
     const signedIn = await currentUser(request, reply)
     if (!signedIn) {
       await reply.code(401).send({ status: 'signed_out' })
@@ -74,7 +78,7 @@ export function createAuthorize(db: Database, currentUser: CurrentUser) {
     const claims = await claimsOf(db, signedIn.id)
     const roles = await rolesOf(db, signedIn.id)
     const allowed =
-      permission === ADMIN ? roles.includes(ADMIN) || roles.includes(SUPER_ADMIN) : claims.includes(permission)
+      permission === SIGNED_IN || (permission === ADMIN ? isAdmin(roles) : claims.includes(permission))
     if (!allowed) {
       await reply.code(403).send({ status: 'forbidden' })
       return undefined

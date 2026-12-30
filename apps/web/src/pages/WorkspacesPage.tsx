@@ -619,7 +619,7 @@ function Today({ runs, spaceId }: { runs: RecentRun[]; spaceId: string }) {
         {runs.map((run) => (
           <li key={run.id}>
             <span>{new Date(run.createdAt).toLocaleTimeString('fr-FR', { timeStyle: 'short' })}</span>
-            <span className={`run-status run-${run.status}`}>{runStatusLabels[run.status]}</span>
+            <span className={`run-status run-${run.status}`}>{run.waiting ? 'Accord demandé' : runStatusLabels[run.status]}</span>
             <Link to={assistantAddress(spaceId, run.assistantId)}>{run.assistantName}</Link>
             <span className="run-request">{run.request}</span>
           </li>

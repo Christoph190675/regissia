@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, count, eq, sql } from 'drizzle-orm'
+import { and, asc, count, eq, exists, sql } from 'drizzle-orm'
 import type { Catalog, Described, Usable } from './components.ts'
 import { cleanText } from './context.ts'
 import { constraintOf, type Database } from './database.ts'
 import { ProviderError, type Model } from './providers/provider.ts'
-import { assistant, assistantUpload, connector, organization } from './schema.ts'
+import { assistant, assistantTool, assistantUpload, connector, organization } from './schema.ts'
 import type { SecretBox } from './secret-box.ts'
 
 export const MAX_CONNECTORS = 20
@@ -43,7 +43,7 @@ function problemOf({ acceptedHosts }: Pick<Stored, 'acceptedHosts'>, component: 
 }
 
 /** Ajoute les noms et la nature de l'IA à un connecteur, et l'état qui en dépend. */
-export function present<T extends Stored>(row: T, components: Described[]) {
+export function present<T extends Stored & { model: string }>(row: T, components: Described[]) {
   const component = components.find(({ provider }) => provider === row.provider)
   const { providerApp, acceptedHosts: _hosts, ...rest } = row
   return {
@@ -52,6 +52,7 @@ export function present<T extends Stored>(row: T, components: Described[]) {
     icon: component?.icon ?? null,
     installed: component ? component.hosts !== null : false,
     status: problemOf(row, component) ?? row.status,
+    usesTools: component?.usesTools(row.model) ?? false,
   }
 }
 
@@ -70,6 +71,9 @@ export async function listConnectors({ db, catalog }: ConnectorTools, organizati
       status: connector.status,
       checkedAt: connector.checkedAt,
       assistants: count(assistant.id),
+      assistantsWithTools: sql<number>`count(${assistant.id}) filter (where ${exists(
+        db.select().from(assistantTool).where(eq(assistantTool.assistantId, assistant.id)),
+      )})`.mapWith(Number),
     })
     .from(connector)
     .leftJoin(assistant, eq(assistant.connectorId, connector.id))
@@ -97,6 +101,7 @@ export const choice = {
   provider: connector.provider,
   providerApp: connector.providerApp,
   acceptedHosts: connector.acceptedHosts,
+  model: connector.model,
   modelLabel: connector.modelLabel,
   status: connector.status,
 }
@@ -138,7 +143,10 @@ export async function listModels(tools: ConnectorTools, organizationId: string, 
 }
 
 const modelsWith = (tools: ConnectorTools, component: Usable, key: string) =>
-  attempt(tools, async () => ({ status: 'ok' as const, models: await component.open(key).listModels() }))
+  attempt(tools, async () => ({ status: 'ok' as const, models: describeModels(component, await component.open(key).listModels()) }))
+
+const describeModels = (component: Usable, models: Model[]) =>
+  models.map((model) => ({ ...model, usesTools: component.usesTools(model.id) }))
 
 export async function listModelsOf(tools: ConnectorTools, organizationId: string, id: string) {
   const row = await findConnector(tools.db, organizationId, id)
@@ -147,7 +155,7 @@ export async function listModelsOf(tools: ConnectorTools, organizationId: string
   if (usable.status !== 'ok') return usable
   return attempt(tools, async () => ({
     status: 'ok' as const,
-    models: await openConnector(tools, row, usable.component).listModels(),
+    models: describeModels(usable.component, await openConnector(tools, row, usable.component).listModels()),
   }))
 }
 

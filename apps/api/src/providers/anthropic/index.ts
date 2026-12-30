@@ -6,6 +6,7 @@ import {
   promptFor,
   ProviderError,
   readIcon,
+  TOOL_FUNCTIONS,
   translate,
   type Component,
   type Provider,
@@ -26,6 +27,7 @@ export default {
   icon: readIcon(import.meta.url),
   keyUrl: 'https://platform.claude.com/settings/keys',
   keepsAssistants: true,
+  usesTools: () => true,
   open,
 } satisfies Component
 
@@ -98,7 +100,7 @@ const filesOf = ({ name, files }: Skill) =>
 
 /** `remoteFiles` reçoit les fichiers à effacer ensuite chez le fournisseur. */
 async function execute(client: Anthropic, input: RunInput, remoteFiles: string[]): Promise<RunOutput> {
-  const { model, skill, request, files, signal } = input
+  const { model, skill, request, files, tools, signal } = input
   const { remoteId, remoteVersion } = skill.remote!
   const uploads: Anthropic.ContainerUploadBlockParam[] = []
   for (const { name, content } of files) {
@@ -109,11 +111,12 @@ async function execute(client: Anthropic, input: RunInput, remoteFiles: string[]
 
   const { max_tokens } = await client.models.retrieve(model, {}, { signal })
   const messages: Anthropic.MessageParam[] = [
-    { role: 'user', content: [{ type: 'text', text: promptFor(skill.name, request) }, ...uploads] },
+    { role: 'user', content: [{ type: 'text', text: promptFor(skill.name, request, tools) }, ...uploads] },
   ]
   const outputs = new Set<string>()
   let containerId: string | undefined
-  for (let pauses = 0; ; pauses++) {
+  let pauses = 0
+  for (;;) {
     const message = await client.messages
       .stream(
         {
@@ -127,6 +130,10 @@ async function execute(client: Anthropic, input: RunInput, remoteFiles: string[]
           tools: [
             { type: 'code_execution_20260521', name: 'code_execution' },
             { type: 'web_search_20250305', name: 'web_search' },
+            // Appelées par l'IA elle-même, jamais par le code qu'elle écrit : chaque demande passe par Regissia.
+            ...(tools
+              ? TOOL_FUNCTIONS.map(({ name, description, schema }) => ({ name, description, input_schema: schema }))
+              : []),
           ],
           messages,
         },
@@ -139,7 +146,16 @@ async function execute(client: Anthropic, input: RunInput, remoteFiles: string[]
       outputs.add(id)
     }
 
-    if (message.stop_reason === 'pause_turn' && pauses < MAX_PAUSES) {
+    if (message.stop_reason === 'tool_use' && tools) {
+      const results: Anthropic.ToolResultBlockParam[] = []
+      for (const block of message.content) {
+        if (block.type !== 'tool_use') continue
+        results.push({ type: 'tool_result', tool_use_id: block.id, content: await tools.call(block.name, block.input) })
+      }
+      messages.push({ role: 'assistant', content: message.content }, { role: 'user', content: results })
+      continue
+    }
+    if (message.stop_reason === 'pause_turn' && pauses++ < MAX_PAUSES) {
       messages.push({ role: 'assistant', content: message.content })
       continue
     }

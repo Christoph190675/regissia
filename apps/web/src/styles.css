@@ -1688,3 +1688,77 @@ button.folder-toggle:hover,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Outils : applications reliées, outils d'un assistant et actions d'un travail. */
+.tools,
+.tool-actions,
+.run-actions {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.tools p {
+  margin: 0 0 6px;
+}
+
+.tool-actions,
+.run-actions {
+  gap: 8px;
+}
+
+.run-idle {
+  background: #efe8ec;
+  color: var(--ink);
+}
+
+.unusable .claim strong {
+  color: var(--ink-soft);
+}
+
+.competence-choices .radios {
+  margin: 4px 0 8px;
+}
+
+.approval {
+  margin: 12px 0;
+  padding: 20px;
+  border: 2px solid var(--plum);
+  border-radius: 18px;
+}
+
+.approval h3:focus {
+  outline: none;
+}
+
+.approval .panel-links {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Tout ce qui est proposé, sans rien couper ni cacher. */
+.action-content {
+  margin: 12px 0;
+}
+
+.action-content dt {
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+.action-content dd {
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.launch-tools {
+  margin-bottom: 16px;
+}
+
+.launch-tools .hint {
+  margin: 4px 0 8px;
+}

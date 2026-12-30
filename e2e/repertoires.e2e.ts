@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addCompetence, button, expectAccessible, heading, startWithSpace } from './helpers.ts'
+import { addCompetence, button, expectAccessible, goToTools, heading, startWithSpace } from './helpers.ts'
 
 /**
  * La fenêtre de choix du navigateur ne se pilote pas : elle est remplacée par un dossier privé du
@@ -116,6 +116,7 @@ test('un dossier de l’ordinateur, de l’association au rangement', async ({ p
     await page.getByLabel('Connecteur (facultatif)').selectOption({ label: 'Boutique (Claude, Claude Essai)' })
     await button(page, 'Continuer').click()
     await addCompetence(page, 'Chiffrage')
+    await goToTools(page)
     await button(page, 'Créer l’assistant').click()
     await expect(heading(page, 'Devis')).toBeFocused()
     await button(page, 'Envoyer à l’IA').click()

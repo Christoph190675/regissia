@@ -120,6 +120,13 @@
       "when": 1798476564327,
       "tag": "0016_competences",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798639680931,
+      "tag": "0017_outils",
+      "breakpoints": true
     }
   ]
 }

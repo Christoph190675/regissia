@@ -11,7 +11,7 @@ import { chiffrage, clearDatabase, createTeam, devis, relance } from './team.ts'
 
 const extra = new URL('./providers/', import.meta.url)
 const provided = await loadProviders(PROVIDERS)
-const skill = buildAssistantSkill({ id: 'x'.repeat(8), name: 'Devis', description: 'Un devis', context: '', competences: [chiffrage, relance] })
+const skill = buildAssistantSkill({ id: 'x'.repeat(8), name: 'Devis', description: 'Un devis', context: '', competences: [chiffrage, relance], tools: [] })
 
 let ai: Awaited<ReturnType<typeof startFakeAi>>
 beforeAll(async () => {

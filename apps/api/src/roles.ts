@@ -37,6 +37,8 @@ export async function claimsOf(db: Reader, userId: string): Promise<string[]> {
   return rows.map((row) => row.permission)
 }
 
+export const isAdmin = (roles: string[]) => roles.includes(ADMIN) || roles.includes(SUPER_ADMIN)
+
 /** Donne les rôles prévus par la table `role`, avec tous leurs claims. */
 export async function giveDefaultRoles(db: Pick<Database, 'select' | 'insert'>, userId: string): Promise<void> {
   const defaults = await db.select({ name: role.name }).from(role).where(eq(role.isDefault, true))

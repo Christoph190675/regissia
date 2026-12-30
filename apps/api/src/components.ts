@@ -3,6 +3,7 @@ import type { Database } from './database.ts'
 import type { Component, Presentation, Provider } from './providers/provider.ts'
 import { describeSource, fingerprintOfSource, openInstalled, type Description, type Problem } from './sandbox/installed.ts'
 import { assistant, component, connector, organization } from './schema.ts'
+import type { Tool } from './tools/tool.ts'
 
 export const MAX_COMPONENTS = 10
 
@@ -14,12 +15,15 @@ const providerOf = (slug: string) => `${PREFIX}${slug}`
 export type Described = Presentation & {
   provider: string
   keepsAssistants: boolean
+  usesTools: (model: string) => boolean
   /** Domaines que son code peut joindre, ou rien pour une IA fournie. */
   hosts: string[] | null
 }
 export type Usable = Described & { open: (key: string) => Provider }
 
 export type Catalog = {
+  /** Outils que les assistants peuvent utiliser. */
+  tools: Map<string, Tool>
   /** Toutes les IA de l'organisation, dans l'ordre alphabétique. N'exécute aucun code installé. */
   list(organizationId: string): Promise<Described[]>
   /** Une IA prête à l'emploi. Son code est celui de cet instant, même s'il est remplacé ensuite. */
@@ -28,6 +32,7 @@ export type Catalog = {
 
 type CatalogOptions = {
   db: Database
+  tools: Map<string, Tool>
   provided: Map<string, Component>
   testUrl: string | undefined
   onCleanupError: (error: unknown) => void
@@ -45,7 +50,7 @@ const described = {
   keepsAssistants: component.keepsAssistants,
 }
 
-export function createCatalog({ db, provided, testUrl, onCleanupError }: CatalogOptions): Catalog {
+export function createCatalog({ db, tools, provided, testUrl, onCleanupError }: CatalogOptions): Catalog {
   const describe = ({ id, open: _open, ...presentation }: Component): Described => ({
     ...presentation,
     provider: id,
@@ -56,8 +61,12 @@ export function createCatalog({ db, provided, testUrl, onCleanupError }: Catalog
     ...(icon !== null && { icon }),
     ...(notice !== null && { notice }),
     provider: providerOf(slug),
+    // Son code ne reçoit que la demande : il ne sait pas appeler Regissia en retour.
+    usesTools: () => false,
   })
   return {
+    tools,
+
     async list(organizationId) {
       const rows = await db.select(described).from(component).where(eq(component.organizationId, organizationId))
       return [...[...provided.values()].map(describe), ...rows.map(describeInstalled)].sort((a, b) =>
@@ -106,7 +115,7 @@ export async function listComponents(db: Database, catalog: Catalog, organizatio
     .from(component)
     .where(eq(component.organizationId, organizationId))
     .orderBy(asc(component.slug))
-  return all.map(({ keepsAssistants: _keeps, ...one }) => {
+  return all.map(({ keepsAssistants: _keeps, usesTools: _uses, ...one }) => {
     const installed = dates.find(({ slug }) => providerOf(slug) === one.provider)
     const { connectors = 0, assistants = 0 } = uses.find(({ provider }) => provider === one.provider) ?? {}
     return { ...one, slug: installed?.slug ?? null, installedAt: installed?.installedAt ?? null, connectors, assistants }

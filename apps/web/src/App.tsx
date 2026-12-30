@@ -10,10 +10,12 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { InvitationPage } from './pages/InvitationPage.tsx'
 import { LegalPage } from './pages/LegalPage.tsx'
+import { FinishLinkPage, StartLinkPage } from './pages/LinkAccountPage.tsx'
 import { NewPasswordPage } from './pages/NewPasswordPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { SignInPage } from './pages/SignInPage.tsx'
 import { SignUpPage } from './pages/SignUpPage.tsx'
+import { ToolsPage } from './pages/ToolsPage.tsx'
 import { VerifyEmailPage } from './pages/VerifyEmailPage.tsx'
 import { WorkspacesPage } from './pages/WorkspacesPage.tsx'
 import { RequireAdmin, RequireClaim, RequireSession, RequireSignedOut, SessionProvider } from './session.tsx'
@@ -37,7 +39,12 @@ export function App() {
               <Route path="competences" element={<CompetencesPage />} />
               <Route path="competences/:id" element={<CompetencePage />} />
             </Route>
+            <Route element={<RequireClaim claim="ASSISTANT:EXPORT" />}>
+              <Route path="outils/relier/:tool" element={<StartLinkPage />} />
+              <Route path="outils/retour" element={<FinishLinkPage />} />
+            </Route>
             <Route element={<RequireAdmin />}>
+              <Route path="outils" element={<ToolsPage />} />
               <Route path="connecteurs" element={<ConnectorsPage />} />
             </Route>
           </Route>

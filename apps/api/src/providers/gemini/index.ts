@@ -6,6 +6,7 @@ import {
   promptFor,
   ProviderError,
   readIcon,
+  TOOL_FUNCTIONS,
   translate,
   type Component,
   type Provider,
@@ -18,8 +19,10 @@ import {
 const AGENT = 'antigravity-preview-09-2026'
 /** Modèles acceptés par cet agent. Google ne le dit que dans sa documentation. */
 const MODELS = new Set(['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'])
+const RUN_TIMEOUT = 30 * 60_000
 const INPUTS = 'workspace/fichiers-joints'
 const OUTPUTS = 'workspace/resultats'
+const NAMES = new Set(TOOL_FUNCTIONS.map(({ name }) => name))
 
 export default {
   id: 'gemini',
@@ -29,10 +32,12 @@ export default {
   keyUrl: 'https://aistudio.google.com/apikey',
   notice: 'Pour l’instant, Gemini ne lit que les textes et les images : ni PDF, ni document de bureautique.',
   keepsAssistants: false,
+  usesTools: () => true,
   open,
 } satisfies Component
 
-type Leftovers = { environment?: string; interaction?: string }
+/** `interactions` : un échange par série d'actions demandées, le dernier à la fin. */
+type Leftovers = { environment?: string; interactions: string[] }
 
 function open({ key, testUrl, onCleanupError }: ProviderOptions): Provider {
   // Tout est donné ici : sinon, la bibliothèque lirait d'autres accès dans l'environnement.
@@ -60,17 +65,16 @@ function open({ key, testUrl, onCleanupError }: ProviderOptions): Provider {
     },
 
     async run(input) {
-      const leftovers: Leftovers = {}
+      const leftovers: Leftovers = { interactions: [] }
       try {
         return await execute(client, input, leftovers, pollInterval)
       } catch (error) {
-        if (input.signal.aborted && leftovers.interaction) {
-          await client.interactions.cancel(leftovers.interaction).catch(onCleanupError)
-        }
+        const last = leftovers.interactions.at(-1)
+        if (input.signal.aborted && last) await client.interactions.cancel(last).catch(onCleanupError)
         throw explain(error, input.signal)
       } finally {
-        const { environment, interaction } = leftovers
-        if (interaction) await client.interactions.delete(interaction).catch(onCleanupError)
+        const { environment, interactions } = leftovers
+        for (const id of interactions) await client.interactions.delete(id).catch(onCleanupError)
         if (environment) await client.environments.delete(environment).catch(onCleanupError)
       }
     },
@@ -80,7 +84,7 @@ function open({ key, testUrl, onCleanupError }: ProviderOptions): Provider {
 /** `leftovers` reçoit ce qu'il faudra effacer ensuite chez Google. */
 async function execute(
   client: GoogleGenAI,
-  { model, skill, request, files, signal }: RunInput,
+  { model, skill, request, files, tools, signal }: RunInput,
   leftovers: Leftovers,
   pollInterval: number,
 ): Promise<RunOutput> {
@@ -107,17 +111,54 @@ async function execute(
 
   signal.throwIfAborted()
   const joined = files.length > 0 ? `\n\nLes fichiers joints sont dans /${INPUTS}.` : ''
-  let work = await client.interactions.create({
+  const settings = {
     agent: AGENT,
-    agent_config: { type: 'antigravity', model },
+    agent_config: { type: 'antigravity' as const, model },
     environment: environment.id,
-    input: `${promptFor(skill.name, request)}${joined}\n\nRange les fichiers à remettre dans /${OUTPUTS}.`,
-    background: true,
+    // Donner une liste remplace celle de l'agent : ce qu'il a d'habitude y est donc répété.
+    ...(tools && {
+      tools: [
+        { type: 'code_execution' as const },
+        { type: 'google_search' as const },
+        { type: 'url_context' as const },
+        ...TOOL_FUNCTIONS.map(({ name, description, schema }) => ({ type: 'function' as const, name, description, parameters: schema })),
+      ],
+    }),
+  }
+  type Asked = Pick<Parameters<typeof client.interactions.create>[0], 'input' | 'previous_interaction_id'>
+  let background = true
+  async function create(asked: Asked) {
+    try {
+      return await client.interactions.create({ ...settings, ...asked, background }, { timeout: background ? 60_000 : RUN_TIMEOUT })
+    } catch (error) {
+      // Google ne dit pas s'il accepte ensemble des fonctions et un travail en arrière-plan.
+      if (!tools || !background || (error as { status?: unknown }).status !== 400) throw error
+      background = false
+      return create(asked)
+    }
+  }
+  async function finished(asked: Asked) {
+    signal.throwIfAborted()
+    let work = await create(asked)
+    leftovers.interactions.push(work.id)
+    while (work.status === 'queued' || work.status === 'in_progress') {
+      await wait(pollInterval, undefined, { signal })
+      work = await client.interactions.get(work.id)
+    }
+    return work
+  }
+  let work = await finished({
+    input: `${promptFor(skill.name, request, tools)}${joined}\n\nRange les fichiers à remettre dans /${OUTPUTS}.`,
   })
-  leftovers.interaction = work.id
-  while (work.status === 'queued' || work.status === 'in_progress') {
-    await wait(pollInterval, undefined, { signal })
-    work = await client.interactions.get(work.id)
+  while (tools && work.status === 'requires_action') {
+    const results = []
+    for (const step of work.steps ?? []) {
+      if (step.type !== 'function_call' || !NAMES.has(step.name)) continue
+      const result = await tools.call(step.name, step.arguments)
+      results.push({ type: 'function_result' as const, call_id: step.id, name: step.name, result })
+    }
+    if (results.length === 0) break
+    work = await finished({ input: results, previous_interaction_id: work.id })
   }
   if (work.status === 'incomplete' || work.status === 'budget_exceeded') throw new ProviderError('too_long')
   if (work.status !== 'completed') throw new ProviderError('provider_error', { code: work.status })

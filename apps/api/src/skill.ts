@@ -18,6 +18,8 @@ export type AssistantSource = {
   /** Contexte de l'espace, vide s'il n'en a pas. */
   context: string
   competences: CompetenceTexts[]
+  /** Applications que l'assistant peut utiliser, avec ce qu'il a le droit d'y faire. */
+  tools: { name: string; mode: 'read' | 'approve' }[]
 }
 type Named = { id: string; name: string }
 
@@ -93,6 +95,7 @@ export function buildAssistantSkill(source: AssistantSource, name = assistantSki
     '## Compétences',
     'Choisis les compétences utiles à la demande et lis leur fichier en entier avant de commencer. Suis ses consignes.',
     ...competences.flatMap(({ name, description, path }) => [`### ${name}`, `Fichier : [${path}](${path})`, description]),
+    ...describeTools(source.tools),
   ].join('\n\n')
   return {
     name,
@@ -102,6 +105,22 @@ export function buildAssistantSkill(source: AssistantSource, name = assistantSki
     ],
   }
 }
+
+/** Rien si l'assistant n'a pas d'outil : son contenu reste alors le même qu'avant les outils. */
+const describeTools = (tools: AssistantSource['tools']) =>
+  tools.length === 0
+    ? []
+    : [
+        '## Outils',
+        'Cet assistant se sert des applications ci-dessous. Si l’une d’elles n’est pas disponible, fais sans et dis-le dans ta réponse.',
+        tools
+          .map(({ name, mode }) =>
+            mode === 'read'
+              ? `- ${name} : consulter seulement, ne rien modifier.`
+              : `- ${name} : consulter, et modifier seulement avec l’accord de la personne, demandé avant chaque modification.`,
+          )
+          .join('\n'),
+      ]
 
 // Une chaîne JSON est aussi une chaîne YAML : aucun caractère ne peut casser l'en-tête.
 const withHeader = (name: string, description: string, text: string) =>

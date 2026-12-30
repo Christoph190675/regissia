@@ -34,6 +34,7 @@ const claude: AssistantConnector = {
   notice: null,
   modelLabel: 'Claude Essai',
   status: 'connected',
+  usesTools: true,
 }
 const unused = { slug: null, hosts: null, installedAt: null, connectors: 0, assistants: 0 }
 const components: AiComponent[] = [
@@ -61,6 +62,7 @@ const run: Run = {
     { id: 'f1', kind: 'input', name: 'prix.txt', size: 12 },
     { id: 'f2', kind: 'output', name: 'devis.pdf', size: 2_048 },
   ],
+  actions: [],
 }
 
 beforeEach(() => {
@@ -76,6 +78,7 @@ beforeEach(() => {
     workspace: { id: 'w1', name: 'Clients' },
     context: { text: 'Une fleuriste', complete: true },
     competences: [chiffrage],
+    tools: [],
     connector: claude,
     upload: { state: 'up_to_date', uploadedAt: '2026-12-26T09:00:00Z' },
   }
@@ -102,6 +105,8 @@ beforeEach(() => {
     [/competences\/s2$/, () => ({ organization, competence: { text: 'Les consignes complètes' } })],
     [/connectors\/choices$/, () => ({ connectors })],
     [/connectors$/, () => ({ organization, connectors })],
+    [/api\/tools$/, () => ({ organization, tools: [] })],
+    [/tool-accounts$/, () => ({ accounts: [] })],
     [/components$/, () => ({ organization, components })],
     [/\/(skill|files\/f\d)$/, () => ({})],
   ]
@@ -163,13 +168,15 @@ test('créer un assistant : identité, puis compétences cherchées, lues et coc
   expect(await screen.findByText('Les consignes complètes')).toBeDefined()
   fireEvent.click(screen.getByRole('checkbox', { name: /^Rélance/ }))
   expect(screen.getByText('2 compétences choisies.')).toBeDefined()
+  click('Continuer')
+  await screen.findByText(/n’a pas encore activé d’outil/)
   click('Créer l’assistant')
   expect(await screen.findByText('L’assistant « Devis » est créé.')).toBeDefined()
   expect(calls).toEqual([
     {
       method: 'POST',
       url: '/api/workspaces/w1/assistants',
-      body: { name: 'Devis', description: 'Prépare les devis', connectorId: 'c1', competenceIds: ['s1', 's2'] },
+      body: { name: 'Devis', description: 'Prépare les devis', connectorId: 'c1', competenceIds: ['s1', 's2'], tools: [] },
     },
   ])
 })
@@ -195,9 +202,11 @@ test('une compétence créée sur place est cochée, et la saisie de l’assista
   await screen.findByText('Relecture')
   click('Créer la compétence')
   expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: /^Accueil/ })).checked).toBe(true)
+  click('Continuer')
+  await screen.findByText(/n’a pas encore activé d’outil/)
   click('Créer l’assistant')
   await screen.findByText('L’assistant « Devis » est créé.')
-  expect(calls.at(-1)!.body).toEqual({ name: 'Devis', description: 'Prépare les devis', connectorId: null, competenceIds: ['s9'] })
+  expect(calls.at(-1)!.body).toEqual({ name: 'Devis', description: 'Prépare les devis', connectorId: null, competenceIds: ['s9'], tools: [] })
 })
 
 test('ajouter ou retirer des compétences depuis la page de l’assistant', async () => {
@@ -264,6 +273,8 @@ test('un nom déjà pris ramène à la première étape', async () => {
   type('Nom de l’assistant', 'Relances')
   click('Continuer')
   await screen.findByRole('checkbox', { name: /^Chiffrage/ })
+  click('Continuer')
+  await screen.findByText(/n’a pas encore activé d’outil/)
   click('Enregistrer')
   expect(await screen.findByText('Un assistant de cet espace porte déjà ce nom.')).toBeDefined()
   expect(calls.at(-1)!.body).toEqual({ name: 'Relances' })

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { addCompetence, button, expectAccessible, heading, startWithSpace } from './helpers.ts'
+import { addCompetence, button, expectAccessible, goToTools, heading, startWithSpace } from './helpers.ts'
 
 test('un assistant, de sa création à son résultat', async ({ page }) => {
   const link = (name: string | RegExp) => page.getByRole('link', { name })
@@ -49,6 +49,7 @@ test('un assistant, de sa création à son résultat', async ({ page }) => {
     await expectAccessible(page)
     await addCompetence(page, 'Chiffrage')
     await expectAccessible(page)
+    await goToTools(page)
     await button(page, 'Créer l’assistant').click()
     await expect(heading(page, 'Devis de mariage')).toBeFocused()
     await expect(page.getByText('L’assistant « Devis de mariage » est créé.')).toBeVisible()
@@ -74,6 +75,7 @@ test('un assistant, de sa création à son résultat', async ({ page }) => {
     await button(page, 'Modifier l’assistant').click()
     await page.getByLabel('Description').fill('Prépare les devis de mariage')
     await button(page, 'Continuer').click()
+    await goToTools(page)
     await button(page, 'Enregistrer').click()
     await expect(page.getByText('L’assistant est modifié.')).toBeVisible()
     await expect(page.getByText('À renvoyer')).toBeVisible()
