@@ -38,6 +38,7 @@ que chaque IA fournie utilise déjà à chaque lancement, continuent de fonction
 - Q: Quel compte l'assistant utilise-t-il ? → A: Le compte de chaque personne. L'ADMIN choisit les outils de l'organisation, et chaque personne relie son propre compte.
 - Q: Que peut faire un assistant dans une application ? → A: Modifier avec accord à chaque fois. Il consulte librement, et demande l'accord de la personne avant chaque modification.
 - Q: Quels outils en premier ? → A: Notion et Google (Gmail, Drive, Sheets, Agenda).
+- Q: Un assistant peut-il envoyer un mail avec Gmail ? → A: Brouillons seulement pour l'instant.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -268,7 +269,7 @@ le fichier, et qu'aucun accès ni aucun nom de compte n'y est.
   - Claude (https://platform.claude.com/docs/en/agents-and-tools/mcp-connector) : outils MCP distants en bêta, sans demande d'accord intégrée décrite sur cette page.
   - OpenAI (https://developers.openai.com/api/docs/guides/tools-connectors-mcp) : outils MCP distants, avec demande d'accord.
   - Gemini : la page générale (https://ai.google.dev/gemini-api/docs/interactions/function-calling) exclut les modèles Gemini 3, mais le service déjà utilisé par Regissia accepte les outils MCP avec ses modèles actuels (https://ai.google.dev/gemini-api/docs/antigravity-agent). Il est en préversion.
-  - Notion (https://developers.notion.com/guides/mcp/build-mcp-client) et Google (https://developers.google.com/workspace/guides/configure-mcp-servers) fournissent leurs propres outils MCP. Correction du 2026-12-30, pendant le plan : celui de Gmail sait aussi envoyer un mail, mais Google exige alors sa propre confirmation, en plus de celle de Regissia. Cette version prépare des brouillons, que la personne envoie depuis Gmail. L'envoi direct est soumis à Christoph.
+  - Notion (https://developers.notion.com/guides/mcp/build-mcp-client) et Google (https://developers.google.com/workspace/guides/configure-mcp-servers) fournissent leurs propres outils MCP. Correction du 2026-12-30, pendant le plan : celui de Gmail sait aussi envoyer un mail, mais Google exige alors sa propre confirmation, en plus de celle de Regissia. Cette version prépare des brouillons, que la personne envoie depuis Gmail. L'envoi direct pourra venir plus tard (choix de Christoph).
 - Ces différences conduisent à faire passer chaque action par Regissia plutôt que de confier les accès à l'IA. Le plan dira comment.
 - Google demande une inscription de Regissia, à faire par Christoph. Tant qu'elle est en mode test, elle est limitée à 100 personnes, dont l'accord expire au bout de 7 jours (https://support.google.com/cloud/answer/15549945). L'ouverture à tous peut demander une vérification par Google (https://support.google.com/cloud/answer/9110914). Elle ne fait pas partie de cette fonctionnalité.
 - La liste des actions suit le standard (https://modelcontextprotocol.io/specification/latest/server/tools.md). Celui-ci demande de ne pas se fier à ce qu'un outil dit de lui-même s'il n'est pas de confiance, d'où la vérification par Regissia.
