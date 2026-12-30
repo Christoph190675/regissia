@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Un choix est écrit avec la réponse proposée et attend celle de Christoph : l'accord avant une modification.
+- Compte utilisé, accord avant une modification et premiers outils : choix de Christoph reçus le 2026-12-30.
 - Catalogue vérifié, liste automatique des actions et compatibilité avec l'IA : réponses acceptées par Christoph le 2026-12-30.
 - MCP est cité parce que c'est la décision de Christoph, pas comme choix technique ajouté.

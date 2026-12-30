@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-30
 
-**Status**: Reprise le 2026-12-30 avec les réponses de Christoph. À valider, avec un choix proposé, voir « Clarifications ».
+**Status**: Reprise le 2026-12-30 avec les réponses de Christoph. À valider.
 
 **Input**: User description: "On va faire la feature concernant les outils. Est-ce qu'un outil (accès aux mails, à un tableur, à un Notion, etc.) dépend du moteur de l'IA, ou peut-on envisager une configuration dans Regissia pour les importer par la suite dans n'importe quelle IA ?" Puis : "Ok, on va les gérer dans Regissia avec MCP comme base commune." Et : "On peut commencer la feature avec ces infos", après des questions sur la liste des outils et sur ceux réservés à une IA.
 
@@ -36,7 +36,7 @@ que chaque IA fournie utilise déjà à chaque lancement, continuent de fonction
 - Q: Comment obtenir la liste des outils, et sous quelle forme ? → A: Un catalogue tenu par Regissia, limité à des outils vérifiés et hébergés par leur éditeur. Les actions de chacun sont récupérées automatiquement, sans rien installer. L'ajout d'un outil par son adresse viendra plus tard.
 - Q: Un outil peut-il être réservé à une IA, et comment le gérer ? → A: Oui. Regissia compare les outils et l'IA de l'assistant, explique ce qui est incompatible et ne retire jamais un outil sans le dire. Les outils intégrés à une IA viendront plus tard.
 - Q: Quel compte l'assistant utilise-t-il ? → A: Le compte de chaque personne. L'ADMIN choisit les outils de l'organisation, et chaque personne relie son propre compte.
-- Q: Que peut faire un assistant dans une application ? → **À confirmer.** Écrit ici : il consulte librement, et demande l'accord de la personne avant chaque modification.
+- Q: Que peut faire un assistant dans une application ? → A: Modifier avec accord à chaque fois. Il consulte librement, et demande l'accord de la personne avant chaque modification.
 - Q: Quels outils en premier ? → A: Notion et Google (Gmail, Drive, Sheets, Agenda).
 
 ## User Scenarios & Testing *(mandatory)*
