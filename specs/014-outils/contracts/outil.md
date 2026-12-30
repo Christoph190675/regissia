@@ -14,6 +14,7 @@ Un dossier `apps/api/src/tools/<id>/`, avec `icon.svg` et `index.ts`, qui export
 | `access` | Inscription automatique, ou réglages et autorisations à demander |
 | `manageUrl` | Page de l'éditeur où annuler un accès |
 | `onlyWith` | IA auxquelles l'outil est réservé. Absent : toutes |
+| `similar` | Outils qui rendent le même service, proposés à sa place quand il ne marche pas avec l'IA choisie. Absent : aucun |
 
 Un outil incomplet, ou dont l'identifiant est en double, empêche le démarrage avec un message qui le nomme.
 

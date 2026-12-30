@@ -21,13 +21,15 @@ En mode test, il faut relier son compte de nouveau tous les 7 jours.
 ## Essai sur le PC
 
 1. **Activer** : « Outils », activer Notion.
-2. **Relier** : page Compte, relier Notion et choisir une page d'essai sans donnée importante.
+2. **Relier** : page « Mon compte », relier Notion et choisir une page d'essai sans donnée importante.
 3. **Donner** : ajouter Notion à un assistant, sur « Consulter seulement », et le renvoyer à son IA.
 4. **Consulter** : demander une information qui se trouve dans la page. Lire la réponse, puis la liste des actions.
 5. **Modifier** : passer à « Consulter et modifier avec mon accord », renvoyer, demander d'ajouter une ligne. Refuser une première fois, accepter la seconde, et vérifier dans Notion.
 6. **Changer d'IA** : choisir un connecteur vers une autre IA et recommencer.
 7. **Exporter** : télécharger l'assistant. Notion y est cité, sans accès.
 8. **Retirer** : retirer le compte relié. Le lancement propose de le relier ou de s'en passer.
+
+Google : retirer un compte n'annule l'autorisation chez Google que si aucun autre outil Google relié ne s'en sert.
 
 ## Contrôles automatiques
 

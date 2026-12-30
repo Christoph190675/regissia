@@ -47,9 +47,9 @@ Commune à toute l'application, sans donnée de client.
 | Champ | Type | Règles |
 | --- | --- | --- |
 | `id`, `organization_id`, `run_id` | identifiant, liens | Effacée avec le résultat |
-| `tool`, `tool_name`, `action` | textes | Nom de l'outil copié, pour rester lisible |
+| `tool`, `tool_name`, `action`, `action_title` | textes | Noms de l'outil et de l'action copiés, pour rester lisibles. `action` vaut `liste` quand la liste des actions n'a pas pu être lue |
 | `changes` | booléen | Modification, ou simple consultation |
-| `content` | JSON | Contenu proposé, 100 Ko au maximum. Rempli pour une modification seulement |
+| `content` | JSON, dans son ordre d'origine | Contenu proposé, 100 Ko au maximum. Rempli pour une modification seulement |
 | `status` | texte | Voir plus bas |
 | `created_at`, `answered_at`, `finished_at` | dates | |
 
@@ -59,7 +59,7 @@ l'application a répondu n'est jamais enregistré ici.
 | État | Sens | Suite possible |
 | --- | --- | --- |
 | `waiting` | Accord demandé | `running`, `refused`, `expired`, `cancelled` |
-| `running` | Demande envoyée à l'application | `done`, `failed`, `uncertain` |
+| `running` | Demande envoyée à l'application | `done`, `failed`, `uncertain`, ou `cancelled` si un droit, un compte ou l'outil est retiré juste avant l'envoi |
 | `done` | Réussie | |
 | `failed` | Refusée par l'application ou injoignable | |
 | `uncertain` | Modification sans réponse claire, à vérifier dans l'application | |

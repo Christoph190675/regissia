@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { addCompetence, button, expectAccessible, fillCompetence, heading, startWithSpace } from './helpers.ts'
+import { addCompetence, button, expectAccessible, fillCompetence, goToTools, heading, startWithSpace } from './helpers.ts'
 
 test('une compétence, de sa création à un assistant qui en réunit deux', async ({ page }) => {
   test.setTimeout(120_000)
@@ -72,6 +72,7 @@ test('une compétence, de sa création à un assistant qui en réunit deux', asy
     await expectAccessible(page)
     await addCompetence(page, 'Relance')
     await expect(page.getByText('2 compétences choisies.')).toBeVisible()
+    await goToTools(page)
     await button(page, 'Créer l’assistant').click()
     await expect(heading(page, 'Commercial')).toBeFocused()
     await expect(link('Relance')).toBeVisible()

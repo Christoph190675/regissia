@@ -50,7 +50,7 @@ test('un ADMIN voit tout le catalogue, sans aucun outil actif au départ', async
     company: 'Notion',
     icon: expect.stringMatching(/^<svg /),
     summary: expect.any(String),
-    onlyWith: null,
+    onlyWith: null, similar: [],
     active: false,
     configured: true,
     assistants: 0,

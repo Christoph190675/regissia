@@ -5,11 +5,15 @@ import { copyFile } from '../folders/local.ts'
 import { freeName } from '../folders/names.ts'
 import type { Folder } from '../folders/useFolder.ts'
 import { useUser } from '../session.tsx'
+import { explainTool, useLinkNews, type RunAction } from '../tools.ts'
 import { AiIcon } from './AiIcon.tsx'
+import { ApprovalRequest } from './ApprovalRequest.tsx'
 import { explainAssistant } from './AssistantWizard.tsx'
 import { isUsable } from './ExportPanel.tsx'
 import type { PickedFile } from './FilePicker.tsx'
 import { FolderFiles, FolderHint } from './FolderFiles.tsx'
+import { isReady, LaunchTools } from './LaunchTools.tsx'
+import { RunActions } from './RunActions.tsx'
 import { StoreRun } from './StoreRun.tsx'
 import { SubmitForm, type Notice } from './SubmitForm.tsx'
 import { TextArea } from './TextArea.tsx'
@@ -38,6 +42,7 @@ export type Run = {
   createdAt: string
   finishedAt: string | null
   files: RunFile[]
+  actions: RunAction[]
 }
 
 type RunPanelProps = {
@@ -53,6 +58,7 @@ export function RunPanel({ assistant, folder, onFinished }: RunPanelProps) {
   const { claims } = useUser()
   const { runs, failed, load } = useRuns(assistant.id, onFinished)
   const running = runs?.some(({ status }) => status === 'running')
+  const asked = runs?.some((run) => run.mine && waitingIn(run))
   const obstacle = obstacleTo(assistant)
   const canLaunch = claims.includes('ASSISTANT:EXPORT')
   return (
@@ -60,13 +66,14 @@ export function RunPanel({ assistant, folder, onFinished }: RunPanelProps) {
       {canLaunch && (
         <section aria-labelledby="lancer">
           <h2 id="lancer">Lancer l’assistant</h2>
-          {obstacle ? <p>{obstacle}</p> : <LaunchForm assistant={assistant} folder={folder} onLaunched={load} />}
+          {obstacle ? <p>{obstacle}</p> : <LaunchForm assistant={assistant} folder={folder} onLaunched={load} onOutdated={onFinished} />}
         </section>
       )}
       <section className="section" aria-labelledby="resultats">
-        <h2 id="resultats">Résultats</h2>
+        <h2 id="resultats" tabIndex={-1}>Résultats</h2>
         <p role="status">
-          {running && 'L’IA travaille. Vous pouvez quitter cette page et revenir plus tard.'}
+          {asked && 'L’assistant attend votre accord pour continuer.'}
+          {running && !asked && 'L’IA travaille. Vous pouvez quitter cette page et revenir plus tard.'}
           {!runs && (failed ? UNAVAILABLE : 'Chargement…')}
           {runs?.length === 0 && 'Aucun résultat pour l’instant.'}
         </p>
@@ -77,7 +84,7 @@ export function RunPanel({ assistant, folder, onFinished }: RunPanelProps) {
         <ul className="runs">
           {runs?.map((run, index) => (
             <li key={run.id}>
-              <RunDetails run={run} assistantName={assistant.name} folder={folder} first={index === 0} onDeleted={load} />
+              <RunDetails run={run} assistantName={assistant.name} folder={folder} first={index === 0} onChanged={load} />
             </li>
           ))}
         </ul>
@@ -85,6 +92,9 @@ export function RunPanel({ assistant, folder, onFinished }: RunPanelProps) {
     </>
   )
 }
+
+/** Modification qui attend un accord, s'il y en a une. */
+const waitingIn = ({ actions }: Run) => actions.find(({ status }) => status === 'waiting')
 
 /** Une réponse ou un fichier à garder. */
 const hasResult = ({ status, answer, files }: Run) =>
@@ -134,14 +144,22 @@ function useRuns(id: string, onFinished: () => Promise<unknown>) {
   return { runs, failed, load }
 }
 
-type LaunchFormProps = { assistant: Assistant; folder: Folder | undefined; onLaunched: () => Promise<void> }
+type LaunchFormProps = {
+  assistant: Assistant
+  folder: Folder | undefined
+  onLaunched: () => Promise<void>
+  /** L'assistant ou les comptes reliés ont changé depuis l'affichage. */
+  onOutdated: () => Promise<unknown>
+}
 
-function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
+function LaunchForm({ assistant, folder, onLaunched, onOutdated }: LaunchFormProps) {
   const id = useId()
   const [request, setRequest] = useState('')
   const [picked, setPicked] = useState<PickedFile[]>([])
   const [errors, setErrors] = useState<{ request?: string; files?: string }>({})
+  const [excluded, setExcluded] = useState<string[]>([])
   const field = useRef<HTMLInputElement>(null)
+  useLinkNews(onOutdated)
   const { company, notice } = assistant.connector!
 
   async function submit(_data: FormData, form: HTMLFormElement): Promise<Notice | undefined> {
@@ -180,9 +198,17 @@ function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
       names.push(name)
       body.append('files', file, name)
     }
-    const { result } = await ask('POST', `/api/assistants/${assistant.id}/runs`, body)
+    for (const tool of assistant.tools) {
+      if (isReady(tool) && !excluded.includes(tool.tool)) body.append('tools', tool.tool)
+    }
+    const answer = await ask('POST', `/api/assistants/${assistant.id}/runs`, body)
     await onLaunched()
-    if (result !== 'ok') return { ok: false, text: explainAssistant(result) }
+    if (answer.result !== 'ok') {
+      const tool = assistant.tools.find((one) => one.tool === answer.tool)
+      if (!tool) return { ok: false, text: explainAssistant(answer.result) }
+      await onOutdated()
+      return { ok: false, text: `${explainTool(answer.result, tool.name)} Rien n’a été lancé : vérifiez les outils, puis relancez.` }
+    }
     setRequest('')
     setPicked([])
     form.reset()
@@ -221,6 +247,7 @@ function LaunchForm({ assistant, folder, onLaunched }: LaunchFormProps) {
         )}
         {folder && <FolderFiles folder={folder} space={assistant.workspace} picked={picked} onChange={setPicked} />}
       </div>
+      <LaunchTools tools={assistant.tools} company={company} excluded={excluded} onChange={setExcluded} />
       {notice && <p className="notice notice-warning">{notice}</p>}
       {assistant.upload.state === 'not_needed' && (
         <p className="hint">
@@ -248,12 +275,16 @@ type RunDetailsProps = {
   assistantName: string
   folder: Folder | undefined
   first: boolean
-  onDeleted: () => Promise<void>
+  onChanged: () => Promise<void>
 }
 
-function RunDetails({ run, assistantName, folder, first, onDeleted }: RunDetailsProps) {
+function RunDetails({ run, assistantName, folder, first, onChanged }: RunDetailsProps) {
   const { claims } = useUser()
   const [notice, setNotice] = useState<string>()
+  const waiting = waitingIn(run)
+  // Ouvert pour demander l'accord, et laissé ouvert ensuite.
+  const [asked, setAsked] = useState(false)
+  if (waiting && !asked) setAsked(true)
   const date = new Date(run.createdAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
   const inputs = run.files.filter(({ kind }) => kind === 'input')
   const outputs = run.files.filter(({ kind }) => kind === 'output')
@@ -279,11 +310,13 @@ function RunDetails({ run, assistantName, folder, first, onDeleted }: RunDetails
     )
 
   return (
-    <details open={first || undefined}>
+    <details open={first || asked || undefined}>
       <summary>
-        <span className={`run-status run-${run.status}`}>{runStatusLabels[run.status]}</span> {date}
+        <span className={`run-status run-${run.status}`}>{waiting ? (run.mine ? 'Votre accord est demandé' : 'Attend un accord') : runStatusLabels[run.status]}</span> {date}
         <span className="run-request">{run.request}</span>
       </summary>
+      {waiting && run.mine && <ApprovalRequest key={waiting.id} runId={run.id} action={waiting} onAnswered={onChanged} />}
+      {waiting && !run.mine && <p>Seule la personne qui a lancé ce travail peut répondre.</p>}
       {run.answer && <p className="run-answer">{run.answer}</p>}
       {run.status === 'failed' && <p className="notice notice-error">{explainFailure(run)}</p>}
       {run.status === 'done' && !run.answer && outputs.length === 0 && <p>L’IA a terminé sans rien répondre.</p>}
@@ -295,6 +328,7 @@ function RunDetails({ run, assistantName, folder, first, onDeleted }: RunDetails
           : un résultat est limité à 20 fichiers et 50 Mo.
         </p>
       )}
+      <RunActions actions={run.actions.filter((action) => action !== waiting)} />
       {inputs.length > 0 && <h3>Fichiers joints</h3>}
       {renderFiles('Fichiers joints', inputs)}
       <p className="hint with-icon">
@@ -310,7 +344,7 @@ function RunDetails({ run, assistantName, folder, first, onDeleted }: RunDetails
           {notice}
         </p>
       )}
-      {deletable && <DeleteRun run={run} onDeleted={onDeleted} />}
+      {deletable && <DeleteRun run={run} onDeleted={onChanged} />}
     </details>
   )
 }
@@ -364,6 +398,8 @@ function explainFailure({ failure, app, company }: Run): string {
       return 'Le travail était trop long pour l’IA. Demandez-lui moins à la fois, ou joignez moins de fichiers.'
     case 'component_error':
       return `Le composant ${app} n’a pas pu terminer : il contient une erreur ou dépasse une limite. Prévenez un administrateur, puis relancez.`
+    case 'too_many_actions':
+      return 'L’assistant a atteint la limite de 50 actions dans vos applications. Demandez-lui moins à la fois.'
     case 'interrupted':
       return 'Le travail a été interrompu avant la fin. Relancez-le. L’IA a pu facturer la partie déjà faite.'
     default:

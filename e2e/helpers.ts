@@ -72,3 +72,10 @@ export async function addCompetence(page: Page, name: string) {
   await button(page, 'Créer la compétence').click()
   await expect(page.getByRole('checkbox', { name })).toBeChecked()
 }
+
+/** Dans le parcours d'un assistant : quitte l'étape des compétences pour celle des outils, la dernière. */
+export async function goToTools(page: Page) {
+  await expect(page.getByText(/^Cochez ce que cet assistant/)).toBeVisible()
+  await button(page, 'Continuer').click()
+  await expect(page.getByText(/^Facultatif\. Cochez/)).toBeFocused()
+}

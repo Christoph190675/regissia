@@ -51,6 +51,7 @@ beforeEach(() => {
       return Response.json({ status: 'ok', user })
     }
     const organization = { id: new Headers(init.headers).get('x-organization-id') ?? 'org-1', name: '' }
+    if (url === '/api/tool-accounts' || url === '/api/tools') return Response.json({ organization, accounts: [], tools: [] })
     if (url.startsWith('/api/accounts?')) return Response.json({ ...listing, organization })
     if (url === '/api/workspaces' && !init.method) {
       return Response.json({ organization, workspaces: organization.id === 'org-1' ? workspaces : [] })

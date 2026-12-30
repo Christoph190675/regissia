@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { failureText, postAccount, type ApiResult } from '../api.ts'
 import { ADMIN, claimLabel, inOrder } from '../claims.ts'
 import { Field } from '../components/Field.tsx'
+import { LinkedAccounts } from '../components/LinkedAccounts.tsx'
 import { OrganizationLabel } from '../components/OrganizationLabel.tsx'
 import { PageCard } from '../components/PageCard.tsx'
 import { PasswordField } from '../components/PasswordField.tsx'
@@ -20,6 +21,7 @@ export function AccountPage() {
         <OrganizationLabel organization={user.organization} />
       </p>
       <RightsSection roles={user.roles} />
+      <LinkedAccounts />
       <NameSection name={user.name} />
       <PasswordSection />
       <DeleteSection />

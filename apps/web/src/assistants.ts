@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ask } from './api.ts'
 import type { CompetenceCard } from './competences.ts'
+import type { AssistantTool, ToolSetting } from './tools.ts'
 
 /** `unsupported` : son composant est absent. `key_to_renew` : son composant peut joindre une adresse de plus. */
 export type ConnectorStatus = 'connected' | 'to_check' | 'unsupported' | 'key_to_renew'
@@ -18,6 +19,8 @@ export type ConnectorChoice = {
   installed: boolean
   modelLabel: string
   status: ConnectorStatus
+  /** Son modèle sait utiliser des outils. */
+  usesTools: boolean
 }
 /** Connecteur d'un assistant. `company` : société qui reçoit les données et facture. */
 export type AssistantConnector = ConnectorChoice & { company: string; notice: string | null }
@@ -31,6 +34,7 @@ export type Assistant = {
   workspace: { id: string; name: string }
   context: { text: string; complete: boolean }
   competences: CompetenceCard[]
+  tools: AssistantTool[]
   connector: AssistantConnector | null
   upload: Upload
 }
@@ -40,6 +44,7 @@ export type AssistantInput = {
   description: string
   connectorId: string | null
   competenceIds: string[]
+  tools: ToolSetting[]
 }
 
 export type AssistantCard = Pick<Assistant, 'id' | 'name' | 'description' | 'upload'> & {
@@ -55,6 +60,8 @@ export type RecentRun = {
   assistantName: string
   request: string
   status: RunStatus
+  /** Une demande d'accord attend la personne qui l'a lancé. */
+  waiting: boolean
   createdAt: string
 }
 

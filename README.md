@@ -18,7 +18,7 @@ Créer, configurer et lancer des assistants IA en répondant à quelques questio
 
 À installer une seule fois : [Node.js 26](https://nodejs.org) et [Docker Desktop](https://www.docker.com/products/docker-desktop/), qui doit être démarré.
 
-Copiez ensuite `.env.example` sous le nom `.env` et complétez les lignes vides : identifiants de la base et clés secrètes (`AUTH_SECRET` et `CONNECTOR_SECRET`).
+Copiez ensuite `.env.example` sous le nom `.env` et complétez les lignes vides : identifiants de la base et clés secrètes (`AUTH_SECRET` et `CONNECTOR_SECRET`). `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` sont facultatifs : voir « Outils ».
 
 ```
 npm install
@@ -99,9 +99,9 @@ Les mêmes claims valent pour les assistants et pour les compétences.
 | --- | --- |
 | `READ` | Voir les assistants, les compétences et les résultats |
 | `CREATE` | Créer un assistant |
-| `WRITE` | Le modifier et choisir son connecteur |
+| `WRITE` | Le modifier, choisir son connecteur et ses outils |
 | `DELETE` | Le supprimer, et effacer les résultats lancés par d'autres |
-| `EXPORT` | Le télécharger, l'envoyer à son IA et le lancer |
+| `EXPORT` | Le télécharger, l'envoyer à son IA et le lancer, relier son compte à un outil et répondre à une demande d'accord |
 
 `IMPORT` n'a pas encore d'effet.
 
@@ -127,11 +127,25 @@ Chaque IA est un composant, avec son propre code. L'application ne cite aucune I
 
 Un composant installé tourne dans QuickJS (WebAssembly), dans un thread créé pour chaque action. Il n'a ni fichiers, ni réglages, ni base, ni réseau, sauf la fonction `http` : adresses déclarées seulement, en HTTPS, jamais vers un réseau interne. Il ne reçoit jamais la clé, que Regissia ajoute à l'appel. Une adresse ajoutée par une nouvelle version bloque les clés déjà saisies jusqu'à leur nouvelle saisie. Aucun isolement n'est infaillible : avant la mise en ligne, prévoir un audit de sécurité ou un serveur à part.
 
+### Outils
+
+Un outil permet à un assistant d'utiliser une application : Notion, Gmail, Google Drive, Google Sheets ou Google Agenda. Un `ADMIN` active ceux de son organisation, chaque personne relie son propre compte, et chaque assistant en reçoit 5 au maximum, en consultation seule ou avec modifications.
+
+Regissia parle lui-même aux applications, avec le standard MCP, et reste le seul à détenir les accès. Une IA ne reçoit que deux fonctions : lire le mode d'emploi d'une action, et la demander. Un outil sert donc avec toutes les IA qui savent appeler une fonction. Les composants installés n'en utilisent pas.
+
+Avant chaque action, `apps/api/src/tool-session.ts` vérifie en base l'outil, le droit et le compte de la personne. Une action est une modification tant qu'elle n'est pas nommée dans `reads`, la liste des consultations vérifiées de l'outil. Une modification attend l'accord de la personne qui a lancé le travail, 15 minutes au maximum, et part une seule fois, telle qu'elle l'a lue. Un travail est limité à 50 actions.
+
+Les accès sont chiffrés avec une clé tirée de `CONNECTOR_SECRET` : **le changer oblige chacun à relier ses comptes de nouveau**.
+
+**Réglages** : Notion n'en demande aucun. Les quatre outils Google demandent `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`, créés dans Google Cloud en suivant [`quickstart.md`](specs/014-outils/quickstart.md). Sans eux, l'application démarre et ces outils ne peuvent pas être activés.
+
+**Fournir un outil** : créer `apps/api/src/tools/<id>/index.ts`, dont l'export par défaut suit le type `Tool` de `tool.ts`, avec son icône dans `icon.svg`. Il est découvert au démarrage, et rien n'est à modifier dans les IA. N'inscrire dans `reads` que des actions vérifiées dans la documentation de l'éditeur. Ajouter aussi l'application à `apps/api/test/fake-apps.ts`. Le détail est dans [`contracts/outil.md`](specs/014-outils/contracts/outil.md).
+
 ### Envoi et lancement
 
 Un assistant est envoyé au compte de développeur lié à la clé. Il n'apparaît pas dans l'application Claude ou ChatGPT : pour cela, il se télécharge puis s'importe. Gemini, et toute IA dont le composant n'a pas d'action d'envoi, reçoit l'assistant à chaque lancement. Une empreinte du contenu envoyé permet de signaler qu'il a changé et qu'il est à renvoyer.
 
-Un travail tourne dans le serveur de l'application, 30 minutes au maximum et 5 à la fois par organisation (`apps/api/src/runs.ts`). La demande, la réponse et les fichiers sont gardés en base. Un arrêt du serveur interrompt les travaux en cours, qui sont signalés comme tels.
+Un travail tourne dans le serveur de l'application, 30 minutes au maximum sans compter l'attente d'un accord, et 5 à la fois par organisation (`apps/api/src/runs.ts`). La demande, la réponse et les fichiers sont gardés en base. Un arrêt du serveur interrompt les travaux en cours, qui sont signalés comme tels.
 
 Les tests n'appellent aucune vraie IA : `AI_TEST_URL` dirige les appels vers `apps/api/test/fake-ai.ts`. Ce réglage est refusé en production.
 

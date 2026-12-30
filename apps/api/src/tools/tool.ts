@@ -42,6 +42,8 @@ export type Tool = {
   account?: { url: string; read: (body: unknown) => unknown }
   /** IA auxquelles l'outil est réservé, par leur identifiant. Absent : toutes. */
   onlyWith?: string[]
+  /** Outils qui rendent le même service, proposés quand celui-ci ne marche pas avec l'IA choisie. */
+  similar?: string[]
 }
 
 /** Lit le fichier icon.svg placé à côté de l'outil : `readIcon(import.meta.url)`. */

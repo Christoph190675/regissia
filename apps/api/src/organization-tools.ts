@@ -23,7 +23,7 @@ export async function activeTools(db: Pick<Database, 'select'>, organizationId: 
 }
 
 /** Présentation d'un outil. `components` donne le nom des IA auxquelles il est réservé. */
-export const presentTool = ({ id, name, company, icon, summary, onlyWith }: Tool, components: Described[]) => ({
+export const presentTool = ({ id, name, company, icon, summary, onlyWith, similar }: Tool, components: Described[]) => ({
   id,
   name,
   company,
@@ -32,6 +32,7 @@ export const presentTool = ({ id, name, company, icon, summary, onlyWith }: Tool
   onlyWith: onlyWith
     ? onlyWith.map((provider) => ({ provider, app: components.find((one) => one.provider === provider)?.app ?? provider }))
     : null,
+  similar: similar ?? [],
 })
 
 /** Outils actifs de l'organisation, ou tout le catalogue avec son usage pour un ADMIN. */

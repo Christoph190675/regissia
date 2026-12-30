@@ -50,6 +50,7 @@ const done = {
   filesSkipped: 0,
   createdAt: '2026-12-28T10:00:00Z',
   finishedAt: '2026-12-28T10:01:00Z',
+  actions: [],
   files: [
     { id: 'f1', kind: 'input', name: 'prix.txt', size: 3 },
     { id: 'f2', kind: 'output', name: 'devis.pdf', size: 3 },
@@ -62,7 +63,8 @@ const newAssistant = () => ({
   workspace: { id: 'w1', name: 'Clients' },
   context: { text: '', complete: true },
   competences: [{ id: 's1', name: 'Devis', description: 'Au besoin', complete: true }],
-  connector: { id: 'c1', name: 'Boutique', provider: 'anthropic', app: 'Claude', company: 'Anthropic', icon: null, installed: false, notice: null, modelLabel: 'Essai', status: 'connected' },
+  tools: [],
+  connector: { id: 'c1', name: 'Boutique', provider: 'anthropic', app: 'Claude', company: 'Anthropic', icon: null, installed: false, notice: null, modelLabel: 'Essai', usesTools: true, status: 'connected' },
   upload: { state: 'up_to_date', uploadedAt: '2026-12-26T09:00:00Z' },
 })
 

@@ -42,6 +42,17 @@ export type ApiResult =
   | 'too_many_components'
   | 'provider_unavailable'
   | 'too_many_requests'
+  | 'unknown_tool'
+  | 'not_configured'
+  | 'tool_inactive'
+  | 'tool_incompatible'
+  | 'tool_unavailable'
+  | 'not_linked'
+  | 'to_relink'
+  | 'link_expired'
+  | 'access_denied'
+  | 'missing_scope'
+  | 'already_answered'
   | 'unavailable'
 
 const known = new Set<string>([
@@ -87,6 +98,17 @@ const known = new Set<string>([
   'too_many_components',
   'provider_unavailable',
   'too_many_requests',
+  'unknown_tool',
+  'not_configured',
+  'tool_inactive',
+  'tool_incompatible',
+  'tool_unavailable',
+  'not_linked',
+  'to_relink',
+  'link_expired',
+  'access_denied',
+  'missing_scope',
+  'already_answered',
 ])
 
 // Organisation choisie par un SUPER_ADMIN, gardée jusqu'à la fermeture de l'onglet.
@@ -114,8 +136,8 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export const send = async (method: Method, url: string, body?: object): Promise<ApiResult> =>
   (await ask(method, url, body)).result
 
-/** Refus, avec les précisions du backend : « problem » dit par exemple ce qui manque à un composant. */
-export type Refusal = { result: Exclude<ApiResult, 'ok'>; problem?: string; field?: string }
+/** Refus, avec les précisions du backend : « problem » dit par exemple ce qui manque à un composant, et « tool » l'outil en cause. */
+export type Refusal = { result: Exclude<ApiResult, 'ok'>; problem?: string; field?: string; tool?: string }
 
 /** Comme `send`, avec les données reçues quand la demande a réussi. */
 export async function ask<T>(
@@ -132,8 +154,8 @@ export async function ask<T>(
     })
     const data = await response.json()
     if (response.ok) return { result: 'ok', data }
-    const { status, problem, field } = data
-    return { result: known.has(status) ? status : 'unavailable', problem, field }
+    const { status, problem, field, tool } = data
+    return { result: known.has(status) ? status : 'unavailable', problem, field, tool }
   } catch {
     return { result: 'unavailable' }
   }

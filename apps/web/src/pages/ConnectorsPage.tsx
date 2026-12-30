@@ -23,8 +23,11 @@ type Connector = {
   status: ConnectorStatus
   checkedAt: string
   assistants: number
+  /** Son modèle sait utiliser des outils. */
+  usesTools: boolean
+  assistantsWithTools: number
 }
-type Model = { id: string; label: string }
+type Model = { id: string; label: string; usesTools: boolean }
 /** Formulaire ouvert : un ajout, ou une action sur un connecteur. */
 type Opened = 'add' | { action: 'edit' | 'key' | 'delete'; id: string }
 
@@ -257,7 +260,7 @@ function KeyForm({ connector, components, onDone, onCancel }: KeyFormProps) {
     return (
       <Panel key="model" title={title} main onCancel={onCancel} onBack={() => setModels(undefined)}>
         <SubmitForm submitLabel="Enregistrer" sendingLabel="Enregistrement…" onSubmit={save}>
-          <ModelSelect models={models} value={model} onChange={setModel} />
+          <ModelSelect models={models} value={model} onChange={setModel} connector={connector} />
         </SubmitForm>
       </Panel>
     )
@@ -371,7 +374,7 @@ function EditForm({ connector, onDone, onCancel }: FormProps) {
           onChange={(event) => setName(event.target.value)}
           error={errors.name}
         />
-        {models && <ModelSelect models={models} value={model} onChange={setModel} />}
+        {models && <ModelSelect models={models} value={model} onChange={setModel} connector={connector} />}
         {!models && !problem && <p role="status">Recherche des modèles…</p>}
         {problem && (
           <div role="alert">
@@ -409,10 +412,12 @@ function DeleteForm({ connector, onDone, onCancel }: FormProps) {
   )
 }
 
-type ModelSelectProps = { models: Model[]; value: string; onChange: (id: string) => void }
+type ModelSelectProps = { models: Model[]; value: string; onChange: (id: string) => void; connector: Connector | undefined }
 
-function ModelSelect({ models, value, onChange }: ModelSelectProps) {
+function ModelSelect({ models, value, onChange, connector }: ModelSelectProps) {
   const id = useId()
+  const concerned = connector?.usesTools ? connector.assistantsWithTools : 0
+  const loses = concerned > 0 && models.find((model) => model.id === value)?.usesTools === false
   return (
     <div className="field">
       <label htmlFor={id}>Modèle</label>
@@ -426,6 +431,15 @@ function ModelSelect({ models, value, onChange }: ModelSelectProps) {
       <p id={`${id}-aide`} className="hint">
         Liste fournie par l’IA pour cette clé. Le prix dépend du modèle.
       </p>
+      <div role="status">
+        {loses && (
+          <p className="notice notice-warning">
+            Ce modèle n’utilise pas d’outils.{' '}
+            {concerned === 1 ? 'Un assistant perdra l’usage des siens' : `${concerned} assistants perdront l’usage des leurs`}{' '}
+            tant que ce modèle sera choisi.
+          </p>
+        )}
+      </div>
     </div>
   )
 }

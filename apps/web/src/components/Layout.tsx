@@ -19,6 +19,7 @@ export function Layout() {
             {session.user.claims.includes('WORKSPACE:READ') && <NavLink to="/espaces">Espaces de travail</NavLink>}
             {session.user.claims.includes('ASSISTANT:READ') && <NavLink to="/competences">Compétences</NavLink>}
             {isAdmin(session.user) && <NavLink to="/connecteurs">Connecteurs</NavLink>}
+            {isAdmin(session.user) && <NavLink to="/outils">Outils</NavLink>}
             {session.user.claims.includes('ACCOUNT:READ') && <NavLink to="/comptes">Comptes</NavLink>}
             <NavLink to="/compte">Mon compte</NavLink>
             <div className="signed-in">
